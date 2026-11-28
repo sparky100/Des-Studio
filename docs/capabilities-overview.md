@@ -29,19 +29,23 @@ Attributes can be mutable (modified during processing) or immutable (set at arri
 
 ---
 
-## Process Logic — 19 Built-in Macros
+## Process Logic — 24 Built-in Macros
 
 The engine vocabulary covers all standard DES patterns without free-text scripting:
 
 | Category | Macros |
 |---|---|
-| **Core lifecycle** | ARRIVE, SEIZE, COMPLETE, RELEASE, RENEGE |
+| **Core lifecycle** | ARRIVE, ASSIGN, COMPLETE, RELEASE, RENEGE |
 | **Assembly & grouping** | BATCH, UNBATCH, MATCH, SPLIT |
-| **Multi-resource** | COSEIZE |
+| **Multi-resource** | COSEIZE, RELEASE_COSEIZED |
 | **Reliability** | FAIL, REPAIR, PREEMPT (plus preemptive priority via `ASSIGN(Queue, ServerType, PREEMPT, …)`) |
-| **State management** | SET, SET_ATTR, ASSIGN, COST |
+| **State management** | SET, SET_ATTR, COST |
 | **Inventory / tanks** | FILL, DRAIN |
 | **Queue management** | RENEGE_OLDEST |
+| **Resource-free activity** | DELAY |
+| **Condition-driven completion** | FINISH |
+| **Event control** | CANCEL |
+| **Routing rotation** | ROUND_ROBIN |
 
 ---
 
@@ -57,7 +61,7 @@ The engine vocabulary covers all standard DES patterns without free-text scripti
 
 ## Probability Distributions
 
-Ten distribution types for arrivals, service times, and patience: Exponential, Uniform, Normal, Triangular, Fixed (deterministic), Erlang, Empirical (values imported from CSV), Piecewise time-varying (different distributions at different clock times), Schedule (planned arrival times with per-entity attribute overrides — see *Schedules* below), and Entity/Server attribute-driven (sampling from an entity or server's own attribute value).
+Eleven distribution types for arrivals, service times, and patience: Exponential, Uniform, Normal, Triangular, Fixed (deterministic), Erlang, Empirical (values imported from CSV), Piecewise time-varying (different distributions at different clock times), Schedule (planned arrival times with per-entity attribute overrides — see *Schedules* below), and Entity/Server attribute-driven (sampling from an entity or server's own attribute value).
 
 All sampling uses a seeded PRNG — identical seeds produce identical results, enabling fully reproducible experiments.
 

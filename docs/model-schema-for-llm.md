@@ -1,7 +1,7 @@
 # simmodlr — Model Schema Reference for LLM Generation
 
-**Version:** 2.9.0
-**Date:** 2026-10-13
+**Version:** 2.10.0
+**Date:** 2026-10-15
 **Sprint baseline:** Sprint 99
 
 | Version | Date | Sprint | Changes |

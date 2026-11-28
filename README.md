@@ -2,16 +2,15 @@
 
 ![Benchmark Gate](https://github.com/sparky100/simmodlr/actions/workflows/benchmark-gate.yml/badge.svg)
 
-flow is a browser-based discrete-event simulation modelling tool built around the Three-Phase Method: Phase A clock advance, Phase B bound events, and Phase C conditional events. Update check
+flow is a browser-based discrete-event simulation modelling tool built around the Three-Phase Method: Phase A clock advance, Phase B bound events, and Phase C conditional events.
 
 The app lets simulation modellers define entity types, queues, B-Events, C-Events, distributions, experiment controls, and replications through structured editors. Models run in the browser, with Supabase used for authentication, model storage, user settings, and run history.
-Deploy check
 
 ## Current Status
 
-Version: `0.9.0` (Beta) - focring an update
+Version: `0.9.0` (Beta)
 
-The project has completed **89 sprints** covering the full DES modelling lifecycle — from engine safety and correctness through advanced scheduling macros, resource reliability, statistical analytics, and AI-powered model authoring and analysis.
+The project has completed **99 sprints** covering the full DES modelling lifecycle — from engine safety and correctness through advanced scheduling macros, resource reliability, statistical analytics, and AI-powered model authoring and analysis.
 
 | Area | Status |
 |---|---|
@@ -125,7 +124,7 @@ Key rules:
 | `docs/addition1_entity_model.md` | Entity model, macros, distributions, validation schema |
 | `docs/capability-gap-analysis.md` | flow vs professional tools (SimPy, AnyLogic, JaamSim) |
 | `docs/patterns/` | Reusable modelling pattern references (6 patterns) |
-| `docs/decisions/` | Architectural Decision Records (ADR-001 through ADR-019) |
+| `docs/decisions/` | Architectural Decision Records (ADR-001 through ADR-025) |
 | `docs/reviews/` | Sprint closure reports, capability guides, pre-sprint assessments |
 | `docs/archived/` | Superseded historical documents (reference only) |
 

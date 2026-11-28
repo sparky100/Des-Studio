@@ -1,7 +1,9 @@
 # ADR-015: Model Versioning as Explicit Milestones
 
+> **Note:** This file is a duplicate record of the same decision as [`ADR-015-model-versioning-explicit-milestones.md`](./ADR-015-model-versioning-explicit-milestones.md) (Sprint 68). The explicit-milestones file is canonical.
+
 **Date:** 2026-05-20
-**Status:** Accepted
+**Status:** Superseded by `ADR-015-model-versioning-explicit-milestones.md`
 **Sprint:** 68
 
 ## Context

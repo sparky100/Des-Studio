@@ -1,6 +1,6 @@
 # simmodlr — Engine Public API Reference
 
-**Version:** 1.2 (Sprint 58+)
+**Version:** 1.3 (Sprint 99)
 **Entry point:** `src/engine/public-api.js`
 
 The public API is the stable, documented surface for embedding and extending the simmodlr simulation engine. Internal modules (`phases.js`, `macros.js`, `entities.js`, `conditions.js`) are not part of this surface and may change without notice.

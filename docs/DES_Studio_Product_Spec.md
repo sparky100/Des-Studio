@@ -20,9 +20,9 @@ do not alter an existing public release; republishing replaces it explicitly.
 Deployment requires the publication migrations and live security acceptance.
 See `docs/reviews/des-roadmap-publishing.md` for audit scope and verification limits.
 
-**Version:** 7.7.0  
-**Date:** 2026-08-26  
-**Sprint baseline:** Sprint 89, plus the 2026-08 expert-review remediation work (named scenarios, Business view, Visual Designer alignment guides)  
+**Version:** 7.8.0  
+**Date:** 2026-10-29  
+**Sprint baseline:** Sprint 99 (preemption, PR #571), plus the 2026-08 expert-review remediation work and published-model releases (PR #613)  
 **Status:** Living document — reviewed and updated at end of each sprint  
 **Note:** package.json version is 0.9.0-Beta; version alignment with spec version number pending.
 

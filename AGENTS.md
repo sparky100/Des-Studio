@@ -1,15 +1,14 @@
 # simmodlr — AGENTS.md
 *Architectural contract for all Codex sessions. Read this file in full before writing any code.*
-*Last updated: 2026-08-24 | Reflects: Sprint 89 complete — Visual Designer inline probabilistic-branch editing. Sprint 86 (calendar scheduling — ADR-018, `schedule-pattern.js`, `WeeklyPatternEditor.jsx`) also shipped.*
+*Last updated: 2026-10-22 | Reflects: Sprint 99 complete — preemption correctness (service epoch, interruption-aware stage records, remaining time honoured for every distribution) and preempt-and-assign `ASSIGN(Queue, ServerType, PREEMPT, …)` (PR #571). Sprint 89 (inline probabilistic-branch editing) and Sprint 86 (calendar scheduling — ADR-018, `schedule-pattern.js`, `WeeklyPatternEditor.jsx`) also shipped.*
 
 **Agent routing:** See `opencode.json` for agent profiles (build, plan, explore, code-reviewer, test-runner, ui-polish, db-migrate, security-audit, docs) and `.opencode/skills/` for reusable workflows. Use `@<agent-name>` to invoke a subagent.
 
 **Current sprint tracking:**
-- Latest sprint plan: `docs/reviews/sprint-89-probabilistic-routing-canvas-edit-plan.md` — Visual Designer: Inline Probabilistic-Branch Editing (shipped)
-- Previous sprint plan: `docs/reviews/sprint-88-plan.md` — Export Consolidation & Data Portability (see also `sprint-88-closure-report.md`)
+- Latest sprint plan: `docs/reviews/sprint-99-preemption-plan.md` — Preemption correctness and preempt-and-assign `ASSIGN(Queue, ServerType, PREEMPT, …)` (shipped; PR #571)
+- Previous sprint plan: `docs/reviews/sprint-89-probabilistic-routing-canvas-edit-plan.md` — Visual Designer inline probabilistic-branch editing (shipped)
 - Active work queue: `docs/reviews/expert-review-2026-08-remediation-register.md` — consolidated, prioritised remediation items from the 2026-08 expert reviews (ux / functionality / code)
-- Build plan: `docs/DES_Studio_Build_Plan.md`
-- Roadmap: `docs/DES_Studio_Build_Plan.md`
+- Build plan / Roadmap: `docs/DES_Studio_Build_Plan.md`
 
 ---
 
@@ -1499,7 +1498,7 @@ UI / UX
 
 ## 20. Sprint History
 
-See `docs/simmodlr_Build_Plan.md` for the full sprint-by-sprint roadmap. Latest completed sprint details below.
+See `docs/DES_Studio_Build_Plan.md` for the full sprint-by-sprint roadmap. Latest completed sprint details below.
 
 | Sprint | Status | Completed | Description |
 |---|---|---|---|
@@ -1564,38 +1563,13 @@ See `docs/simmodlr_Build_Plan.md` for the full sprint-by-sprint roadmap. Latest 
 
 ---
 
-## 21. Current Sprint — Sprint 75 & 76 Complete / Sprint 72 Queued
+## 21. Current Sprint — Sprint 99 Complete / October 2026 Roadmap In Progress
 
-**Goal:** Performance Optimisation — reduce execution cost for models with many C-events by removing legacy runtime condition-string execution, migrating old models to canonical predicate JSON, and optimising the Phase C hot path through compilation, caching, and dependency-aware scans.
+**Latest completed — Sprint 99 (Preemption, PR #571):** Phase 1 correctness for all interruptions (PREEMPT, FAIL, MTBF/MTTR, shift close) — stale completions never fire, stage records gain `serviceSegments`/`interruptions`, remaining time honoured for every distribution, preemptive-priority analytic benchmark. Phase 2: `ASSIGN(Queue, ServerType, PREEMPT, …)` preempt-and-assign, V81, ASSIGN composer option, Priority ED template rewritten.
 
-**Source reviews:**
-- `docs/reviews/sprint-72-performance-optimisation-plan.md`
-- `docs/performance-envelope.md`
+**Active work — October 2026 roadmap:** Publish Models, then Collapsible Sub-models, with a separate Run-panel layout fix in parallel. Audit and incremental acceptance tracked in `docs/reviews/des-roadmap-publishing.md`. See `docs/DES_Studio_Build_Plan.md`.
 
-**Status:** 🔄 Planned | **Started:** 2026-05-25
-
-**Planned deliverables:**
-- 72-1 — Baseline profiling refresh with Sprint 72 benchmark scenarios
-- 72-2 — File-by-file audit of legacy condition producers/consumers
-- 72-3 — Deterministic load-time migration from supported legacy condition strings to predicate JSON
-- 72-4 — Removal of legacy runtime string-condition execution from the engine hot path
-- 72-5 — Precompiled predicate evaluators and dependency metadata
-- 72-6 — Cached C-event priority ordering and reduced helper churn in Phase C
-- 72-7 — Dirty-dependency filtering for candidate C-event scans
-- 72-8 — Focused correctness, migration, and benchmark regression coverage
-- 72-9 — Documentation, benchmark, and architecture tracking updates
-
-**Implementation guardrails:**
-- Preserve the Three-Phase restart rule exactly; do not “optimise” by changing semantics.
-- Remove legacy runtime execution only after load-time migration is in place for existing saved models.
-- Benchmarks must record before/after evidence; do not claim performance improvement without measured data.
-- Keep the engine safe: no `eval`, `new Function`, or dynamic execution helpers.
-- Prefer checkpointed, resumable changes over one-shot refactors.
-
-**Sprint 72 restart rule:**
-- If work pauses after migration but before runtime removal, that is a valid checkpoint.
-- If work pauses after compiled evaluators but before dirty filtering, keep the full-scan compiled path as the safe baseline.
-- Record all benchmark deltas in `docs/performance-envelope.md` as each optimisation layer lands.
+**Status:** 🔄 In progress (roadmap items) | Sprint 99 shipped.
 
 ### Recently Completed
 
@@ -1681,7 +1655,7 @@ See `docs/simmodlr_Build_Plan.md` for the full sprint-by-sprint roadmap. Latest 
 | F23.7 Tablet layout refinements | ✅ Complete | Workflow shell, chart grids, history summary, and Model Health use wrapping/flexible layouts for tablet widths. |
 | F23.8 Mobile read/run/results view | ✅ Complete | Phone-width ModelDetail switches to Summary, Validate, Run, Results, and History instead of the full authoring workflow. |
 | F23.9 UI warning cleanup | ✅ Complete | ExecutePanel async test warnings are addressed by controlling async history/settings mocks; table whitespace warnings remain clean in focused tests. |
-| F23.10 Sprint documentation and regression coverage | ✅ Complete | `AGENTS.md` and `docs/simmodlr_Build_Plan.md` updated; focused UI tests and production build passed. |
+| F23.10 Sprint documentation and regression coverage | ✅ Complete | `AGENTS.md` and `docs/DES_Studio_Build_Plan.md` updated; focused UI tests and production build passed. |
 
 **Sprint 23 exit gate:**
 - Focused tests for Model Health, navigation, Results, run history, Execute, and accessibility pass.
@@ -1794,10 +1768,10 @@ At the end of every sprint, the following documents MUST be reviewed and updated
 | Document | What to update |
 |----------|---------------|
 | `AGENTS.md` | Sprint tracking block (current sprint plan/closure/capability guide links), any new architectural rules, any new file paths |
-| `docs/simmodlr_Build_Plan.md` | Mark completed sprints ✅, update the roadmap diagram, add new sprint entries |
+| `docs/DES_Studio_Build_Plan.md` | Mark completed sprints ✅, update the roadmap diagram, add new sprint entries |
 | `docs/capability-gap-analysis.md` | Update the scoring matrix for any gaps closed, add version history entry |
-| `docs/simmodlr_User_Guide.md` | Add any new user-facing features; update version history table |
-| `docs/simmodlr_Specification.md` | Update functional specification sections affected by the sprint |
+| `docs/DES_Studio_User_Guide.md` | Add any new user-facing features; update version history table |
+| `docs/DES_Studio_Specification.md` | Update functional specification sections affected by the sprint |
 | `docs/Template Models Guide.md` | Add or update templates if the sprint added modelling capabilities that templates should demonstrate |
 | Sprint plan: `docs/reviews/sprint-NN-plan.md` | Must exist before sprint starts |
 | Sprint closure: `docs/reviews/sprint-NN-closure-report.md` | Must exist before sprint is marked complete |
@@ -2016,9 +1990,9 @@ After any change that affects behaviour, schema, UI, or API, review each of the 
 
 |Document|Update trigger|
 |---|---|
-|`simmodlr_User_Guide.md`|Any change visible to the end user: new features, renamed controls, changed workflows, new error messages|
-|`simmodlr_Product_Spec.md`|Any change to product-level capability, scope, or roadmap|
-|`simmodlr_Engineering_Spec.md`|Any change to engine behaviour, macro signatures, schema, API contracts, or architectural decisions|
+|`DES_Studio_User_Guide.md`|Any change visible to the end user: new features, renamed controls, changed workflows, new error messages|
+|`DES_Studio_Product_Spec.md`|Any change to product-level capability, scope, or roadmap|
+|`DES_Studio_Engineering_Spec.md`|Any change to engine behaviour, macro signatures, schema, API contracts, or architectural decisions|
 |`model-schema-for-llm.md`|Any change to `model_json` structure, validation rules, macro syntax, or LLM-facing schema|
 |In-app help content|Any change to a feature that has corresponding in-app guidance or tooltip text|
 

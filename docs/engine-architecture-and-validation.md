@@ -11,7 +11,7 @@ cross-references existing docs (`DES_Studio_Engineering_Spec.md`,
 `performance-audit.md`) rather than duplicating them — see each section
 for pointers to the authoritative source.
 
-**Engine version:** `simmodlr@0.9.0-Beta`, Sprint 88 baseline.
+**Engine version:** `simmodlr@0.9.0-Beta`, Sprint 99 baseline.
 **Date:** 2026-06-25.
 
 ---

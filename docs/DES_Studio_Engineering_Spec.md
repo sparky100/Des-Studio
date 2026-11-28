@@ -16,10 +16,10 @@ Admission and complexity estimation use the visitor's actual patched model.
 Closing the simulator cancels its worker. Public report generation sets
 `includeAi: false`; other report callers retain the existing default.
 
-**Version:** 7.5.0  
-**Date:** 2026-06-17  
+**Version:** 7.6.0  
+**Date:** 2026-10-29  
 **Note:** package.json version is 0.9.0-Beta; this document uses an internal engineering version number.  
-**Sprint baseline:** Sprint 88  
+**Sprint baseline:** Sprint 99  
 **Status:** Living document — updated at end of each sprint  
 **Audience:** Engineering team, technical contributors, platform integrators
 

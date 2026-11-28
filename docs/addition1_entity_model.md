@@ -2,11 +2,11 @@
 
 > **Foundational Reference:** This document defines the entity model, attribute schema, and original action vocabulary for Sprints 1-3. It remains authoritative for entity class definitions, attribute types, and the core macro patterns.
 >
-> **Extended Macros:** The complete current macro vocabulary (19 macros) is documented in full in Section 5 and Section 11 of this document. AGENTS.md Section 5.1 is partially out of date and defers to this document for the authoritative list.
+> **Extended Macros:** The complete current macro vocabulary is **24 macros**, documented in `AGENTS.md` Section 5.1 and the `MACROS` array in `src/engine/macros.js` (the authoritative list). This document's Sections 5 and 11 document the original vocabulary and are historical for the newer macros (DELAY, FINISH, RELEASE_COSEIZED, CANCEL, ROUND_ROBIN).
 >
 > **Queue Disciplines:** For the complete queue discipline set (FIFO, LIFO, PRIORITY, SPT, EDD, PRIORITY(attrName)), see Section 12 of this document and `AGENTS.md` Section 6.
 >
-> **Date:** Original 2026-04-30 | Updated 2026-05-21
+> **Date:** Original 2026-04-30 | Updated 2026-11-28
 
 ## 1. Purpose & Scope
 
