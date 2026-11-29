@@ -8,8 +8,9 @@ import { ModelDiffPreview } from "./ModelDiffPreview.jsx";
 import { validateModel } from "../../engine/validation.js";
 import { predicateToLegacyString, rowsToPredicate, parseConditionString, mapConditionVariables, variableToLegacyToken } from "../../model/conditionFormat.js";
 import { normalizeDistributionName } from "../../engine/distributions.js";
+import { pickModelJsonFields } from "../../model/modelJsonFields.js";
 
-function unwrapProposedModel(proposedModel = {}) {
+export function unwrapProposedModel(proposedModel = {}) {
   const source = proposedModel.model_json || proposedModel.modelJson || proposedModel.model || proposedModel;
   const normalizeEntityType = entityType => ({
     ...entityType,
@@ -48,7 +49,12 @@ function unwrapProposedModel(proposedModel = {}) {
       cSchedules: nextSchedules,
     };
   };
+  const fields = pickModelJsonFields(source);
+  // Evidence is never taken from the AI; exposedParams is app-managed.
+  delete fields.evidence;
+  delete fields.exposedParams;
   return {
+    ...fields,
     ...(proposedModel.name ? { name: proposedModel.name } : {}),
     ...(proposedModel.description ? { description: proposedModel.description } : {}),
     entityTypes,
@@ -56,9 +62,6 @@ function unwrapProposedModel(proposedModel = {}) {
     bEvents,
     cEvents: Array.isArray(source.cEvents) ? source.cEvents.map(normalizeCEvent) : [],
     queues,
-    // Assumptions and their links only. Evidence is never taken from the AI.
-    ...(Array.isArray(source.assumptions) ? { assumptions: source.assumptions } : {}),
-    ...(Array.isArray(source.backingLinks) ? { backingLinks: source.backingLinks } : {}),
   };
 }
 

@@ -7,10 +7,11 @@ import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
+import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 
-const here = path.dirname(new URL(import.meta.url).pathname);
+const here = path.dirname(fileURLToPath(import.meta.url));
 const server = path.join(here, '..', 'dist', 'flow-mcp.mjs');
 const bikeShop = JSON.parse(await readFile(path.join(here, '..', '..', 'examples', 'bike-shop.json'), 'utf8'));
 
@@ -47,6 +48,9 @@ test('lists the fourteen tools and the build_model prompt, with workflow instruc
   assert.match(prompt.messages[0].content.text, /Fatal errors/, 'the build_model prompt carries the modelling guide');
   assert.match(client.getInstructions(), /flow_get_guide/);
   assert.match(client.getInstructions(), /flow_validate_model/);
+  assert.match(client.getInstructions(), /Maintain model.notes for collaborators/);
+  assert.match(client.getInstructions(), /including a set change at path "notes"/);
+  assert.match(client.getInstructions(), /never invent validation or run results/);
   const { version } = JSON.parse(await readFile(path.join(here, '..', 'package.json'), 'utf8'));
   assert.equal(client.getServerVersion().version, version);
   assert.match(client.getInstructions(), new RegExp(`Flow tools ${version.replace(/\./g, '\\.')}, build [0-9a-f]{7}|Flow tools ${version.replace(/\./g, '\\.')}, build unknown`));
@@ -213,14 +217,20 @@ test('trace shows what fired, what never did and the event log for one run', asy
 });
 
 test('edit changes a saved model in place, and refuses a change that breaks it', async () => {
-  await call('flow_save_model', { name: 'Edit me', model: bikeShop.model_json });
+  const originalNotes = 'Collaborator: weekday demand only.';
+  await call('flow_save_model', { name: 'Edit me', model: { ...bikeShop.model_json, notes: originalNotes } });
   const bad = await call('flow_edit_model', { file: 'Edit me', changes: [{ path: 'entityTypes/Staff/count', value: 0 }] });
   assert.match(bad.text, /Not saved/);
-  const ok = await call('flow_edit_model', { file: 'Edit me', changes: [{ path: 'entityTypes/Staff/count', value: 5 }] });
+  const notes = `${originalNotes}\n\nAI handover: staffing raised from 3 to 5 to explore shorter waits. Validation performed; no simulation run yet.`;
+  const ok = await call('flow_edit_model', { file: 'Edit me', changes: [{ path: 'entityTypes/Staff/count', value: 5 }, { path: 'notes', value: notes }] });
   assert.equal(ok.isError, false, ok.text);
   assert.match(ok.text, /entityTypes\/Staff\/count: 3 → 5/);
   const saved = JSON.parse(await readFile(path.join(folder, 'Edit me.json'), 'utf8'));
   assert.equal(saved.model_json.entityTypes.find(e => e.name === 'Staff').count, 5);
+  assert.equal(saved.model_json.notes, notes);
+  const reread = await call('flow_read_model', { file: 'Edit me' });
+  assert.match(reread.text, /Collaborator: weekday demand only/);
+  assert.match(reread.text, /AI handover: staffing raised/);
 });
 
 test('a newer published version is mentioned once, on the next tool result', async () => {

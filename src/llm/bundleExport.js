@@ -21,6 +21,8 @@ export function buildLLMSchemaPromptPack() {
     'I want to simulate [YOUR SYSTEM DESCRIPTION].',
     '',
     'Using the flow schema reference below, generate a valid model_json object.',
+    'Give it a clear name and short description. Maintain notes inside the model JSON for collaborators: purpose, assumptions and sources, changes and reasons, checks actually performed, limitations and open questions.',
+    'When updating a model, preserve existing collaborator notes and append a concise handover for meaningful changes. Keep notes consistent with the structured model; never claim checks or results that were not performed.',
     'Return ONLY raw JSON — no prose, no markdown code fence, no explanation.',
     '```',
     '',

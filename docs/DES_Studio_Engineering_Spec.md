@@ -1,5 +1,18 @@
 # simmodlr — Engineering Specification
 
+## AI collaborator notes contract
+
+The shared schema generation protocol, prompt-pack starter prompt and MCP
+workflow instruct AI authors to maintain the existing `model_json.notes` string.
+Bare model responses use `notes`, model-builder responses use `proposedModel.notes`,
+and schema response envelopes use `model.notes`. Envelope-level `notes` is reply
+guidance and does not populate persisted Notes. MCP edits include a `set` change
+at path `notes` alongside meaningful model changes; saves include notes inside
+the model. Existing persistence, import/export and Notes UI are reused without
+new schema fields. Guidance requires preserving collaborator text, documenting
+only checks actually performed, and treating structured data as authoritative.
+The server does not fabricate notes or require edits during read-only analysis.
+
 ## Published releases
 
 The publication boundary is `src/db/published.js`. Owner settings remain under

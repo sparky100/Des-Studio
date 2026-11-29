@@ -1,5 +1,17 @@
 # Flow — User Guide
 
+## AI handovers in model notes
+
+The model's Notes panel holds longer context for collaborators, separate from its
+name and short description. The AI Prompt Pack and Connect AI app workflow ask
+AI assistants to maintain these notes when creating or meaningfully editing a
+model: assumptions and sources, changes and reasons, checks performed, limitations
+and open questions. Existing collaborator notes should be preserved. Review the
+notes with the proposed model before applying or importing it; this is guidance
+to the assistant, not an enforced audit log. A note in chat alone is not saved in
+the model. Read-only analysis does not change notes.
+
+
 ## Saving your work
 
 Model edits, including canvas changes, show one **Unsaved changes** indicator in

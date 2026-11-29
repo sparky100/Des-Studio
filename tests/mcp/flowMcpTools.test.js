@@ -60,6 +60,14 @@ describe('files', () => {
     }
     expect(validationReport(imported).errors).toEqual([]);
   });
+  test('collaborator notes survive MCP export, read and app import', () => {
+    const notes = '## Collaborator context\nOriginal assumption: weekday demand only.\n\n## AI handover\nRaised staffing to 3 to reduce waiting. Validation only; no run performed.';
+    const input = normaliseModelInput({ ...bikeShop.model_json, notes });
+    const envelope = JSON.parse(JSON.stringify(exportEnvelope({ ...input, name: 'Notes handover' })));
+    expect(envelope.model_json.notes).toBe(notes);
+    expect(normaliseModelInput(envelope).model.notes).toBe(notes);
+    expect(extractImportedModelPayload(envelope).notes).toBe(notes);
+  });
 });
 
 describe('run settings and reading results', () => {
