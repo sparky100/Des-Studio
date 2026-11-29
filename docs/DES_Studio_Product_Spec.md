@@ -1,5 +1,15 @@
 # simmodlr — Product Specification
 
+## Collaborator context from AI authoring
+
+AI authoring guidance in the prompt pack and MCP workflow asks assistants to
+maintain the existing model Notes field with assumptions, sources, change
+rationale, checks performed, limitations and open questions. Existing human
+context is preserved and meaningful changes get a concise handover. Notes are
+reviewable through the existing Notes panel; this is assistant guidance rather
+than an enforced audit trail. Read-only analysis does not require a notes update.
+
+
 ## Model save feedback
 
 The model header provides one shared save-status area across workspaces, with a

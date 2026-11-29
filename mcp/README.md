@@ -78,6 +78,8 @@ You can also import the file yourself: **+ New Model → Import a file**.
 
 To improve an existing model, export it from Flow into the models folder and ask, for example: "Open *Bike shop.json*. Why is the repair queue so long, and what would fix it?" The assistant can see when the queue builds (`flow_run_over_time`), trace a run to see what happened (`flow_trace_run`), try a range of staffing levels (`flow_sweep_parameter`), check whether a fix really helps (`flow_compare_models`) and make the change in the file (`flow_edit_model`).
 
+The assistant is instructed to maintain the model's Notes for collaborators when creating or meaningfully changing it: assumptions and sources, changes and reasons, checks actually performed, limitations and open questions. It should preserve existing notes and include the updated `notes` field in the saved model, rather than leaving context only in chat. Review these notes in Flow after import; they are assistant-written context, not an enforced audit log. Read-only analysis does not require a notes update.
+
 If your app shows MCP prompts, there is also a **build_model** prompt that asks for a description of the system.
 
 ### Tools

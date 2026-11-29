@@ -1,7 +1,7 @@
 import React from "react";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { AiGeneratedModelPanel } from "../../../src/ui/editors/AiGeneratedModelPanel.jsx";
+import { AiGeneratedModelPanel, unwrapProposedModel } from "../../../src/ui/editors/AiGeneratedModelPanel.jsx";
 
 const { mockCallModelBuilder, mockStreamModelBuilder } = vi.hoisted(() => {
   const call = vi.fn();
@@ -44,6 +44,32 @@ describe("AiGeneratedModelPanel", () => {
     expect(screen.getByText(/Patients arrive at a small clinic/i)).toBeInTheDocument();
     expect(screen.getByText(/Before I build it:/i)).toBeInTheDocument();
     expect(mockCallModelBuilder).not.toHaveBeenCalled();
+  });
+
+  it("preserves AI-written collaborator notes when unwrapping a proposal", () => {
+    const notes = "## Assumptions\nWeekday demand only.\n\n## Checks\nValidation only; no simulation run.";
+    const unwrapped = unwrapProposedModel({ ...model, name: "Notes model", notes });
+    expect(unwrapped.notes).toBe(notes);
+  });
+
+  it("preserves sections, goals, skills and other top-level fields, but not evidence or exposedParams", () => {
+    const unwrapped = unwrapProposedModel({
+      ...model,
+      sections: [{ id: "s1", name: "Triage", memberIds: [] }],
+      goals: [{ metric: "summary.avgWait", target: 5 }],
+      skills: [{ id: "nurse", name: "Nurse" }],
+      experimentDefaults: { replications: 10 },
+      timeUnit: "minutes",
+      evidence: [{ claim: "should not survive" }],
+      exposedParams: [{ path: "should not survive" }],
+    });
+    expect(unwrapped.sections).toEqual([{ id: "s1", name: "Triage", memberIds: [] }]);
+    expect(unwrapped.goals).toEqual([{ metric: "summary.avgWait", target: 5 }]);
+    expect(unwrapped.skills).toEqual([{ id: "nurse", name: "Nurse" }]);
+    expect(unwrapped.experimentDefaults).toEqual({ replications: 10 });
+    expect(unwrapped.timeUnit).toBe("minutes");
+    expect(unwrapped.evidence).toBeUndefined();
+    expect(unwrapped.exposedParams).toBeUndefined();
   });
 
   it("renders conversation input and handles a proposal response", async () => {

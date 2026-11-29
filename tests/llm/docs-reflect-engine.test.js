@@ -15,6 +15,14 @@ const sources = {
 describe.each(Object.entries(sources))("%s", (_name, build) => {
   const text = build();
 
+  it.skipIf(_name === "help")("asks AI authors to maintain persisted collaborator notes", () => {
+    expect(text).toContain("Step 6 — Leave context for collaborators");
+    expect(text).toContain("Preserve existing collaborator notes");
+    expect(text).toContain("checks actually performed");
+    expect(text).toContain("Read-only analysis does not require a notes edit");
+    expect(text).toContain("envelope-only note does not update");
+  });
+
   it("documents ASSIGN ... SCAN", () => {
     expect(text).toMatch(/Entity\.\w+, SCAN\)/);
     expect(text).toContain("V77");

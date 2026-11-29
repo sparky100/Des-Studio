@@ -36,7 +36,7 @@ const WORKFLOW = `How to build a Flow model with these tools:
 2. Draft the model JSON, then flow_validate_model. Fix every error and re-validate until there are none.
 3. flow_run_model (10+ replications). Read the results, goals and "Things to check" critically: does the behaviour match what the person described? Fix structure or numbers that don't. To see WHEN queues build or resources saturate, use flow_run_over_time. If something looks wrong (nothing completes, a queue never empties, a rule never fires), use flow_trace_run to see what actually happened in one run.
 4. To judge a change (an extra server, a new rule), use flow_compare_models rather than two separate runs: it uses the same random numbers in both and says which differences are real and which could be chance. To find a good setting ("how many nurses?"), use flow_sweep_parameter over a range of values.
-5. flow_save_model with a clear name. For later small changes to a saved model, use flow_edit_model instead of re-sending the whole model.
+5. flow_save_model with a clear name and short description. Maintain model.notes for collaborators: purpose, assumptions and sources, changes and reasons, checks actually performed, limitations and open questions. Preserve existing collaborator notes and append a concise handover for meaningful changes; never invent validation or run results. For later small changes to a saved model, use flow_edit_model instead of re-sending the whole model, including a set change at path "notes" with the preserved notes plus your handover in the same call. Notes belong inside the model (model_json.notes in export files), not just in the chat reply. Read-only analysis does not require a notes edit.
 6. When the person wants it in Flow, flow_open_in_app opens it in their browser. For a file exported from Flow, Flow then offers to update the original model (keeping the current one as a version); otherwise it is added as a new model. Ask before opening it.
 Quote results with their confidence intervals, and say which numbers you assumed.`;
 
@@ -234,7 +234,7 @@ server.registerTool('flow_edit_model', {
   inputSchema: {
     file: z.string().describe('The model file, e.g. "GP surgery.json"'),
     changes: z.array(z.object({
-      path: z.string(),
+      path: z.string().describe('Model field path; include "notes" with preserved collaborator context plus a concise handover for meaningful edits'),
       op: z.enum(['set', 'remove', 'append']).optional(),
       value: z.any().optional(),
     })).min(1).max(MAX_EDIT_CHANGES),
@@ -249,7 +249,7 @@ server.registerTool('flow_save_model', {
   description: 'Save a model to the Flow models folder as a file Flow can import (+ New Model → Import a file). Validates first and refuses a model with errors unless allowErrors is true. Never overwrites an existing file unless overwrite is true: it adds " (2)", " (3)"… instead.',
   inputSchema: {
     name: z.string().describe('Model name, also used for the file name'),
-    model: z.any().describe('The model JSON object'),
+    model: z.any().describe('The model JSON object, including notes with collaborator context: assumptions, changes and reasons, checks actually performed, limitations and open questions'),
     description: z.string().optional(),
     overwrite: z.boolean().optional(),
     allowErrors: z.boolean().optional(),
