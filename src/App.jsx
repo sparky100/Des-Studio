@@ -250,7 +250,7 @@ export default function App({ onThemeChange }){
       touchLastActive(session.user.id)
     }
     try{
-      const [mods,profs]=await Promise.all([fetchModels(session.user.id),fetchProfiles()])
+      const [mods,profs]=await Promise.all([fetchModels(session.user.id),fetchProfiles(session.user.id)])
       const withLoadingStats = mods.map(model => ({ ...model, statsLoading: true }));
       setModels(withLoadingStats);setProfiles(profs)
       setProfile(profs.find(p=>p.id===session.user.id)||null)

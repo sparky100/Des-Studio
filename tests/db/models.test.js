@@ -224,22 +224,37 @@ describe('DB Layer: models.js (ADR-001 Enforcement)', () => {
     });
 
     it('fetches profiles with normalized platform roles', async () => {
-      supabase.from('profiles').select.mockResolvedValueOnce({
+      supabase.rpc.mockResolvedValueOnce({
         data: [
-          { id: 'u1', full_name: 'Admin', role: 'admin' },
-          { id: 'u2', full_name: 'Owner word is not a platform role', role: 'owner' },
+          { id: 'u1', full_name: 'Admin', display_name: null, initials: 'AD', color: '#123', email: null },
+          { id: 'u2', full_name: null, display_name: 'Lens Name', initials: 'LN', color: '#456', email: 'x@y' },
         ],
         error: null,
       });
+      supabase.from('profiles').maybeSingle.mockResolvedValueOnce({
+        data: { id: 'u1', full_name: 'Admin', role: 'admin', plan: 'pro' },
+        error: null,
+      });
 
-      const profiles = await fetchProfiles();
+      const profiles = await fetchProfiles('u1');
 
-      expect(supabase.from).toHaveBeenCalledWith('profiles');
+      expect(supabase.rpc).toHaveBeenCalledWith('get_profile_cards');
       expect(supabase.from('profiles').select).toHaveBeenCalledWith('id, full_name, initials, color, role, plan');
+      expect(supabase.from('profiles').eq).toHaveBeenCalledWith('id', 'u1');
       expect(profiles).toEqual([
-        expect.objectContaining({ id: 'u1', role: 'admin', isAdmin: true }),
-        expect.objectContaining({ id: 'u2', role: 'user', isAdmin: false }),
+        expect.objectContaining({ id: 'u1', role: 'admin', isAdmin: true, plan: 'pro' }),
+        expect.objectContaining({ id: 'u2', full_name: 'Lens Name', role: 'user', isAdmin: false }),
       ]);
+      // Other people's cards never carry an email, role or plan into the app.
+      expect(profiles[1]).not.toHaveProperty('email');
+      expect(profiles[1]).not.toHaveProperty('plan');
+    });
+
+    it('without a signed-in user, reads no profile row from the table', async () => {
+      supabase.rpc.mockResolvedValueOnce({ data: [], error: null });
+
+      expect(await fetchProfiles()).toEqual([]);
+      expect(supabase.from).not.toHaveBeenCalledWith('profiles');
     });
 
     it('returns default settings when no settings row exists', async () => {

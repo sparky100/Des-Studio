@@ -1,5 +1,18 @@
 # Migrations
 
+## Profiles closed to own row (2026-12)
+
+Two steps, in order, because Flow, Lens and Loop share this project:
+
+1. `20261217090000_profile_cards.sql` adds `get_profile_cards(ids)` and
+   `find_profile_id_by_email(email)`. Additive and safe to apply at any time.
+2. Deploy Flow and Lens builds that read other people through those functions
+   (Flow `fetchProfiles`, Lens `getProfileCards` / `searchProfilesByEmail`).
+   Loop only ever reads its own row.
+3. `20261217090100_profiles_own_row.sql` replaces the read-all policy with
+   own row or platform admin. Older app builds still open in a browser lose
+   other people's names until they reload; nothing else breaks.
+
 ## Published models
 
 Apply `20261021100000_published_models.sql` followed by

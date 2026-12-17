@@ -260,12 +260,36 @@ export async function fetchModels(userId) {
   return (data || []).map(norm);
 }
 
-export async function fetchProfiles() {
-  const { data, error } = await supabase
-    .from("profiles")
-    .select("id, full_name, initials, color, role, plan");
-  if (error) throw error;
-  return (data || []).map(normalizeProfile);
+/**
+ * Everyone the app can show: a name-and-avatar card for each user (from the
+ * get_profile_cards RPC; no email, role or plan for other people), with the
+ * signed-in user's own full row (role, plan) in place of their card. The
+ * profiles table itself only returns your own row (admins: every row), so
+ * other people must come through the RPC.
+ * @param {string} [userId] - the signed-in user
+ */
+export async function fetchProfiles(userId) {
+  const [cards, own] = await Promise.all([
+    supabase.rpc("get_profile_cards"),
+    userId
+      ? supabase
+          .from("profiles")
+          .select("id, full_name, initials, color, role, plan")
+          .eq("id", userId)
+          .maybeSingle()
+      : Promise.resolve({ data: null, error: null }),
+  ]);
+  if (cards.error) throw cards.error;
+  if (own.error) throw own.error;
+  const others = /** @type {Record<string, any>[]} */ (cards.data || [])
+    .filter(card => card.id !== own.data?.id)
+    .map(card => ({
+      id: card.id,
+      full_name: card.full_name || card.display_name || null,
+      initials: card.initials,
+      color: card.color,
+    }));
+  return [...(own.data ? [own.data] : []), ...others].map(normalizeProfile);
 }
 
 /** @param {string} [userId] */
