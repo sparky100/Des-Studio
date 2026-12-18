@@ -1105,7 +1105,7 @@ The header reads e.g. "12 of 30 elements and parameters evidenced, 8 assumption 
 - **Sections**: one card per populated section, with what it holds ("2 queues · 3 activities · 1 exit") and its description on hover, ordered left to right by flow; ungrouped nodes stay visible; one arrow per pair of stages labelled with the number of graph links (not customers); links to an earlier stage are dashed ↩ return arrows.
 - The **▾** chevron by a section name collapses just that section to a card; **Show detail** (or double-click) restores its nodes in place. Layout reset and dragging are off while cards are shown. The view choice is remembered per model in this browser (`des.sections.view.<modelId>`); read-only viewers can switch too.
 
-**Run:** the same switch shows live section cards — in the section now, entered, left, average time of finished stays so far, busiest resource — and arrows showing customers moved between sections. Clicking a card opens it in the docked inspector; **Show detail** returns to the nodes with that section highlighted. Numbers match the **Sections** block in Results, which also shows **Entity pathways across sections**.
+**Run:** the same switch shows live section cards — in the section now, entered, left, average time of finished stays so far and busiest resource. The arrows between cards carry no live numbers. Clicking a card opens it in the docked inspector; **Show detail** returns to the nodes with that section highlighted. Numbers match the **Sections** block in Results, which also shows **Entity pathways across sections**.
 
 Sections never change how the model runs.
 
