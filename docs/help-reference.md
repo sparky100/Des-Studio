@@ -1322,7 +1322,7 @@ After the batch completes:
 
 ### AI opportunity report
 
-Once the batch completes, the results are saved to run history and an LLM analysis streams into the reported sections. If the analysis comes back empty or is cut off before it finishes, the panel shows an explicit message and a **Retry analysis** button — retrying re-runs only the LLM analysis, not the adaptive batch. Headings, lists, bold/italic, inline code, links and tables are rendered; improvements remain available on the **Options** tab:
+Once the batch completes, the results are saved to run history and an LLM analysis streams into the reported sections. On wide screens the panel is a two-pane workspace: the convergence banner, KPI summary and Goal Status stay on the left, while the Analysis/Options tabs (sticky at the top) scroll independently on the right. Narrow screens stack everything in one scrolling column. If the analysis comes back empty or is cut off before it finishes, the panel shows an explicit message and a **Retry analysis** button — retrying re-runs only the LLM analysis, not the adaptive batch. Headings, lists, bold/italic, inline code, links and tables are rendered; improvements remain available on the **Options** tab:
 
 | Section | Content |
 |---------|---------|

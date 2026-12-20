@@ -14,12 +14,14 @@ import { estimateMaxCycles } from "../../engine/complexity-estimator.js";
 import { RADIUS, Z, SPACE, SHADOW } from "../shared/tokens.js";
 import { Btn } from "../shared/components.jsx";
 import { useTheme } from "../shared/ThemeContext.jsx";
+import { useViewport } from "../shared/hooks.js";
 import { ModelDiffPreview } from "../editors/ModelDiffPreview.jsx";
 import { SummaryCardGrid } from "../results/ResultsWorkspace.jsx";
 import { ScenarioComparisonTable } from "../shared/ScenarioComparisonTable.jsx";
 import { MarkdownContent } from "../shared/MarkdownContent.jsx";
 import { ChartDataChoiceDialog } from "./ChartDataChoiceDialog.jsx";
 
+const WIDE_EXPLORE_MIN_WIDTH = 1100;
 const RISK_LABELS = { small: "Low", medium: "Medium", large: "High", too_large: "Very high" };
 
 const RISK_COLORS = { small: C => C.green, medium: C => C.amber, large: C => C.amber, too_large: C => C.red };
@@ -71,6 +73,7 @@ export function AdaptiveBatchPanel({
   onClose,
 }) {
   const { C, FONT } = useTheme();
+  const { width: viewportWidth } = useViewport();
   const [phase, setPhase] = useState("confirming");
   const [roundHistory, setRoundHistory] = useState([]);
   const [totalReps, setTotalReps] = useState(0);
@@ -472,6 +475,8 @@ export function AdaptiveBatchPanel({
   }
 
   const pct = tierMax > 0 ? Math.round((totalReps / tierMax) * 100) : 0;
+  const isResultsPhase = phase === "analysing" || phase === "done";
+  const wideWorkspace = viewportWidth >= WIDE_EXPLORE_MIN_WIDTH && isResultsPhase;
 
   return (
     <div
@@ -492,8 +497,9 @@ export function AdaptiveBatchPanel({
         borderRadius: RADIUS.lg,
         boxShadow: SHADOW.overlay,
         width: "100%",
-        maxWidth: 560,
-        maxHeight: "80vh",
+        maxWidth: wideWorkspace ? 1180 : 560,
+        height: wideWorkspace ? "min(88vh, 920px)" : undefined,
+        maxHeight: wideWorkspace ? "min(88vh, 920px)" : "80vh",
         display: "flex",
         flexDirection: "column",
         overflow: "hidden",
@@ -516,7 +522,14 @@ export function AdaptiveBatchPanel({
         </div>
 
         {/* Body */}
-        <div style={{ flex: 1, overflowY: "auto", padding: SPACE.lg }}>
+        <div style={{
+          flex: 1,
+          minHeight: 0,
+          overflowY: wideWorkspace ? "hidden" : "auto",
+          padding: wideWorkspace ? 0 : SPACE.lg,
+          display: wideWorkspace ? "flex" : "block",
+          flexDirection: wideWorkspace ? "column" : undefined,
+        }}>
 
           {/* ── Confirming phase ── */}
           {phase === "confirming" && (
@@ -700,8 +713,21 @@ export function AdaptiveBatchPanel({
           )}
 
           {/* ── Analysing + done phases ── */}
-          {(phase === "analysing" || phase === "done") && (
-            <div style={{ display: "flex", flexDirection: "column", gap: SPACE.md }}>
+          {isResultsPhase && (
+            <div style={wideWorkspace ? {
+              flex: 1, minHeight: 0, display: "grid",
+              gridTemplateColumns: "minmax(360px, 0.82fr) minmax(0, 1.18fr)",
+            } : { display: "flex", flexDirection: "column", gap: SPACE.md }}>
+              {/* Left pane: run context (side-by-side with the AI report on wide screens) */}
+              <div
+                role={wideWorkspace ? "region" : undefined}
+                aria-label={wideWorkspace ? "Run summary" : undefined}
+                style={wideWorkspace ? {
+                  display: "flex", flexDirection: "column", gap: SPACE.md,
+                  padding: SPACE.lg, overflowY: "auto", minHeight: 0,
+                  borderRight: `1px solid ${C.border}`,
+                } : { display: "flex", flexDirection: "column", gap: SPACE.md }}
+              >
               {batchResult && (
                 <div style={{
                   padding: `${SPACE.sm}px ${SPACE.md}px`,
@@ -734,12 +760,55 @@ export function AdaptiveBatchPanel({
                 <SummaryCardGrid results={combinedBatchResult} replicationResults={replicationResults} />
               )}
 
+              {/* Goal status stays with the run context, visible while reading the report */}
+              {phase === "done" && goalGaps.length > 0 && (
+                <div>
+                  <div style={{ fontSize: 10, color: C.accent, fontFamily: FONT, letterSpacing: 1.2, fontWeight: 700, marginBottom: 4 }}>
+                    GOAL STATUS
+                  </div>
+                  <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                    {goalGaps.map(g => {
+                      const pass = g.current != null && g.met;
+                      const chipColor = g.current == null ? C.muted : pass ? C.green : C.red;
+                      const chipLabel = g.current == null ? "UNKNOWN" : pass ? "✓ MET" : "✗ MISSED";
+                      const isPercentile = typeof g.operator === "string" && g.operator.startsWith("p");
+                      const opLabel = isPercentile ? `${g.operator.replace("p", "")}th %ile <` : g.operator;
+                      return (
+                        <div key={g.metric + (g.scope?.id || "")} style={{ display: "flex", alignItems: "center", gap: 8, padding: "6px 10px", background: C.panel, border: `1px solid ${C.border}`, borderRadius: 6 }}>
+                          <div style={{ flex: 1, fontFamily: FONT, fontSize: 11, color: C.text }}>{g.label}</div>
+                          <div style={{ fontFamily: FONT, fontSize: 11, color: C.muted }}>
+                            {g.current != null ? `${Number(g.current).toFixed(1)} ${opLabel} ${g.target}` : "n/a"}
+                          </div>
+                          <div style={{ padding: "1px 7px", borderRadius: 4, background: chipColor + "22", border: `1px solid ${chipColor}55`, fontFamily: FONT, fontSize: 9, fontWeight: 700, color: chipColor, letterSpacing: 0.5 }}>
+                            {chipLabel}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+              </div>
+
+              {/* Right pane: tabs + AI report / options */}
+              <div
+                role={wideWorkspace ? "region" : undefined}
+                aria-label={wideWorkspace ? "AI analysis" : undefined}
+                style={wideWorkspace ? {
+                  display: "flex", flexDirection: "column", gap: SPACE.md,
+                  padding: SPACE.lg, overflowY: "auto", minHeight: 0,
+                } : { display: "flex", flexDirection: "column", gap: SPACE.md }}
+              >
+
               {/* ── Tab headers ── */}
               {(() => {
                 const options = parseOptions(streamedText);
                 return (
                   <>
-                    <div style={{ display: "flex", gap: 6, borderBottom: `1px solid ${C.border}`, paddingBottom: 6 }}>
+                    <div style={{
+                      display: "flex", gap: 6, borderBottom: `1px solid ${C.border}`, paddingBottom: 6,
+                      ...(wideWorkspace ? { position: "sticky", top: 0, zIndex: 2, background: C.surface } : {}),
+                    }}>
                       {["analysis", "options"].map(tab => (
                         <button
                           key={tab}
@@ -765,33 +834,6 @@ export function AdaptiveBatchPanel({
                         {phase === "analysing" && !streamedText && (
                           <div style={{ fontFamily: FONT, fontSize: 12, color: C.muted }}>
                             Analysing results...
-                          </div>
-                        )}
-                        {phase === "done" && goalGaps.length > 0 && (
-                          <div style={{ marginBottom: 10 }}>
-                            <div style={{ fontSize: 10, color: C.accent, fontFamily: FONT, letterSpacing: 1.2, fontWeight: 700, marginBottom: 4 }}>
-                              GOAL STATUS
-                            </div>
-                            <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-                              {goalGaps.map(g => {
-                                const pass = g.current != null && g.met;
-                                const chipColor = g.current == null ? C.muted : pass ? C.green : C.red;
-                                const chipLabel = g.current == null ? "UNKNOWN" : pass ? "✓ MET" : "✗ MISSED";
-                                const isPercentile = typeof g.operator === "string" && g.operator.startsWith("p");
-                                const opLabel = isPercentile ? `${g.operator.replace("p", "")}th %ile <` : g.operator;
-                                return (
-                                  <div key={g.metric + (g.scope?.id || "")} style={{ display: "flex", alignItems: "center", gap: 8, padding: "6px 10px", background: C.surface, border: `1px solid ${C.border}`, borderRadius: 6 }}>
-                                    <div style={{ flex: 1, fontFamily: FONT, fontSize: 11, color: C.text }}>{g.label}</div>
-                                    <div style={{ fontFamily: FONT, fontSize: 11, color: C.muted }}>
-                                      {g.current != null ? `${Number(g.current).toFixed(1)} ${opLabel} ${g.target}` : "n/a"}
-                                    </div>
-                                    <div style={{ padding: "1px 7px", borderRadius: 4, background: chipColor + "22", border: `1px solid ${chipColor}55`, fontFamily: FONT, fontSize: 9, fontWeight: 700, color: chipColor, letterSpacing: 0.5 }}>
-                                      {chipLabel}
-                                    </div>
-                                  </div>
-                                );
-                              })}
-                            </div>
                           </div>
                         )}
                         {streamedText && (
@@ -916,6 +958,7 @@ export function AdaptiveBatchPanel({
                   )}
                 </div>
               )}
+              </div>
             </div>
           )}
 
