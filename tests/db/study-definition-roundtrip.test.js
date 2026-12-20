@@ -86,6 +86,45 @@ describe('StudyDefinition persistence round-trip', () => {
     expect(insertedRow.schema_version).toBe(STUDY_SCHEMA_VERSION);
   });
 
+  it('saveStudy preserves the optional sequential/run-settings fields unchanged', async () => {
+    /** @type {import('../../src/contracts/study').StudyDefinition} */
+    const sequentialDefinition = {
+      ...fullDefinition,
+      name: 'Narrow around best staffing',
+      planType: 'sequential',
+      parameters: [
+        {
+          ...fullDefinition.parameters[0],
+          range: { min: 2.2, max: 3.8, step: 0.16 },
+          outerRange: { min: 1, max: 5 },
+        },
+      ],
+      origin: { kind: 'study', refId: 'study-parent', pointIndex: 3 },
+      runSettings: {
+        warmupPeriod: 15,
+        maxSimTime: 480,
+        terminationMode: 'time',
+        terminationCondition: null,
+      },
+      planSettings: { sequentialSpread: 0.4 },
+    };
+
+    await saveStudy('model-1', 'user-1', sequentialDefinition, fullPoints);
+
+    const insertedRow = supabase.from('studies').insert.mock.calls[0][0];
+    expect(insertedRow.definition).toEqual(sequentialDefinition);
+    expect(insertedRow.definition.parameters[0].outerRange).toEqual({ min: 1, max: 5 });
+    expect(insertedRow.definition.runSettings).toEqual({
+      warmupPeriod: 15,
+      maxSimTime: 480,
+      terminationMode: 'time',
+      terminationCondition: null,
+    });
+    expect(insertedRow.definition.planSettings).toEqual({ sequentialSpread: 0.4 });
+    expect(insertedRow.definition.origin.pointIndex).toBe(3);
+    expect(insertedRow.parent_study_id).toBe('study-parent');
+  });
+
   it('saveStudy sends each StudyPoint to study_points unchanged (minus the wrapper study_id/point_index)', async () => {
     await saveStudy('model-1', 'user-1', fullDefinition, fullPoints);
 

@@ -62,8 +62,10 @@ export interface StudyParameter {
   paramKey?: string;
   scheduleIndex?: number;
   periodIndex?: number;
-  /** Continuous/stepped range — grid1d/grid2d use it directly; sampled/sequential plans sample within it. */
+  /** Continuous/stepped range — grid1d/grid2d use it directly; sampled/sequential plans sample within it. For sequential plans this is the narrowed window actually sampled (see `outerRange`). */
   range?: StudyParamRange;
+  /** Sequential plans only: the un-narrowed range configured before the seed-point window was applied. Used to rebuild the same narrowed window on Load. */
+  outerRange?: StudyParamRange;
   /** Discrete candidate values — alternative to `range`. */
   levels?: number[];
 }
@@ -266,6 +268,22 @@ export interface StudyOrigin {
   kind: StudyOriginKind;
   /** id of the source Experiment/Study/diagnosis this Study was seeded/proposed from, when kind !== "user". */
   refId?: string;
+  /** Sequential plans seeded from a previous Study: the zero-based point index used as the seed. */
+  pointIndex?: number;
+}
+
+/** Run-level settings captured with a Study so Load can reproduce the exact same run. Optional for backward compatibility with studies saved before it existed. */
+export interface StudyRunSettings {
+  warmupPeriod: number;
+  maxSimTime: number | null;
+  terminationMode: "time" | "condition";
+  terminationCondition: unknown | null;
+}
+
+/** Plan-specific editor settings needed to rebuild the Study form on Load. Optional for backward compatibility. */
+export interface StudyPlanSettings {
+  /** Sequential plans only: fraction of each parameter's outer range width used as the narrowed window (0.05–1). */
+  sequentialSpread?: number;
 }
 
 // ── Study definition ────────────────────────────────────────────────────────
@@ -279,6 +297,8 @@ export interface StudyDefinition {
   runBudget: StudyRunBudget;
   baseSeed: number;
   origin: StudyOrigin;
+  runSettings?: StudyRunSettings;
+  planSettings?: StudyPlanSettings;
 }
 
 /** Current shape version written to `studies.schema_version` by saveStudy(). Bump when StudyDefinition's persisted shape changes incompatibly. */

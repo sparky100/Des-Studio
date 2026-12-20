@@ -1,0 +1,184 @@
+{
+  "name": "Santa's Grotto",
+  "description": "Children arrive at a Christmas grotto, visit one of two elves, then queue for the single photographer. The demo question: we have budget for one more elf or one more photographer — which cuts the queue?",
+  "exportedAt": "2026-12-16T09:32:20.523Z",
+  "appVersion": "0.9.0",
+  "model_json": {
+    "name": "Santa's Grotto",
+    "description": "Children arrive at a Christmas grotto, visit one of two elves, then queue for the single photographer. The demo question: we have budget for one more elf or one more photographer — which cuts the queue?",
+    "notes": "# Santa's Grotto — Where Is the Queue?\n\n## The question\nChildren arrive at the grotto, spend a couple of minutes with an elf, then queue for the one photographer who takes and prints their photo. The grotto has two elves and one photographer. Before buying a third elf or a second photographer, which actually shortens the wait?\n\n## What accumulates\n- **Grotto Queue** — children waiting for a free elf (FIFO).\n- **Photo Queue** — children who have seen an elf and are waiting for the photographer (priority order: pre-booked children first).\n\n## How the grotto works\nChildren arrive at a steady rate (Poisson, one every 2 minutes on average). Each joins the Grotto Queue, spends Triangular(1.5, 2, 2.5) min with one of two elves, is released to the Photo Queue, then has a photo taken and printed by the single photographer (Triangular(1.2, 1.8, 2.4) min, likely 1.8). Children in the Photo Queue will wait up to Triangular(8, 15, 25) min for their photo; if that runs out they leave without one (the queue's automatic patience timer, counted as reneged). About a third of children pre-book and carry priority = 1; walk-ups carry priority = 2. The Photo Queue serves priority 1 first, so pre-booked children go ahead for the photo.\n\nThe day runs 480 minutes with a 60-minute warm-up and 10 replications. The two goals are average wait under 2 minutes and fewer than 5 children leaving without a photo.\n\n## What to look at\nFrom 20 replications (seeds 100–119), compared with the same random numbers:\n\n| Option | Average wait | Children leaving | Photographer busy | Elves busy | Goals |\n|---|---|---|---|---|---|\n| Baseline: 2 elves, 1 photographer | about 4.3 min (95% CI 3.8–4.7) | about 8 a day | about 88% | about 51% | both missed |\n| 3 elves, 1 photographer | about 3.6 min | about 6 a day | about 86% | about 33% | both missed |\n| 2 elves, 2 photographers | about 0.3 min | none | about 43% | about 48% | both met |\n| 3 elves, 2 photographers | about 0.3 min | none | about 44% | about 33% | both met |\n\nThe queue builds behind the elves, not at the door. The two elves can between them serve far more children than arrive, but the photographer can only take about one photo every 1.8 minutes, so children wait for the photographer and the elves sit idle half the time. A third elf barely moves the wait (about 40 seconds on average) because the photographer is still the constraint; a second photographer removes the wait almost entirely. Once the photographer is no longer the bottleneck, a third elf adds nothing.\n\n## Assumptions and limitations\nAll numbers — arrival rate, service times, patience and the 35% pre-booked share — are illustrative guesses for the demo, not observed grotto data. There are no breaks, shift changes or failures, no difference between elves, and the grotto takes arrivals until the run ends. Children who give up are counted as reneged (no photo), not as served. A single day starts empty; the warm-up period lets the morning settle before statistics are collected.\n\n## Checks performed\nValidated with Flow's validator (no errors or warnings). Ran 20 replications per option with the same seeds so differences are paired. Both goals are missed in the baseline and with a third elf, and met with a second photographer.",
+    "visibility": "private",
+    "timeUnit": "minutes",
+    "entityTypes": [
+      {
+        "id": "et_child",
+        "name": "Child",
+        "role": "customer",
+        "count": 0,
+        "attrDefs": [
+          {
+            "id": "a_child_priority",
+            "name": "priority",
+            "valueType": "number",
+            "defaultValue": 2,
+            "mutable": false,
+            "dist": "Categorical",
+            "distParams": {
+              "options": [
+                {
+                  "value": 1,
+                  "weight": 35
+                },
+                {
+                  "value": 2,
+                  "weight": 65
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "id": "et_elf",
+        "name": "Elf",
+        "role": "server",
+        "count": 2,
+        "attrDefs": []
+      },
+      {
+        "id": "et_photographer",
+        "name": "Photographer",
+        "role": "server",
+        "count": 1,
+        "attrDefs": []
+      }
+    ],
+    "stateVariables": [],
+    "bEvents": [
+      {
+        "id": "b_arrive",
+        "name": "Child Arrives",
+        "scheduledTime": "0",
+        "effect": [
+          "ARRIVE(Child, Grotto Queue)"
+        ],
+        "schedules": [
+          {
+            "eventId": "b_arrive",
+            "dist": "Exponential",
+            "distParams": {
+              "mean": "2"
+            }
+          }
+        ]
+      },
+      {
+        "id": "b_elf_done",
+        "name": "Elf Visit Done",
+        "scheduledTime": "9999",
+        "effect": [
+          "RELEASE(Elf, Photo Queue)"
+        ],
+        "schedules": []
+      },
+      {
+        "id": "b_photo_done",
+        "name": "Photo Done",
+        "scheduledTime": "9999",
+        "effect": [
+          "COMPLETE()"
+        ],
+        "schedules": []
+      }
+    ],
+    "cEvents": [
+      {
+        "id": "c_elf",
+        "name": "Visit Elf",
+        "priority": 1,
+        "condition": "queue(Grotto Queue).length > 0 AND idle(Elf).count > 0",
+        "effect": [
+          "ASSIGN(Grotto Queue, Elf)"
+        ],
+        "cSchedules": [
+          {
+            "eventId": "b_elf_done",
+            "dist": "Triangular",
+            "distParams": {
+              "min": "1.5",
+              "mode": "2",
+              "max": "2.5"
+            },
+            "useEntityCtx": true
+          }
+        ]
+      },
+      {
+        "id": "c_photo",
+        "name": "Take Photo",
+        "priority": 2,
+        "condition": "queue(Photo Queue).length > 0 AND idle(Photographer).count > 0",
+        "effect": [
+          "ASSIGN(Photo Queue, Photographer)"
+        ],
+        "cSchedules": [
+          {
+            "eventId": "b_photo_done",
+            "dist": "Triangular",
+            "distParams": {
+              "min": "1.2",
+              "mode": "1.8",
+              "max": "2.4"
+            },
+            "useEntityCtx": true
+          }
+        ]
+      }
+    ],
+    "queues": [
+      {
+        "id": "q_grotto",
+        "name": "Grotto Queue",
+        "customerType": "Child",
+        "capacity": "",
+        "discipline": "FIFO"
+      },
+      {
+        "id": "q_photo",
+        "name": "Photo Queue",
+        "customerType": "Child",
+        "capacity": "",
+        "discipline": "PRIORITY",
+        "renegeDist": "Triangular",
+        "renegeDistParams": {
+          "min": "8",
+          "mode": "15",
+          "max": "25"
+        }
+      }
+    ],
+    "goals": [
+      {
+        "id": "g_wait",
+        "metric": "summary.avgWait",
+        "operator": "<",
+        "target": 2,
+        "label": "Average wait under 2 minutes",
+        "scope": null
+      },
+      {
+        "id": "g_reneged",
+        "metric": "summary.reneged",
+        "operator": "<",
+        "target": 5,
+        "label": "Fewer than 5 children leave without a photo",
+        "scope": null
+      }
+    ],
+    "experimentDefaults": {
+      "maxSimTime": 480,
+      "warmupPeriod": 60,
+      "replications": 10
+    }
+  }
+}
