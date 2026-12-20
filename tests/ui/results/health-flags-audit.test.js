@@ -18,18 +18,44 @@ describe('H8 — Little\'s Law compares time in system, not queue wait', () => {
 describe('H11 — idle-stretch threshold uses the real run length', () => {
   const results = (zeroDur, extra = {}) => ({
     finalTime: 10080,
-    summary: { total: 300, avgSvc: 10, avgSojourn: 20, warmupPeriod: 0, perResource: { Xray: { utilisation: 0.5, maxSustainedZeroUtil: zeroDur } }, ...extra },
+    summary: { total: 300, avgSvc: 10, avgSojourn: 20, warmupPeriod: 0, perResource: { Xray: { utilisation: 0, maxSustainedZeroUtil: zeroDur } }, ...extra },
   });
-  // 10080 / 300 arrivals = 33.6 between arrivals → threshold 168.
+  // 10080 / 300 arrivals = 33.6 between arrivals. For 300 arrivals the
+  // threshold is 33.6 × (ln 300 + 2) ≈ 259 (a flat 5× would be 168).
   test('a 100-unit idle stretch is not flagged', () => {
     expect(codes(evaluateResultsHealth(results(100)))).not.toContain('H11');
   });
-  test('a 200-unit idle stretch is flagged', () => {
-    expect(codes(evaluateResultsHealth(results(200)))).toContain('H11');
+  test('a 200-unit idle stretch is ordinary for 300 arrivals and is not flagged', () => {
+    expect(codes(evaluateResultsHealth(results(200)))).not.toContain('H11');
+  });
+  test('a 300-unit idle stretch is flagged', () => {
+    expect(codes(evaluateResultsHealth(results(300)))).toContain('H11');
   });
   test('warm-up is excluded from the run length', () => {
-    // 10080 − 5040 warm-up = 5040 / 300 = 16.8 → threshold 84.
-    expect(codes(evaluateResultsHealth(results(100, { warmupPeriod: 5040 })))).toContain('H11');
+    // 10080 − 5040 warm-up = 5040 / 300 = 16.8 → threshold 16.8 × (ln 300 + 2) ≈ 129.
+    expect(codes(evaluateResultsHealth(results(150)))).not.toContain('H11');
+    expect(codes(evaluateResultsHealth(results(150, { warmupPeriod: 5040 })))).toContain('H11');
+  });
+});
+
+describe('H11 — a resource with spare capacity is not a zombie asset', () => {
+  // Santa's Grotto: 2 elves, ~210 arrivals over a 420-min measured day,
+  // average inter-arrival 2 min → stretch threshold 2 × (ln 210 + 2) ≈ 14.7.
+  const grotto = (utilisation, zeroDur) => ({
+    finalTime: 480,
+    summary: {
+      total: 210, avgSvc: 2, warmupPeriod: 60, maxSimTime: 480,
+      perResource: { Elf: { utilisation, maxSustainedZeroUtil: zeroDur } },
+    },
+  });
+  test('a resource that served work is not flagged however long its quiet stretch', () => {
+    expect(codes(evaluateResultsHealth(grotto(0.51, 60)))).not.toContain('H11');
+  });
+  test('an unused resource is not flagged for an ordinary arrival gap', () => {
+    expect(codes(evaluateResultsHealth(grotto(0, 10)))).not.toContain('H11');
+  });
+  test('an unused resource with a genuinely long idle stretch is flagged', () => {
+    expect(codes(evaluateResultsHealth(grotto(0, 60)))).toContain('H11');
   });
 });
 

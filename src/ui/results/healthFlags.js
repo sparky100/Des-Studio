@@ -86,10 +86,18 @@ export function evaluateResultsHealth(results = {}, model = {}, repCount = 1) {
       suggestion: `Add capacity to ${typeName} or throttle arrivals — sustained high utilisation means the queue will not recover naturally.` });
   }
 
-  // H11 — Zombie asset (zero utilisation for extended period while system is active)
+  // H11 — Zombie asset (no work at all, and idle for an extended period while
+  // arrivals were active)
   for (const [typeName, stats] of Object.entries(summary.perResource || {})) {
     const zeroDur = Number(stats?.maxSustainedZeroUtil);
     if (!Number.isFinite(zeroDur) || zeroDur <= 0) continue;
+    // A resource that demonstrably served work is not a zombie asset. A long
+    // quiet stretch on a resource with spare capacity is ordinary (the
+    // bottleneck is elsewhere), so only flag resources that stayed unused
+    // overall. Missing utilisation (older results) falls through to the
+    // stretch test below.
+    const util = Number(stats?.calendarUtilisation ?? stats?.utilisation);
+    if (Number.isFinite(util) && util > 0) continue;
     // summary.total is summed across all replications in a batch — bring it back
     // down to a single run's arrival count before pairing it with maxSimTime
     // (a single run's duration) to get a per-run average inter-arrival time.
@@ -100,7 +108,14 @@ export function evaluateResultsHealth(results = {}, model = {}, repCount = 1) {
     const avgInterArrival = totalArrivedPerRun > 0 && measuredLength != null
       ? measuredLength / totalArrivedPerRun
       : null;
-    if (avgInterArrival != null && zeroDur > avgInterArrival * 5) {
+    if (avgInterArrival == null) continue;
+    // The longest gap in a random arrival stream grows with the number of
+    // arrivals, not just the mean: for N arrivals the expected longest gap is
+    // about mean × (ln N + 0.577). A flat 5× mean trips on ordinary quiet
+    // stretches once a run has a few hundred arrivals, so scale the threshold
+    // with ln N, keeping 5× as the floor for short runs.
+    const gapFactor = Math.max(5, Math.log(totalArrivedPerRun) + 2);
+    if (zeroDur > avgInterArrival * gapFactor) {
       flags.push({ code: "H11", severity: "warning", resource: typeName,
         message: `${typeName} idle for ${zeroDur.toFixed(0)} consecutive time units while arrivals were active — work may have lost its routing path to this resource.`,
         suggestion: `Check entity routing and B-event destinations — ${typeName} may be unreachable or blocked by an upstream queue.` });
