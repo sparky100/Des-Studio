@@ -17,6 +17,10 @@ const P = {
   cart:     <><path d="M2 3h3l3 12h11l2-8H6.5" /><circle cx="9" cy="20" r="1.8" /><circle cx="18" cy="20" r="1.8" /></>,
   envelope: <path d="M3 5h18v14H3zM3 5l9 8 9-8" />,
   desk:     <path d="M2 8h20v3H2zM4 11v9h3v-9zM17 11v9h3v-9z" />,
+  // Christmas set: elf (pointed hat + ears), child (smaller person), Santa (hat, pompom, beard).
+  elf:      <><path d="M7.5 8L12 .8 16.5 8z" /><circle cx="12" cy="12.4" r="3.1" /><path d="M8.9 11.8L4.8 9.8l3.7 4.8zM15.1 11.8l4.1-2-3.7 4.8z" /><path d="M5.5 22.5c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6z" /></>,
+  child:    <><circle cx="12" cy="11.5" r="3" /><circle cx="7.4" cy="9.6" r="1.5" /><circle cx="16.6" cy="9.6" r="1.5" /><path d="M7.8 22c0-3.2 1.9-5.8 4.2-5.8s4.2 2.6 4.2 5.8z" /></>,
+  santa:    <><path d="M7.2 7.5L12.5 1.8l4.3 5.7z" /><circle cx="12.5" cy="1.8" r="1.5" /><path d="M6.5 8.6h11" fill="none" /><circle cx="12" cy="11.6" r="2.4" fill="none" /><path d="M7.4 14c1.2 1 2.7 1.7 4.6 1.7s3.4-.7 4.6-1.7c0 5.3-1.8 7.8-4.6 7.8S7.4 19.3 7.4 14z" /><path d="M3 23.5c.8-2.6 3-3.8 4.6-4M21 23.5c-.8-2.6-3-3.8-4.6-4" fill="none" /></>,
 };
 
 export const ENTITY_ICON_KEYS = Object.freeze(Object.keys(P));
@@ -24,6 +28,7 @@ export const ENTITY_ICON_KEYS = Object.freeze(Object.keys(P));
 export const ENTITY_ICON_LABELS = Object.freeze({
   person: "Person", vehicle: "Vehicle", box: "Box", document: "Document", phone: "Phone",
   bed: "Bed", wrench: "Wrench", cart: "Trolley", envelope: "Message", desk: "Desk",
+  elf: "Elf", child: "Child", santa: "Santa",
 });
 
 /** The icon key if it is one we know, else null (→ caller draws a dot/square). */

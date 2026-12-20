@@ -89,7 +89,7 @@ If a tool named here isn't available (an older version of the server), do that s
 22. **Mixed skills at one station: one queue, one C-event with `SCAN`**, e.g. `ASSIGN(Queue, Unit, Entity.grade, SCAN)` with per-instance `skillProfiles`, not one queue per skill.
 23. **Lost demand uses `DRAIN_PARTIAL(stock, amount, unmet)`**; back-orders use a backlog container.
 24. **Entities of different sizes**: a number attribute named in `quantityAttr`, set with `SET_ATTR` after `ARRIVE`.
-    Optional cosmetic `icon` on an entity type (`person`, `vehicle`, `box`, `document`, `phone`, `bed`, `wrench`, `cart`, `envelope`, `desk`) swaps the Run-canvas queue dots / server squares for that icon; it never affects results.
+    Optional cosmetic `icon` on an entity type (`person`, `vehicle`, `box`, `document`, `phone`, `bed`, `wrench`, `cart`, `envelope`, `desk`, `elf`, `child`, `santa`) swaps the Run-canvas queue dots / server squares for that icon; it never affects results.
 25. **A weighted service mix keeps one arrival stream**: a `Categorical` class attribute (non-empty `options`) plus one C-event per class using `entityFilter`, each with its own service distribution. Separate ARRIVE streams only when the arrival *patterns* differ (shape, scheduled vs random, time profile, trigger).
 26. **`defaultQueueName` does nothing without a routing table** on the same B-event; entities silently stall.
 27. **Large models** (≥ 8 queues or ≥ 3 stages) need `sections[]` using `memberIds`, and every queue, entity type, B-event and C-event belongs to exactly one section. Give each section a one-sentence `description` of what happens in it.
