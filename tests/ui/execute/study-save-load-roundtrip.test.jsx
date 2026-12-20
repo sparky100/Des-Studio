@@ -3,7 +3,7 @@
 // seed, run settings, and for sequential plans the outer range + spread +
 // seed origin). Loading a saved study (handleLoadStudy) restores all of it
 // into the Studies form so clicking Run Sweep re-runs the same study.
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ExecutePanel } from "../../../src/ui/execute/index.jsx";
 
@@ -331,6 +331,83 @@ describe("ExecutePanel - saved Study round-trip", () => {
     // Outer [1,5] width 4, spread 0.4 -> width 1.6 centred on seed 3 -> [2.2, 3.8].
     expect(call.parameters[0].range.min).toBeCloseTo(2.2, 6);
     expect(call.parameters[0].range.max).toBeCloseTo(3.8, 6);
+    expect(call.parameters[0].outerRange).toEqual({ min: 1, max: 5 });
+  });
+
+  it("loading a sequential study seeded from a previous study restores the seed study, point index, spread and narrowed window", async () => {
+    const definition = {
+      name: "Narrow around previous study",
+      planType: "sequential",
+      parameters: [{
+        ...serverDescriptor,
+        outerRange: { min: 1, max: 5 },
+        range: { min: 3, max: 5, step: 0.2 },
+      }],
+      goals: [],
+      objective: { metricRef: { kind: "summary", field: "avgWait" }, direction: "min" },
+      runBudget: { points: 6, replicationsPerPoint: 2 },
+      baseSeed: 99,
+      origin: { kind: "study", refId: "study-parent", pointIndex: 1 },
+      runSettings: { warmupPeriod: 7, maxSimTime: 150, terminationMode: "time", terminationCondition: null },
+      planSettings: { sequentialSpread: 0.5 },
+    };
+    mockListStudies.mockResolvedValue([
+      { id: "study-parent", name: "Parent study", planType: "grid1d", status: "complete", createdAt: "2026-12-20T09:00:00Z" },
+      { id: "study-child", name: "Narrow around previous study", planType: "sequential", status: "complete", createdAt: "2026-12-20T10:00:00Z" },
+    ]);
+    mockGetStudy.mockImplementation(async (id) => {
+      if (id === "study-parent") {
+        return {
+          points: [
+            { id: "pp-0", pointIndex: 0, params: [{ path: "entityTypes.et_server.count", value: 2 }], feasible: true },
+            { id: "pp-1", pointIndex: 1, params: [{ path: "entityTypes.et_server.count", value: 4 }], feasible: true },
+          ],
+        };
+      }
+      return {
+        definition,
+        points: [3, 4].map((v, i) => ({
+          id: `cp-${i}`,
+          pointIndex: i,
+          params: [{ path: "entityTypes.et_server.count", value: v }],
+          replications: 2,
+          metrics: { "summary.avgWait": { mean: 10 - v, ci95Low: 9 - v, ci95High: 11 - v, min: null, max: null } },
+          feasible: true,
+          seed: 99 + i,
+        })),
+      };
+    });
+    mockRunSweepOffthread.mockImplementation(() => ({ cancel: vi.fn() }));
+
+    render(<ExecutePanel model={baseModel} modelId="model-1" userId="user-1" />);
+    openStudies();
+    const childRow = (await screen.findByText("Narrow around previous study")).closest("div").parentElement;
+    fireEvent.click(within(childRow).getByRole("button", { name: /^load$/i }));
+    await waitFor(() => expect(mockGetStudy).toHaveBeenCalledWith("study-child"));
+
+    // Seed study + restored point index (point 1 = 4 servers), outer range + spread.
+    await waitFor(() => expect(screen.getByLabelText(/seed study/i)).toHaveValue("study-parent"));
+    await waitFor(() => expect(screen.getByLabelText(/seed point/i)).toHaveValue("1"));
+    expect(screen.getByLabelText(/number of server minimum/i)).toHaveValue(1);
+    expect(screen.getByLabelText(/number of server maximum/i)).toHaveValue(5);
+    expect(screen.getByLabelText(/narrowed range width/i)).toHaveValue(0.5);
+    expect(screen.getByLabelText(/sampled study point count/i)).toHaveValue(6);
+
+    const runButton = screen.getByRole("button", { name: /run sweep/i });
+    await waitFor(() => expect(runButton).toBeEnabled());
+    fireEvent.click(runButton);
+
+    await waitFor(() => expect(mockRunSweepOffthread).toHaveBeenCalledTimes(1));
+    const call = mockRunSweepOffthread.mock.calls[0][0];
+    expect(call.planType).toBe("sequential");
+    expect(call.points).toBe(6);
+    expect(call.replications).toBe(2);
+    expect(call.baseSeed).toBe(99);
+    expect(call.warmupPeriod).toBe(7);
+    expect(call.maxSimTime).toBe(150);
+    // Outer [1,5] width 4, spread 0.5 -> width 2 centred on seed point 4 -> [3, 5].
+    expect(call.parameters[0].range.min).toBeCloseTo(3, 6);
+    expect(call.parameters[0].range.max).toBeCloseTo(5, 6);
     expect(call.parameters[0].outerRange).toEqual({ min: 1, max: 5 });
   });
 });

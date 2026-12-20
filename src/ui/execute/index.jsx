@@ -1366,6 +1366,11 @@ const ExecutePanel = ({ model, modelId, userId, plan = "free", isAdmin = false, 
     }
   }, [sweepMode, seedSource, seedStudyId]);
 
+  // Any restored point index not consumed above (deps unchanged, so the fetch
+  // effect did not re-run) is cleared, so a later manual seed-study change
+  // cannot pick up a stale restored index.
+  useEffect(() => { pendingSeedPointIndexRef.current = 0; });
+
   // Resolves the current seed point (Experiment overrides or a Study point's
   // params) into a path -> numeric value map, or null if nothing is
   // selected/resolvable yet.
