@@ -13,8 +13,11 @@ import { TOKEN_COLORS } from "../shared/tokens.js";
 import { useTheme } from "../shared/ThemeContext.jsx";
 import { Sparkline } from "./Sparkline.jsx";
 import { EXEC_CARD_HEIGHT } from "./executeLayout.js";
+import { EntityIcon } from "../shared/entityIcons.jsx";
 
 const MAX_DOT_SHOWN = 8;
+// Icons are a little wider than dots; 7 + the "+N" still fit the 160px card.
+const MAX_ICON_SHOWN = 7;
 const HISTORY_LEN   = 20;
 const PULSE_DURATION_MS = 500;
 
@@ -80,13 +83,17 @@ function DepthBadge({ depth, capacity, customerType }) {
   );
 }
 
-function EntityDots({ entities }) {
+function EntityDots({ entities, typeIcons }) {
   const { C, FONT } = useTheme();
-  const visible = entities.slice(0, MAX_DOT_SHOWN);
+  const anyIcon = entities.some(e => typeIcons?.[e.type]);
+  const visible = entities.slice(0, anyIcon ? MAX_ICON_SHOWN : MAX_DOT_SHOWN);
   const overflow = entities.length - visible.length;
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 3, flexWrap: "wrap", marginTop: 2 }}>
-      {visible.map(e => (
+      {visible.map(e => typeIcons?.[e.type] ? (
+        <EntityIcon key={e.id} iconKey={typeIcons[e.type]} size={11}
+          color={typeColor(e.type)} title={`#${e.id} ${e.type}`} />
+      ) : (
         <div
           key={e.id}
           title={`#${e.id} ${e.type}`}
@@ -245,7 +252,7 @@ export function ExecuteQueueNode({ data }) {
         <div style={{ fontSize: 9, color: C.muted }}>—</div>
       )}
 
-      {entities.length > 0 && <EntityDots entities={entities} />}
+      {entities.length > 0 && <EntityDots entities={entities} typeIcons={live?.typeIcons} />}
 
       {history.length >= 2 && (
         <div style={{ marginTop: 3 }}>

@@ -3,6 +3,7 @@
 // so multi-resource (COSEIZE) activities are tracked identically in both places.
 
 import { effectText } from "../../model/macroParser.js";
+import { iconKeyForType } from "../shared/entityIcons.jsx";
 
 // Extract all server types a c-event's effect seizes.
 // ASSIGN(Queue, ServerType) -> [ServerType]
@@ -200,6 +201,7 @@ export function deriveTypeStats(serverType, snap, refId, model) {
 
   return {
     serverTypeName: serverType,
+    icon: iconKeyForType(model?.entityTypes, serverType),
     capacity: actualCapacity,
     busyCount,
     activityBusyCount,

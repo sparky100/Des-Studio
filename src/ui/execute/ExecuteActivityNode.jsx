@@ -19,6 +19,7 @@ import { useEffect, useRef, useState } from "react";
 import { Handle, Position } from "../shared/xyflow.js";
 import { useTheme } from "../shared/ThemeContext.jsx";
 import { EXEC_CARD_HEIGHT } from "./executeLayout.js";
+import { EntityIcon } from "../shared/entityIcons.jsx";
 
 const MAX_DOTS = 12;
 const FLASH_MS = 400;
@@ -29,8 +30,14 @@ const FLASH_MS = 400;
 // now renders at (see EXEC_CARD_HEIGHT).
 const MAX_ROWS_SHOWN = 3;
 
-function Dot({ busyHere, busyElsewhere, failed }) {
+function Dot({ busyHere, busyElsewhere, failed, icon }) {
   const { C } = useTheme();
+  // Resource-type icon (optional): same state colours as the square, drawn in
+  // a fixed 12px box (the square is 10px + border) so the grid height is unchanged.
+  if (icon) {
+    const color = failed ? C.red : busyHere ? C.cEvent : busyElsewhere ? C.amber : C.muted;
+    return <EntityIcon iconKey={icon} size={12} color={color} opacity={failed || busyHere ? 1 : busyElsewhere ? 0.75 : 0.45} />;
+  }
   return (
     <div style={{
       width: 10,
@@ -44,7 +51,7 @@ function Dot({ busyHere, busyElsewhere, failed }) {
   );
 }
 
-function DotGrid({ capacity, activityBusyCount, totalBusyCount, failedCount }) {
+function DotGrid({ capacity, activityBusyCount, totalBusyCount, failedCount, icon }) {
   const effectiveFailed        = Math.min(failedCount, capacity);
   const effectiveActivityBusy  = Math.max(0, Math.min(activityBusyCount, capacity - effectiveFailed));
   const effectiveTotalBusy     = Math.max(0, Math.min(totalBusyCount, capacity - effectiveFailed));
@@ -57,7 +64,7 @@ function DotGrid({ capacity, activityBusyCount, totalBusyCount, failedCount }) {
   });
   return (
     <div style={{ display: "flex", flexWrap: "wrap", gap: 3 }}>
-      {dots.map((state, i) => <Dot key={i} {...state} />)}
+      {dots.map((state, i) => <Dot key={i} {...state} icon={icon} />)}
     </div>
   );
 }
@@ -190,7 +197,7 @@ function SwitchBadges({ switchBadges }) {
   );
 }
 
-function ResourceRow({ serverName, capacity, busyCount, activityBusyCount, failedCount, skillBreakdown }) {
+function ResourceRow({ serverName, icon, capacity, busyCount, activityBusyCount, failedCount, skillBreakdown }) {
   const { C, FONT } = useTheme();
   const useText     = capacity > MAX_DOTS;
   const hasFailures = failedCount > 0;
@@ -205,7 +212,7 @@ function ResourceRow({ serverName, capacity, busyCount, activityBusyCount, faile
         <PoolText activityBusyCount={activityBusyCount} busyCount={busyCount} failedCount={failedCount} capacity={capacity} />
       ) : (
         <>
-          <DotGrid capacity={capacity} activityBusyCount={activityBusyCount} totalBusyCount={busyCount} failedCount={failedCount} />
+          <DotGrid capacity={capacity} activityBusyCount={activityBusyCount} totalBusyCount={busyCount} failedCount={failedCount} icon={icon} />
           <ActiveCount activityBusyCount={activityBusyCount} />
         </>
       )}
@@ -389,6 +396,7 @@ export function ExecuteActivityNode({ data }) {
               <div key={row.serverTypeName ?? i} style={{ display: "flex", flexDirection: "column", gap: 5 }}>
                 <ResourceRow
                   serverName={row.serverTypeName}
+                  icon={row.icon}
                   capacity={row.capacity}
                   busyCount={row.busyCount}
                   activityBusyCount={row.activityBusyCount}
@@ -413,6 +421,7 @@ export function ExecuteActivityNode({ data }) {
             )}
             <ResourceRow
               serverName={null}
+              icon={live?.icon}
               capacity={capacity}
               busyCount={busyCount}
               activityBusyCount={activityBusyCount}
