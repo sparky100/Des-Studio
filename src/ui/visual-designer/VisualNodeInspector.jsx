@@ -231,7 +231,41 @@ export function VisualNodeInspector({ model, graph, selectedNodeId, canEdit, onP
   const sourceCustomer = sourceArrive?.args[0] || "";
   const sourceQueue = sourceArrive?.args[1] || "";
   const sinkMacro = bEventCalls.some(call => call.macro === "RENEGE") ? "RENEGE" : "COMPLETE";
-  const sourceSchedule = bEvent?.schedules?.[0] || {};
+  const sourceSchedules = bEvent?.schedules || [];
+  const sourceSchedule = sourceSchedules[0] || {};
+  const sourceRowIsSelf = !sourceSchedule.eventId || sourceSchedule.eventId === bEvent?.id;
+  const sourceHasNamedSchedule = !!sourceSchedule.scheduleRef;
+  // The first self-targeting row of an ARRIVE event is the event scheduling
+  // its own next arrival — the Inter-arrival time picker above already edits
+  // it, so it is not a separate timetable schedule. Only point to Bound Events
+  // when there is something the picker does not show.
+  const sourceExtraRows = sourceRowIsSelf ? sourceSchedules.slice(1) : sourceSchedules;
+  const sourceRowNotes = [];
+  if (sourceSchedules.some(row => row.isRenege)) sourceRowNotes.push("reneging timer on");
+  const boundSources = [...new Set(sourceSchedules.map(row => row.paramSource?.sourceId).filter(Boolean))];
+  if (boundSources.length) sourceRowNotes.push(`live parameter binding (${boundSources.join(", ")})`);
+  const showSourceSchedulePointer = sourceSchedules.length === 0
+    || sourceSchedules.length > 1
+    || !sourceRowIsSelf
+    || sourceRowNotes.length > 0;
+  const sourceScheduleSummary = (() => {
+    if (sourceSchedules.length === 0) {
+      return "No arrival schedule row configured — this source will not schedule its own next arrival.";
+    }
+    const parts = [];
+    if (!sourceRowIsSelf) {
+      parts.push(`${sourceSchedules.length} schedule row${sourceSchedules.length === 1 ? "" : "s"} configured — none target this source.`);
+    } else if (sourceExtraRows.length > 0) {
+      parts.push(`${sourceExtraRows.length} additional schedule row${sourceExtraRows.length === 1 ? "" : "s"} in Bound Events beyond this arrival row.`);
+    }
+    if (sourceRowNotes.length > 0) {
+      parts.push(`Arrival row settings: ${sourceRowNotes.join("; ")}.`);
+    }
+    return parts.join(" ");
+  })();
+  const sourceScheduleLabel = sourceSchedules.length === 0 || !sourceRowIsSelf || sourceExtraRows.length > 0
+    ? "Schedule rows"
+    : "Arrival row options";
   const activityCSchedules = cEvent?.cSchedules || [];
   const activitySchedule = activityCSchedules[0] || {};
   // A single-server ASSIGN (with or without a skill/container gate) keeps its
@@ -288,20 +322,28 @@ export function VisualNodeInspector({ model, graph, selectedNodeId, canEdit, onP
             <option value="">No queue selected</option>
             {queues.map(item => <option key={item.id || item.name} value={item.name}>{item.name}</option>)}
           </SelectField>
-          <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
-            <div style={{ fontSize: 10, fontWeight: 700, letterSpacing: 1.5, color: C.muted, textTransform: "uppercase", fontFamily: FONT }}>
-              Inter-arrival time
+          {sourceHasNamedSchedule ? (
+            <DefinePointer label="Arrival schedule" status="named schedule" color={C.green}
+              summary="Arrival times come from a named timetable schedule. Open Bound Events to view it, or the Schedules tab to edit the timetable."
+              tab="Bound Events" onGoTo={goTo(onGoToDefine, "Bound Events", bEvent.id)} />
+          ) : (
+            <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
+              <div style={{ fontSize: 10, fontWeight: 700, letterSpacing: 1.5, color: C.muted, textTransform: "uppercase", fontFamily: FONT }}>
+                Inter-arrival time
+              </div>
+              <DistPicker
+                value={{ dist: sourceSchedule.dist || "Exponential", distParams: sourceSchedule.distParams || { mean: "1" } }}
+                onChange={canEdit ? value => onPatchNode(node, { interarrival: value }) : () => {}}
+                compact
+              />
             </div>
-            <DistPicker
-              value={{ dist: sourceSchedule.dist || "Exponential", distParams: sourceSchedule.distParams || { mean: "1" } }}
-              onChange={canEdit ? value => onPatchNode(node, { interarrival: value }) : () => {}}
-              compact
-            />
-          </div>
+          )}
           <BEventPointers bEvent={bEvent} node={node} onPatchNode={onPatchNode} canEdit={canEdit} onGoToDefine={onGoToDefine} />
-          <DefinePointer label="Schedule rows" color={(bEvent.schedules || []).length > 1 ? C.amber : C.muted}
-            summary={`${(bEvent.schedules || []).length || 0} row${(bEvent.schedules || []).length === 1 ? "" : "s"} configured. Jitter, linked live-data schedules, and the reneging-timer flag are edited in Bound Events.`}
-            tab="Bound Events" onGoTo={goTo(onGoToDefine, "Bound Events", bEvent.id)} />
+          {showSourceSchedulePointer && (
+            <DefinePointer label={sourceScheduleLabel} color={(sourceSchedules.length > 1 || !sourceRowIsSelf) ? C.amber : C.muted}
+              summary={sourceScheduleSummary}
+              tab="Bound Events" onGoTo={goTo(onGoToDefine, "Bound Events", bEvent.id)} />
+          )}
         </>
       )}
 

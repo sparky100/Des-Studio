@@ -443,3 +443,65 @@ describe('BEventEditor — COSEIZE/ASSIGN composers stay C-event-only (Sprint 94
     expect(screen.queryByRole('button', { name: /^ASSIGN/ })).not.toBeInTheDocument();
   });
 });
+
+describe('BEventEditor — honest arrival schedule wording for source events', () => {
+  const queues = [{ id: 'grotto', name: 'Grotto Queue', customerType: 'Child', discipline: 'FIFO' }];
+  const entityTypes = [{ id: 'child', name: 'Child', role: 'customer', attrDefs: [] }];
+
+  it('labels the self-scheduling row on an ARRIVE event as the arrival schedule, not a follow-on', () => {
+    render(
+      <BEventEditor
+        events={[{
+          id: 'b_arrive', name: 'Child Arrives', scheduledTime: '0',
+          effect: 'ARRIVE(Child, Grotto Queue)',
+          schedules: [{ eventId: 'b_arrive', dist: 'Exponential', distParams: { mean: '2' } }],
+        }]}
+        onChange={vi.fn()}
+        entityTypes={entityTypes}
+        queues={queues}
+        cEvents={[]}
+      />
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Expand/i }));
+
+    expect(screen.getByText('Arrival schedule')).toBeInTheDocument();
+    expect(screen.getByText(/repeats this arrival event — the delay below is the inter-arrival time/i)).toBeInTheDocument();
+    expect(screen.queryByText('Schedules — Follow-on B-Events')).not.toBeInTheDocument();
+  });
+
+  it('keeps the follow-on wording for non-ARRIVE events', () => {
+    render(
+      <BEventEditor
+        events={[{
+          id: 'b_done', name: 'Child Leaves', scheduledTime: '9999',
+          effect: 'COMPLETE()',
+          schedules: [{ eventId: 'b_done', dist: 'Fixed', distParams: { value: '1' } }],
+        }]}
+        onChange={vi.fn()}
+        entityTypes={entityTypes}
+        queues={queues}
+        cEvents={[]}
+      />
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Expand/i }));
+
+    expect(screen.getByText('Schedules — Follow-on B-Events')).toBeInTheDocument();
+    expect(screen.queryByText(/repeats this arrival event/i)).not.toBeInTheDocument();
+  });
+
+  it('explains the empty arrival schedule honestly for an ARRIVE event', () => {
+    render(
+      <BEventEditor
+        events={[{ id: 'b_arrive', name: 'Child Arrives', scheduledTime: '0', effect: 'ARRIVE(Child, Grotto Queue)', schedules: [] }]}
+        onChange={vi.fn()}
+        entityTypes={entityTypes}
+        queues={queues}
+        cEvents={[]}
+      />
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Expand/i }));
+    fireEvent.click(screen.getByText('Arrival schedule'));
+
+    expect(screen.getByText(/add a schedule row to repeat this arrival after a sampled delay/i)).toBeInTheDocument();
+  });
+});

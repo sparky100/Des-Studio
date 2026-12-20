@@ -409,14 +409,17 @@ const BEventEditor=({events,onChange,entityTypes=[],stateVariables=[],queues=[],
                 </>)}
               </SectionPanel>
 
-              {/* Schedules — collapsible */}
-              <SectionPanel label="Schedules — Follow-on B-Events" status={schedStatus} color={C.bEvent}>
+              {/* Schedules — collapsible. For a source (ARRIVE) event the first
+                  self-targeting row is the arrival repeat row, not a follow-on. */}
+              <SectionPanel label={hasArriveEffect ? "Arrival schedule" : "Schedules — Follow-on B-Events"} status={schedStatus} color={C.bEvent}>
                 <div style={{display:"flex",justifyContent:"flex-end"}}>
                   <Btn small variant="ghost" onClick={()=>addS(i)}>+ Schedule</Btn>
                 </div>
                 {(ev.schedules||[]).length===0&&(
                   <span style={{fontSize:11,color:C.muted,fontFamily:FONT,fontStyle:"italic"}}>
-                    None. Add a schedule to chain a follow-on B-event from this one.
+                    {hasArriveEffect
+                      ? "None. Add a schedule row to repeat this arrival after a sampled delay."
+                      : "None. Add a schedule to chain a follow-on B-event from this one."}
                   </span>
                 )}
                 {(ev.schedules||[]).map((s,j)=>(
@@ -429,6 +432,11 @@ const BEventEditor=({events,onChange,entityTypes=[],stateVariables=[],queues=[],
                       </select>
                       <Btn small variant="danger" ariaLabel={`Remove B-event schedule ${j+1}`} onClick={()=>remS(i,j)}>✕</Btn>
                     </div>
+                    {hasArriveEffect&&s.eventId===ev.id&&!s.scheduleRef&&(
+                      <div style={{fontSize:10,color:C.muted,fontFamily:FONT,fontStyle:"italic"}}>
+                        Repeats this arrival event — the delay below is the inter-arrival time.
+                      </div>
+                    )}
                     {s.scheduleRef ? (
                       <>
                         <div
