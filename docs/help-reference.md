@@ -511,7 +511,7 @@ This gives 6 staff day shift, 4 staff night shift (6 × 0.67 = 4.02 → 4).
 
 ### Studies (Parametric Sweeps and Other Plans)
 
-**Access:** Run → **Studies**. Every completed study is saved automatically when signed in and listed under **Past studies** (**Load** to reopen it); signed out, results last only for the session.
+**Access:** Run → **Studies**. Every completed study is saved automatically when signed in and listed under **Past studies** (**Load** to reopen it); signed out, results last only for the session. Loading restores the full setup — study type, parameter ranges/step (or outer ranges), number of points, replications, seed, run settings, and for Sequential studies the seed source and spread — so **Run Sweep** re-runs the same study.
 
 | Mode | What it does |
 |------|-------------|
@@ -524,7 +524,7 @@ Each study has a **Study name**, an **Objective** KPI and a **Direction** (minim
 
 ### Experiments
 
-**Access:** Run → **Experiments** ("Saved run configurations to replay or compare"). **+ New Experiment** takes a **Name**, **Description** and **Parameter overrides**. Each saved experiment has **Load** (apply it to the Run view), **Run**, **Edit** and **Clone**. **Save as Experiment…** in **🎛 Adjust parameters** seeds a new one from the current ad-hoc changes. Requires sign-in.
+**Access:** Run → **Experiments** ("Saved run configurations to replay or compare"). **+ New Experiment** takes a **Name**, **Description**, run settings and **Parameter overrides**; it pre-fills any current **🎛 Adjust parameters** changes. Each saved experiment has **Load** (apply its run settings and overrides to the Run view, discarding stale ad-hoc adjustments), **Run**, **Edit** (shows the experiment's own saved settings and overrides) and **Clone**. **Save as Experiment…** in **🎛 Adjust parameters** seeds a new one from the current ad-hoc changes. Requires sign-in.
 
 ### Named Scenarios (Scenario Manager)
 

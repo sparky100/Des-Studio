@@ -31,7 +31,7 @@ export function SavedExperimentsTab({
   visible, modelId, userId,
   sweepParams, ensureSweepParams,
   runConfig, renderRunSettings,
-  onLoadExperiment,
+  onLoadExperiment, onHydrateRunConfig, currentOverrides,
   formSeed, onFormSeedConsumed,
 }) {
   const { C, FONT } = useTheme();
@@ -89,7 +89,10 @@ export function SavedExperimentsTab({
   }, [formSeed, onFormSeedConsumed]);
 
   const openNewForm = () => {
-    setExpEditId(null); setExpFormName(""); setExpFormDesc(""); setExpFormOverrides([]);
+    setExpEditId(null); setExpFormName(""); setExpFormDesc("");
+    // Carry the Run tab's current parameter adjustments (ad-hoc + any loaded
+    // experiment's) into the new experiment so saving captures them.
+    setExpFormOverrides((currentOverrides || []).map(o => ({ path: o.path, value: String(o.value) })));
     setExpFormSourceStudyPointId(null);
     setExpFormPickerOpen(false);
     ensureSweepParams();
@@ -228,6 +231,12 @@ export function SavedExperimentsTab({
                 setExpFormName(exp.name);
                 setExpFormDesc(exp.description || "");
                 setExpFormOverrides((cfg.overrides || []).map(o => ({ path: o.path, value: String(o.value) })));
+                // The form's run-settings fields are bound to the shell's run
+                // state — hydrate it from the experiment's saved config so
+                // editing shows (and Save preserves) the experiment's own
+                // replications/seed/warm-up/duration rather than whatever the
+                // global Run Setup happens to hold.
+                onHydrateRunConfig?.(cfg);
                 ensureSweepParams();
                 setExpFormPickerOpen(false);
                 setExpFormOpen(false);

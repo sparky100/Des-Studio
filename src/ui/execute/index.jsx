@@ -9,7 +9,7 @@ import { mulberry32 } from "../../engine/distributions.js";
 import { runReplications } from "../../engine/replication-runner.js";
 import { compareScenarios, detectWarmupWelch, summarizeReplicationResults, cumulativeMean } from "../../engine/statistics.js";
 import { saveSimulationRun, getRun, saveStudy, listStudies, getStudy, fetchExperiments, saveExperiment } from "../../db/models.js";
-import { summaryPathToMetricRef, buildStudyDefinitionFromProposal, validateStudyProposal } from "../../contracts/study";
+import { buildStudyDefinitionFromProposal, validateStudyProposal } from "../../contracts/study";
 import { useRunHistory } from "./hooks/useRunHistory.js";
 import { useModelSchedules } from "./hooks/useModelSchedules.js";
 import { useVisualizationSettings } from "./hooks/useVisualizationSettings.js";
@@ -17,6 +17,7 @@ import { usePhaseCTruncationStatus } from "./hooks/usePhaseCTruncationStatus.js"
 import { ExperimentRunSettingsFields } from "./ExperimentRunSettingsFields.jsx";
 import { OverrideChipList } from "./OverrideChipList.jsx";
 import { SavedExperimentsTab } from "./SavedExperimentsTab.jsx";
+import { buildStudyParameters, composeStudyDefinition, deriveStudyRestore, applyStudyRestore, applyStudyProposalForm } from "./studySaveLoad.js";
 import { buildRunRecord, updateRunNarrative, compareResults } from "../../db/runRecord.js";
 import { callLLMOnce, tryExtractJson } from "../../llm/apiClient.js";
 import { buildNarrativePrompt, buildModelDescriptionPrompt, evaluateSweepPointGoals, buildProposeNextStudyPrompt, buildGoalGapsFromResults } from "../../llm/prompts.js";
@@ -152,6 +153,10 @@ const ExecutePanel = ({ model, modelId, userId, plan = "free", isAdmin = false, 
   const [seedStudyId, setSeedStudyId] = useState("");
   const [seedStudyPoints, setSeedStudyPoints] = useState([]);
   const [seedStudyPointIndex, setSeedStudyPointIndex] = useState(0);
+  // Point index a loaded sequential study wants selected once its source
+  // study's points have been fetched (the effect below resets the index to 0
+  // on seed change, which would otherwise clobber the restored index).
+  const pendingSeedPointIndexRef = useRef(0);
   // Fraction of each parameter's outer range width used as the narrowed
   // window. Holds the raw typed string while editing (see the NARROW TO
   // input below) — parsed and clamped to [0.05, 1] once at the point of use
@@ -1126,11 +1131,24 @@ const ExecutePanel = ({ model, modelId, userId, plan = "free", isAdmin = false, 
     return params;
   }, [sweepParams, model]);
 
+  // Applies a saved experiment's run-settings fields to the live run setup.
+  // Shared by Load/Run (handleLoadExperiment) and Edit (so the edit form shows
+  // the experiment's own settings rather than whatever the global Run Setup
+  // happens to hold — otherwise Save would overwrite them with the latter).
+  const applyRunConfig = useCallback((cfg) => {
+    if (!cfg) return;
+    setReplications(cfg.replications ?? 1); setSeed(prev => cfg.seed ?? prev); setWarmupPeriod(cfg.warmupPeriod ?? 0);
+    setMaxSimTime(cfg.maxSimTime ?? 500); setTerminationMode(cfg.terminationMode ?? "time"); setTerminationCondition(cfg.terminationCondition ?? null);
+  }, []);
+
   // Applies a saved experiment's config to the live run setup — every outward
   // write SavedExperimentsTab's Load/Run buttons need, in one place.
   const handleLoadExperiment = useCallback((cfg, { runLabel: label } = {}) => {
-    setReplications(cfg.replications ?? 1); setSeed(prev => cfg.seed ?? prev); setWarmupPeriod(cfg.warmupPeriod ?? 0);
-    setMaxSimTime(cfg.maxSimTime ?? 500); setTerminationMode(cfg.terminationMode ?? "time"); setTerminationCondition(cfg.terminationCondition ?? null);
+    applyRunConfig(cfg);
+    // Loading an experiment reproduces it exactly — drop any stale ad-hoc
+    // Run-tab adjustments, which otherwise take priority over (and mask) the
+    // experiment's own overrides in effectiveOverrides.
+    setRunOverrides([]);
     // Resolve stored override paths to paramConfig objects so effectiveModel
     // can patch the base model before the run executes or snapshots it.
     const overrides = cfg.overrides || [];
@@ -1146,7 +1164,7 @@ const ExecutePanel = ({ model, modelId, userId, plan = "free", isAdmin = false, 
     }
     if (label != null) setRunLabel(label);
     setExecuteSection("run");
-  }, [ensureSweepParams]);
+  }, [applyRunConfig, ensureSweepParams]);
 
   const batchActive = batchStatus === "running" || batchStatus === "cancelling";
   const singleRunActive = singleRunStatus === "running" || singleRunStatus === "cancelling";
@@ -1333,11 +1351,19 @@ const ExecutePanel = ({ model, modelId, userId, plan = "free", isAdmin = false, 
   // that study's points so a specific point can be picked as the seed.
   useEffect(() => {
     if (sweepMode === "sequential" && seedSource === "study" && seedStudyId) {
-      getStudy(seedStudyId).then(s => setSeedStudyPoints(s.legacy ? [] : (s.points || []))).catch(() => setSeedStudyPoints([]));
+      const wanted = pendingSeedPointIndexRef.current;
+      pendingSeedPointIndexRef.current = 0;
+      if (wanted === 0) setSeedStudyPointIndex(0);
+      getStudy(seedStudyId).then(s => {
+        const points = s.legacy ? [] : (s.points || []);
+        setSeedStudyPoints(points);
+        if (wanted > 0 && wanted < points.length) setSeedStudyPointIndex(wanted);
+      }).catch(() => setSeedStudyPoints([]));
     } else {
+      pendingSeedPointIndexRef.current = 0;
       setSeedStudyPoints([]);
+      setSeedStudyPointIndex(0);
     }
-    setSeedStudyPointIndex(0);
   }, [sweepMode, seedSource, seedStudyId]);
 
   // Resolves the current seed point (Experiment overrides or a Study point's
@@ -1387,46 +1413,31 @@ const ExecutePanel = ({ model, modelId, userId, plan = "free", isAdmin = false, 
   // in every mode, so buildStudyPoints/handleLoadStudy/the sensitivity panel
   // can all treat "which parameters, and their ranges" uniformly regardless
   // of grid1d/grid2d/sampled.
-  const currentStudyParameters = useCallback(() => {
-    if (sweepMode === "sequential") {
-      return buildSequentialParameters(resolvedSeedValues).map(p => ({ ...p, range: { min: p.min, max: p.max, step: (p.max - p.min) / 10 || 1 } }));
-    }
-    if (sweepMode === "sampled") {
-      return sampledParams.map(p => {
-        const min = numberDefault(p.min, 0);
-        const max = numberDefault(p.max, 0);
-        return { ...p, range: { min, max, step: (max - min) / 10 || 1 } };
-      });
-    }
-    const parameters = [{ ...sweepSelectedParam, range: { min: sweepMin, max: sweepMax, step: sweepStep } }];
-    if (sweepMode === "2d" && sweepSelectedParamB) {
-      parameters.push({ ...sweepSelectedParamB, range: { min: sweepMinB, max: sweepMaxB, step: sweepStepB } });
-    }
-    return parameters;
-  }, [sweepMode, sampledParams, sweepSelectedParam, sweepSelectedParamB, sweepMin, sweepMax, sweepStep, sweepMinB, sweepMaxB, sweepStepB, buildSequentialParameters, resolvedSeedValues]);
+  const currentStudyParameters = useCallback(() => buildStudyParameters({
+    sweepMode, sampledParams, sweepSelectedParam, sweepSelectedParamB,
+    sweepMin, sweepMax, sweepStep, sweepMinB, sweepMaxB, sweepStepB,
+    buildSequentialParameters, resolvedSeedValues,
+  }), [sweepMode, sampledParams, sweepSelectedParam, sweepSelectedParamB, sweepMin, sweepMax, sweepStep, sweepMinB, sweepMaxB, sweepStepB, buildSequentialParameters, resolvedSeedValues]);
 
   // A sequential study's origin always carries the seed it was narrowed
   // around (an Experiment or a previous Study's point) — computed on demand
   // rather than stored, so the "seed from" pickers stay the single source of
   // truth; kept in sync with `studyOrigin` for non-sequential modes (user, or
   // an AI proposal's origin — see the "Propose a Study" hydration effect).
-  const effectiveStudyOrigin = sweepMode === "sequential"
-    ? { kind: seedSource, refId: (seedSource === "experiment" ? seedExperimentId : seedStudyId) || undefined }
-    : studyOrigin;
+  const effectiveStudyOrigin = useMemo(() => (sweepMode === "sequential"
+    ? {
+        kind: seedSource,
+        refId: (seedSource === "experiment" ? seedExperimentId : seedStudyId) || undefined,
+        ...(seedSource === "study" ? { pointIndex: seedStudyPointIndex } : {}),
+      }
+    : studyOrigin), [sweepMode, seedSource, seedExperimentId, seedStudyId, seedStudyPointIndex, studyOrigin]);
 
-  const buildStudyDefinition = useCallback((results) => {
-    const metricRef = summaryPathToMetricRef(sweepKpiMetric) || { kind: "summary", field: "avgWait" };
-    return {
-      name: studyName.trim() || `Study — ${new Date().toLocaleDateString()}`,
-      planType: sweepMode === "sequential" ? "sequential" : sweepMode === "sampled" ? "sampled" : sweepMode === "2d" ? "grid2d" : "grid1d",
-      parameters: currentStudyParameters(),
-      goals: model.goals || [],
-      objective: { metricRef, direction: sweepObjectiveDirection },
-      runBudget: { points: results.length, replicationsPerPoint: replications },
-      baseSeed: seed,
-      origin: effectiveStudyOrigin,
-    };
-  }, [sweepMode, currentStudyParameters, sweepKpiMetric, sweepObjectiveDirection, studyName, model, replications, seed, effectiveStudyOrigin]);
+  const buildStudyDefinition = useCallback((results) => composeStudyDefinition({
+    results, sweepMode, currentStudyParameters, sweepKpiMetric, sweepObjectiveDirection,
+    studyName, model, replications, seed, effectiveStudyOrigin, sampledPointCount,
+    sweepMin, sweepMax, sweepStep, sweepMinB, sweepMaxB, sweepStepB,
+    warmupPeriod, maxSimTime, terminationMode, terminationCondition, sequentialSpread,
+  }), [sweepMode, currentStudyParameters, sweepKpiMetric, sweepObjectiveDirection, studyName, model, replications, seed, effectiveStudyOrigin, sampledPointCount, sweepMin, sweepMax, sweepStep, sweepMinB, sweepMaxB, sweepStepB, warmupPeriod, maxSimTime, terminationMode, terminationCondition, sequentialSpread]);
 
   // Aggregated per-point metrics only — never per-replication detail (see
   // src/db/results-persistence.js's 800KB payload guard and study_points'
@@ -1460,7 +1471,7 @@ const ExecutePanel = ({ model, modelId, userId, plan = "free", isAdmin = false, 
     } catch (err) {
       setSaveStatus({ state: "error", message: `Study save failed: ${err?.message || "unknown error"}` });
     }
-  }, [userId, modelId, sweepSelectedParam, buildStudyDefinition, buildStudyPoints, refreshStudyList]);
+  }, [userId, modelId, buildStudyDefinition, buildStudyPoints, refreshStudyList]);
 
   // F-Study Phase 3: "Promote to Experiment" on any sampled/sequential study
   // point — seeds SavedExperimentsTab's New form with that point's params as
@@ -1479,11 +1490,14 @@ const ExecutePanel = ({ model, modelId, userId, plan = "free", isAdmin = false, 
     setExecuteSection("saved-experiments");
   }, []);
 
-  // Loads a saved study read-only into the existing chart/table views. Only
-  // current-schema studies (schema_version set) are rehydrated into the sweep
-  // form state — legacy blob rows (saved before this schema existed, and
-  // never actually produced by any UI caller) have no defined shape to
-  // rehydrate, so they're surfaced as unavailable rather than guessed at.
+  // Loads a saved study back into the Studies form and the chart/table views,
+  // restoring the full sweep setup (plan, ranges/step, outer ranges + seed +
+  // spread, requested points, replications, seed, run settings) so clicking
+  // Run Sweep re-runs the same study. Only current-schema studies
+  // (schema_version set) are rehydrated — legacy blob rows (saved before this
+  // schema existed, and never actually produced by any UI caller) have no
+  // defined shape to rehydrate, so they're surfaced as unavailable rather
+  // than guessed at.
   const handleLoadStudy = useCallback(async (id) => {
     try {
       const study = await getStudy(id);
@@ -1495,24 +1509,18 @@ const ExecutePanel = ({ model, modelId, userId, plan = "free", isAdmin = false, 
         return;
       }
       const def = study.definition || {};
-      const isGrid2d = def.planType === "grid2d";
-      const isSampled = def.planType === "sampled" || def.planType === "sequential";
-      const newMode = def.planType === "sequential" ? "sequential" : def.planType === "sampled" ? "sampled" : isGrid2d ? "2d" : "1d";
-      setSweepMode(newMode);
-      if (isSampled) {
-        setSampledParams((def.parameters || []).map(p => ({ ...p, min: p.range?.min, max: p.range?.max })));
-        setSweepSelectedParam(null);
-        setSweepSelectedParamB(null);
-      } else {
-        setSweepSelectedParam(def.parameters?.[0] || null);
-        setSweepSelectedParamB(isGrid2d ? (def.parameters?.[1] || null) : null);
-      }
-      if (def.objective?.metricRef?.kind === "summary") {
-        setSweepKpiMetric(`summary.${def.objective.metricRef.field}`);
-      }
-      setSweepObjectiveDirection(def.objective?.direction || "min");
-      setStudyName(def.name || "");
-      setStudyOrigin(def.origin || { kind: "user" });
+      const restore = deriveStudyRestore(def);
+      const isGrid2d = restore.isGrid2d;
+      const isSampled = restore.isSampled;
+      applyStudyRestore(restore, {
+        setSweepMode, setComparisonResult, setSweepGridError, setSweepProgress,
+        setSampledParams, setSweepSelectedParam, setSweepSelectedParamB,
+        setSweepMin, setSweepMax, setSweepStep, setSweepMinB, setSweepMaxB, setSweepStepB,
+        setSeedSource, setSeedExperimentId, setSeedStudyId, setSeedStudyPointIndex, pendingSeedPointIndexRef,
+        setSequentialSpread, setSweepKpiMetric, setSweepObjectiveDirection, setStudyName,
+        setStudyOrigin, setSampledPointCount, setReplications, setSeed,
+        setWarmupPeriod, setMaxSimTime, setTerminationMode, setTerminationCondition,
+      });
       const rebuilt = (study.points || []).map(p => {
         const aggregateStats = Object.fromEntries(Object.entries(p.metrics || {}).map(([path, m]) => [
           path, { n: p.replications, mean: m.mean, lower: m.ci95Low, upper: m.ci95High },
@@ -1546,48 +1554,14 @@ const ExecutePanel = ({ model, modelId, userId, plan = "free", isAdmin = false, 
   // "Propose a Study" (via studyProposalTrigger, below) and this tab's own
   // "Propose next study" (handleProposeNextStudy, below).
   const applyStudyProposal = useCallback((definition, rationale) => {
-    const isSequential = definition.planType === "sequential";
-    const isSampled = definition.planType === "sampled" || isSequential;
-    const isGrid2d = definition.planType === "grid2d";
-    setSweepResults(null);
-    setSensitivityRanking(null);
-    setComparisonResult(null);
-    setLoadedStudyId(null);
-    setSweepMode(isSequential ? "sequential" : isSampled ? "sampled" : isGrid2d ? "2d" : "1d");
-    if (isSampled) {
-      setSampledParams(definition.parameters.map(p => ({ ...p, min: p.range?.min, max: p.range?.max })));
-      setSweepSelectedParam(null);
-      setSweepSelectedParamB(null);
-      // The AI already gives the exact range to run (narrowed, for a
-      // sequential proposal) — a spread of 1 with no seed selected makes
-      // buildSequentialParameters() reproduce that range unchanged (see its
-      // midpoint-seed fallback) rather than narrowing it again.
-      if (isSequential) { setSequentialSpread(1); setSeedExperimentId(""); setSeedStudyId(""); }
-    } else {
-      setSweepSelectedParam(definition.parameters[0] || null);
-      setSweepSelectedParamB(isGrid2d ? (definition.parameters[1] || null) : null);
-      if (definition.parameters[0]?.range) {
-        setSweepMin(String(definition.parameters[0].range.min));
-        setSweepMax(String(definition.parameters[0].range.max));
-        setSweepStep(String(definition.parameters[0].range.step));
-      }
-      if (isGrid2d && definition.parameters[1]?.range) {
-        setSweepMinB(String(definition.parameters[1].range.min));
-        setSweepMaxB(String(definition.parameters[1].range.max));
-        setSweepStepB(String(definition.parameters[1].range.step));
-      }
-    }
-    if (definition.objective?.metricRef?.kind === "summary") {
-      setSweepKpiMetric(`summary.${definition.objective.metricRef.field}`);
-    }
-    setSweepObjectiveDirection(definition.objective?.direction || "min");
-    setStudyName(definition.name || "");
-    if (definition.runBudget?.points > 0) setSampledPointCount(definition.runBudget.points);
-    if (definition.runBudget?.replicationsPerPoint > 0) setReplications(definition.runBudget.replicationsPerPoint);
-    setStudyOrigin(definition.origin);
-    setStudyProposalRationale(rationale || null);
-    setExecuteSection("studies");
-    setSweepOpen(true);
+    applyStudyProposalForm(definition, rationale, {
+      setSweepResults, setSensitivityRanking, setComparisonResult, setLoadedStudyId,
+      setSweepMode, setSampledParams, setSweepSelectedParam, setSweepSelectedParamB,
+      setSequentialSpread, setSeedExperimentId, setSeedStudyId,
+      setSweepMin, setSweepMax, setSweepStep, setSweepMinB, setSweepMaxB, setSweepStepB,
+      setSweepKpiMetric, setSweepObjectiveDirection, setStudyName, setSampledPointCount,
+      setReplications, setStudyOrigin, setStudyProposalRationale, setExecuteSection, setSweepOpen,
+    });
   }, []);
 
   // Cross-panel entry point: DiagnosticsTab.jsx's "Propose a Study" (via
@@ -1885,6 +1859,8 @@ const ExecutePanel = ({ model, modelId, userId, plan = "free", isAdmin = false, 
           />
         )}
         onLoadExperiment={handleLoadExperiment}
+        onHydrateRunConfig={applyRunConfig}
+        currentOverrides={effectiveOverrides.map(o => ({ path: o.paramConfig.path, value: String(o.value) }))}
         formSeed={expFormSeed}
         onFormSeedConsumed={() => setExpFormSeed(null)}
       />
