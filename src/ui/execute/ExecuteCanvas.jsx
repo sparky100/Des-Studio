@@ -30,6 +30,7 @@ import { DEFAULT_KPI_SLOTS } from "./execute-constants.js";
 import { computeExecuteLayout, EXEC_NODE_WIDTH, EXEC_CARD_HEIGHT, computeCanvasFillHeight } from "./executeLayout.js";
 import { SectionPanelNode } from "../visual-designer/SectionPanelNode.jsx";
 import { useTheme } from "../shared/ThemeContext.jsx";
+import { resolveEntityIconKey } from "../shared/entityIcons.jsx";
 import { formatReadout } from "../shared/utils.js";
 import { NodeDetailSidebar } from "./NodeDetailSidebar.jsx";
 import { DockedSidePanel } from "../shared/DockedSidePanel.jsx";
@@ -980,6 +981,17 @@ export function ExecuteCanvas({
     };
   }, [selectedNodeDetail, baseGraph.sectionPanels, sectionStats, model.timeUnit]);
 
+  // { entity type name → icon key } for arriving types with an icon set; queues
+  // draw those entities as icons instead of dots (shared/entityIcons.jsx).
+  const queueTypeIcons = useMemo(() => {
+    const out = {};
+    for (const t of model.entityTypes || []) {
+      const k = (t?.role || "customer") !== "server" ? resolveEntityIconKey(t?.icon) : null;
+      if (k && t.name) out[t.name] = k;
+    }
+    return out;
+  }, [model.entityTypes]);
+
   const flowNodes = useMemo(() => {
     const entities = snap?.entities || [];
     const waiting = entities.filter(e => e.status === "waiting");
@@ -997,6 +1009,7 @@ export function ExecuteCanvas({
             entities: queueEntities,
             discipline: qDef?.discipline ?? null,
             customerType: qDef?.customerType ?? null,
+            typeIcons: queueTypeIcons,
             clock: snap.clock,
             renegeBalkPulse: queuePulses[node.label] ?? null,
           };
@@ -1115,7 +1128,7 @@ export function ExecuteCanvas({
     }
 
     return mapped;
-  }, [snap, layoutedNodes, serverTypeIndex, sourceIndex, showSections, focusedSectionId, sectionPanels, matchedNodeIds, queuePulses, switchDeps, switchValues, sectionStats, expandSection, model.timeUnit]);
+  }, [snap, layoutedNodes, serverTypeIndex, sourceIndex, showSections, focusedSectionId, sectionPanels, matchedNodeIds, queuePulses, queueTypeIcons, switchDeps, switchValues, sectionStats, expandSection, model.timeUnit]);
 
   // Live conditional-routing branch state (state-variable-driven diversion).
   // Evaluated from the snapshot so the canvas can show which branch is live.

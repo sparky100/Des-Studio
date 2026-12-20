@@ -1,3 +1,4 @@
+import { EntityIcon, ENTITY_ICON_KEYS, ENTITY_ICON_LABELS, resolveEntityIconKey } from "../shared/entityIcons.jsx";
 import { useState, useEffect, useRef } from "react";
 import { normTypeName } from "../shared/tokens.js";
 import { Tag, Btn, CommitInput, SH, InfoBox, Empty, DistPicker, SectionPanel } from "../shared/components.jsx";
@@ -294,6 +295,24 @@ const EntityTypeEditor=({types,sections=[],stateVariables=[],queues=[],epoch=nul
             </div>
 
             {isExpanded&&<>
+              <div style={{display:"flex",alignItems:"center",gap:6,flexWrap:"wrap"}}>
+                <span style={{fontSize:10,color:C.muted,fontFamily:FONT}}>Run icon:</span>
+                <button type="button" onClick={()=>upd(i,"icon",undefined)} aria-pressed={!resolveEntityIconKey(et.icon)}
+                  title={et.role==="server"?"Squares (default)":"Dots (default)"}
+                  style={{background:!resolveEntityIconKey(et.icon)?`${C.border}55`:"transparent",border:`1px solid ${C.border}`,borderRadius:4,color:C.muted,fontFamily:FONT,fontSize:10,padding:"3px 7px",cursor:"pointer"}}>
+                  {et.role==="server"?"■ Square":"● Dot"}
+                </button>
+                {ENTITY_ICON_KEYS.map(k=>(
+                  <button key={k} type="button" onClick={()=>upd(i,"icon",k)} aria-pressed={et.icon===k}
+                    aria-label={`${ENTITY_ICON_LABELS[k]} icon for ${et.name||"this type"}`} title={ENTITY_ICON_LABELS[k]}
+                    style={{background:et.icon===k?`${C.border}55`:"transparent",border:`1px solid ${et.icon===k?(et.role==="server"?C.server:C.cEvent):C.border}`,borderRadius:4,padding:"3px 5px",cursor:"pointer",color:et.role==="server"?C.server:C.cEvent,display:"flex"}}>
+                    <EntityIcon iconKey={k} size={14}/>
+                  </button>
+                ))}
+                <span style={{fontSize:10,color:C.muted,fontFamily:FONT,fontStyle:"italic"}}>
+                  {et.role==="server"?"shown for each resource in the pool on the Run canvas":"shown for each waiting entity in queues on the Run canvas"}
+                </span>
+              </div>
               <AttrEditor
                 attrs={Array.isArray(et.attrDefs)?et.attrDefs:[]}
                 role={et.role||'customer'}
