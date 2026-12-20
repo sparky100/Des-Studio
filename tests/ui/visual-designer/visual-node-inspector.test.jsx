@@ -619,6 +619,17 @@ describe('VisualNodeInspector — DefinePointer jump links', () => {
   });
 });
 
+describe('VisualNodeInspector — activity priority stays editable', () => {
+  it('shows the Priority field even when the canvas hides it as irrelevant', () => {
+    const model = makeModel();
+    const graph = deriveGraphFromModel(model);
+    const activityNode = findNode(graph, 'activity');
+    render(<VisualNodeInspector model={model} graph={graph} selectedNodeId={activityNode.id} canEdit onPatchNode={vi.fn()} />);
+
+    expect(screen.getByLabelText('Priority')).toHaveValue('1');
+  });
+});
+
 describe('VisualNodeInspector — honest source schedule summary', () => {
   function renderSource(bEventOverrides = {}) {
     const base = makeModel();

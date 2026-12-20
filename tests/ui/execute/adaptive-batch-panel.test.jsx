@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AdaptiveBatchPanel } from "../../../src/ui/execute/AdaptiveBatchPanel.jsx";
 import { runAdaptiveBatch } from "../../../src/engine/adaptive-batch.js";
@@ -40,6 +40,7 @@ const validModel = {
   ],
   cEvents: [],
   queues: [{ id: "q", name: "Queue", customerType: "Customer", capacity: "", discipline: "FIFO" }],
+  goals: [{ id: "g_wait", metric: "summary.avgWait", operator: "<", target: 2, label: "Average wait under 2 minutes" }],
   experimentDefaults: { maxSimTime: 100, warmupPeriod: 0, replications: 10 },
 };
 
@@ -62,8 +63,16 @@ const syntheticAdaptiveResult = {
   relativeHalfWidth: 5,
 };
 
+function setViewportWidth(width) {
+  Object.defineProperty(document.documentElement, "clientWidth", {
+    configurable: true,
+    value: width,
+  });
+}
+
 describe("AdaptiveBatchPanel", () => {
   beforeEach(() => {
+    setViewportWidth(1400);
     vi.mocked(runAdaptiveBatch).mockReset();
     vi.mocked(streamNarrative).mockReset();
   });
@@ -120,12 +129,44 @@ describe("AdaptiveBatchPanel", () => {
     fireEvent.click(screen.getByRole("button", { name: /Proceed/ }));
     await waitFor(() => expect(streamNarrative).toHaveBeenCalledTimes(1));
 
-    const retryButton = await screen.findByRole("button", { name: /Retry analysis/i });
-    expect(screen.getByText(/came back empty or incomplete/i)).toBeTruthy();
+    // Wide viewports split into a run-summary pane and an independently
+    // scrolling AI-output pane (goal status lives with the summary).
+    const summaryPane = screen.getByRole("region", { name: "Run summary" });
+    const analysisPane = screen.getByRole("region", { name: "AI analysis" });
+    expect(within(summaryPane).getByText("GOAL STATUS")).toBeTruthy();
+    expect(within(summaryPane).getByText("Average wait under 2 minutes")).toBeTruthy();
+
+    const retryButton = await within(analysisPane).findByRole("button", { name: /Retry analysis/i });
+    expect(within(analysisPane).getByText(/came back empty or incomplete/i)).toBeTruthy();
+    expect(within(analysisPane).queryByText("GOAL STATUS")).toBeNull();
 
     fireEvent.click(retryButton);
     await waitFor(() => expect(streamNarrative).toHaveBeenCalledTimes(2));
-    await waitFor(() => expect(screen.getByText(/Server/)).toBeTruthy());
-    expect(screen.getByText("Bottlenecks")).toBeTruthy();
+    await waitFor(() => expect(within(analysisPane).getByText("Bottlenecks")).toBeTruthy());
+    expect(within(analysisPane).getByText(/is the bottleneck/i)).toBeTruthy();
+  });
+
+  it("falls back to a single scrolling column below the wide-screen breakpoint", async () => {
+    setViewportWidth(900);
+    vi.mocked(runAdaptiveBatch).mockResolvedValue(syntheticAdaptiveResult);
+    vi.mocked(streamNarrative).mockImplementationOnce((_prompt, callbacks) => {
+      callbacks.onToken("### Bottlenecks\n- **Server** is the bottleneck.");
+      callbacks.onComplete();
+      return Promise.resolve();
+    });
+
+    render(
+      <AdaptiveBatchPanel
+        model={validModel}
+        tier="pro"
+        onClose={vi.fn()}
+      />
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Proceed/ }));
+    await waitFor(() => expect(streamNarrative).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.getByText("Bottlenecks")).toBeTruthy());
+    expect(screen.queryByRole("region", { name: "Run summary" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "AI analysis" })).toBeNull();
   });
 });

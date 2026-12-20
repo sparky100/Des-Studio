@@ -65,6 +65,42 @@ function isRenegeMacro(macro) {
   return macro === "RENEGE" || macro === "RENEGE_OLDEST";
 }
 
+// Server types and queues an activity can claim. Shared by the canvas edge
+// derivation and the priority-visibility rule below, so the two can't disagree
+// about which resources an activity actually uses.
+function activityResourceRefs(event, queueByName) {
+  const calls = macroCalls(event.effect);
+  const serverNames = [...new Set(
+    calls
+      .filter(call => call.macro === "ASSIGN" || call.macro === "COSEIZE")
+      .flatMap(call => (call.macro === "ASSIGN" ? call.args.slice(1, 2) : call.args.slice(1)))
+      .map(clean)
+      .filter(Boolean)
+  )];
+  const queueRefs = [
+    ...extractQueueNamesFromCondition(event.condition),
+    // ASSIGN/DELAY/JOIN/COSEIZE/BATCH all carry their source queue as args[0].
+    // JOIN and BATCH previously only picked up an incoming edge "by accident"
+    // when the condition text happened to repeat the same queue name — a
+    // condition that omits it silently dropped the edge.
+    ...calls
+      .filter(call => ["ASSIGN", "DELAY", "JOIN", "COSEIZE", "BATCH"].includes(call.macro))
+      .map(call => call.args[0])
+      .filter(queueName => queueName && queueByName.has(norm(queueName))),
+    // MATCH consumes from two source queues at args[1] and args[3] — args[0]/
+    // args[2] are entity type names, not queues.
+    ...calls
+      .filter(call => call.macro === "MATCH")
+      .flatMap(call => [call.args[1], call.args[3]])
+      .filter(queueName => queueName && queueByName.has(norm(queueName))),
+  ];
+  return {
+    calls,
+    serverNames,
+    queueRefs: [...new Set(queueRefs.map(clean).filter(Boolean))],
+  };
+}
+
 function layoutById(graph = {}) {
   return new Map((graph.nodes || []).map(node => [node.id, node]));
 }
@@ -317,9 +353,24 @@ export function deriveGraphFromModel(model = {}) {
     }
   });
 
+  // C-event priority is global scan order, not server priority: it only changes
+  // which activity fires first when several are ready. Show it on the canvas
+  // only where that can happen — a server or queue used by more than one
+  // activity — and leave the Inspector/C-Events editor showing it always.
+  const serverActivityCount = new Map();
+  const queueActivityCount = new Map();
+  const countActivityUsage = (map, names) => {
+    new Set(names.map(norm).filter(Boolean)).forEach(name => map.set(name, (map.get(name) || 0) + 1));
+  };
+  cEvents.forEach(event => {
+    const refs = activityResourceRefs(event, queueByName);
+    countActivityUsage(serverActivityCount, refs.serverNames);
+    countActivityUsage(queueActivityCount, refs.queueRefs);
+  });
+
   cEvents.forEach(event => {
     const id = nodeId(VISUAL_NODE_TYPES.ACTIVITY, event.id || event.name);
-    const effectCalls = macroCalls(event.effect);
+    const { calls: effectCalls, serverNames, queueRefs: uniqueQueueRefs } = activityResourceRefs(event, queueByName);
     // Single source of truth for Service/Delay/Advanced classification —
     // mirrors VisualNodeInspector.jsx's isDelayActivity/isAdvancedActivity
     // exactly (kind==="delay"; kind==="advanced" with no ASSIGN call at all —
@@ -335,45 +386,21 @@ export function deriveGraphFromModel(model = {}) {
       : effectKind === "advanced" && !hasAssignCall ? "advanced"
       : effectKind === "empty" ? "not set"
       : "service";
-    const queueRefs = [
-      ...extractQueueNamesFromCondition(event.condition),
-      // ASSIGN/DELAY/JOIN/COSEIZE/BATCH all carry their source queue as args[0].
-      // JOIN and BATCH previously only picked up an incoming edge "by accident"
-      // when the condition text happened to repeat the same queue name — a
-      // condition that omits it silently dropped the edge.
-      ...effectCalls
-        .filter(call => ["ASSIGN", "DELAY", "JOIN", "COSEIZE", "BATCH"].includes(call.macro))
-        .map(call => call.args[0])
-        .filter(queueName => queueName && queueByName.has(norm(queueName))),
-      // MATCH consumes from two source queues at args[1] and args[3] — args[0]/
-      // args[2] are entity type names, not queues.
-      ...effectCalls
-        .filter(call => call.macro === "MATCH")
-        .flatMap(call => [call.args[1], call.args[3]])
-        .filter(queueName => queueName && queueByName.has(norm(queueName))),
-    ];
-    const uniqueQueueRefs = [...new Set(queueRefs.map(clean).filter(Boolean))];
 
     const hasWhen = (event.cSchedules || []).some(cs => cs.when);
-    // ASSIGN names its server in args[1] only (later args are a skill,
-    // SCAN, a container gate or PREEMPT options); COSEIZE lists one per arg.
-    const serverNames = [...new Set(
-      effectCalls
-        .filter(call => call.macro === "ASSIGN" || call.macro === "COSEIZE")
-        .flatMap(call => (call.macro === "ASSIGN" ? call.args.slice(1, 2) : call.args.slice(1)))
-        .map(clean)
-        .filter(Boolean)
-    )];
+    // Only a server or queue shared with another activity lets scan order
+    // change which activity claims it, so only then is priority worth showing.
+    const priorityMatters = serverNames.some(name => (serverActivityCount.get(norm(name)) || 0) > 1)
+      || uniqueQueueRefs.some(name => (queueActivityCount.get(norm(name)) || 0) > 1);
+    const resourceLabel = isDelay ? "Delay" : serverNames.join(", ");
     nodes.push({
       id,
       type: VISUAL_NODE_TYPES.ACTIVITY,
       refId: event.id || null,
       label: event.name || "Activity",
-      sublabel: isDelay
-        ? `Delay · Priority ${event.priority ?? 1}`
-        : serverNames.length
-          ? `${serverNames.join(", ")} · Priority ${event.priority ?? 1}`
-          : `Priority ${event.priority ?? 1}`,
+      sublabel: priorityMatters
+        ? `${resourceLabel ? `${resourceLabel} · ` : ""}Priority ${event.priority ?? 1}`
+        : resourceLabel,
       detail: formatDistributionLabel(event.cSchedules) || undefined,
       badges: [
         activityTypeBadge,
