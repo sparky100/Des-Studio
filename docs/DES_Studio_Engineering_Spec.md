@@ -761,6 +761,14 @@ All LLM calls go through `src/llm/prompts.js`. Prompts are built as structured o
 | `buildBatchAnalysisPrompt(model, combinedResult, aggregateStats, ciSummary, tier)` | Simulation Assistant Optimise/Adaptive Batch analysis narrative |
 | `buildReportRecommendationsPrompt(model, results)` | Report recommendations section |
 
+#### LLM streaming reliability (src/llm/apiClient.js + llm-proxy)
+
+`streamNarrative` and `streamModelBuilder` share a stateful incremental SSE reader. Decoded text is buffered across `ReadableStream` chunks (events may split at any byte boundary, including inside a multi-byte character or between `\r` and `\n`), events are dispatched only on blank-line boundaries (`\r?\n\r?\n`), and any trailing buffered event plus the `TextDecoder` state is flushed at end of stream. Token extraction understands Anthropic (`delta.text` / `content_block.text`), OpenAI chat (`choices[].delta.content`), OpenAI Responses (`delta` / `output_text`), Google (`candidates[].content.parts[].text`), legacy `completion` / `text`, and the canonical proxy stream. SSE error events, provider error payloads, HTTP-200 JSON errors, empty responses, `max_tokens` / `length` stop reasons and timeouts are surfaced through `onError` or completion metadata (`{ text, truncated, stopReason }`) rather than silently producing blank or truncated output. `callLLMOnce` uses the same provider-neutral text extraction.
+
+`llm-proxy` normalises every streaming upstream (`supabase/functions/llm-proxy/streamNormalizer.ts`) into canonical SSE — `data: {"text":"..."}\n\n`, `data: {"error":"..."}\n\n`, `data: {"truncated":true}\n\n`, and `data: [DONE]\n\n` — and every non-streaming JSON response into an Anthropic-shaped `content: [{ type: "text", text }]` envelope. The browser client also still parses raw provider streams directly, so it remains compatible with an earlier deployed proxy.
+
+`parseSuggestionResponse` accepts closed or unclosed fences/tags, recovers earlier suggestions from a truncated array, salvages the `analysis` string from damaged JSON, and never returns the raw JSON envelope as displayed analysis. `AiAssistantPanel` cancels a pending automatic retry when cleared/unmounted; `AdaptiveBatchPanel` shows an explicit failure with a **Retry analysis** control (re-running only the analysis, not the adaptive batch) instead of ending with an empty Analysis tab.
+
 ### 3.6 Report generation (src/reports/)
 
 ```typescript

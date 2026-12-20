@@ -1010,6 +1010,41 @@ Queues are overloaded and throughput is below target.
       const result = parseSuggestionResponse(text);
       expect(result.analysis).toBe("Everything nominal.");
     });
+
+    it("parses a complete JSON envelope inside an unclosed ```json fence", () => {
+      const text = '```json\n{"analysis":"## What Happened\\nQueues are fine.","suggestions":[{"rank":1,"cause":"c","change":{"type":"entityTypeCount","target":"Nurse","from":2,"to":3},"predicted":"p","goalImpact":"g","confidence":"high"}]}';
+      const result = parseSuggestionResponse(text);
+      expect(result.analysis).toBe("## What Happened\nQueues are fine.");
+      expect(result.suggestions).toHaveLength(1);
+      expect(result.suggestions[0].change.to).toBe(3);
+    });
+
+    it("recovers earlier suggestions from an unclosed fence truncated mid-suggestion", () => {
+      const text = '```json\n{"analysis":"## What Happened\\nQueue is busy.","suggestions":[{"rank":1,"cause":"c","change":{"type":"entityTypeCount","target":"Nurse","from":2,"to":3},"predicted":"p","goalImpact":"g","confidence":"high"},{"rank":2,"cause":"tr';
+      const result = parseSuggestionResponse(text);
+      expect(result.analysis).toBe("## What Happened\nQueue is busy.");
+      expect(result.suggestions).toHaveLength(1);
+      expect(result.suggestions[0].rank).toBe(1);
+    });
+
+    it("salvages analysis text from damaged JSON instead of showing raw JSON", () => {
+      const text = '{ "analysis": "## What Happened\\nThe photographer is busy.", "suggestions": [ { "rank": 1, "change": { "type": "entityTypeCount"';
+      const result = parseSuggestionResponse(text);
+      expect(result.analysis).toBe("## What Happened\nThe photographer is busy.");
+      expect(result.analysis).not.toContain('"analysis"');
+      expect(result.suggestions).toHaveLength(0);
+      expect(result.incomplete).toBe(true);
+    });
+
+    it("returns a readable message rather than raw JSON when the envelope is unrecoverable", () => {
+      const text = '{ "suggestions": [ { "rank": 1, "broken';
+      const result = parseSuggestionResponse(text);
+      expect(result.analysis).toBeTruthy();
+      expect(result.analysis).not.toContain("{");
+      expect(result.analysis).not.toContain('"suggestions"');
+      expect(result.suggestions).toHaveLength(0);
+      expect(result.incomplete).toBe(true);
+    });
   });
 
   describe("applySuggestionPatch", () => {

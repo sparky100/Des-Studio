@@ -1344,7 +1344,27 @@ function repairMissingKeyColon(json, keys = ["analysis"]) {
   return out;
 }
 
+const INCOMPLETE_SUGGESTION_MESSAGE = "The AI response was incomplete or could not be read. Please try again.";
+
+// Best-effort recovery of the analysis text when the surrounding JSON envelope
+// is malformed or truncated, without ever showing the raw JSON to the user.
+function extractLooseAnalysis(text = "") {
+  const match = String(text).match(/"analysis"\s*:\s*"((?:\\.|[^"\\])*)"/);
+  if (!match) return "";
+  try {
+    return JSON.parse(`"${match[1]}"`);
+  } catch {
+    return match[1]
+      .replace(/\\n/g, "\n")
+      .replace(/\\r/g, "\r")
+      .replace(/\\t/g, "\t")
+      .replace(/\\"/g, '"')
+      .replace(/\\\\/g, "\\");
+  }
+}
+
 export function parseSuggestionResponse(text = "") {
+  const rawInput = String(text ?? "");
   const stripStructuredBlock = (value = "") => value
     .replace(/<json>[\s\S]*?(?:<\/json>|$)/gi, "")
     .replace(/```json[\s\S]*?(?:```|$)/gi, "")
@@ -1352,26 +1372,22 @@ export function parseSuggestionResponse(text = "") {
     .trim();
 
   // Support multiple JSON wrapper formats:
-  //   1. ```json ... ```  (markdown fences — original prompt format)
-  //   2. <json> ... </json>  (Claude 4.x XML-style tags)
+  //   1. ```json ... ```  (markdown fences - original prompt format), including
+  //      a fence left unclosed by truncation.
+  //   2. <json> ... </json>  (Claude 4.x XML-style tags), including unclosed.
   //   3. Raw JSON as fallback
-  const fenceMatch = text.match(/```json\s*([\s\S]*?)```/);
-  const tagMatch   = !fenceMatch && text.match(/<json>\s*([\s\S]*?)<\/json>/i);
-  const rawJson    = fenceMatch
-    ? fenceMatch[1].trim()
-    : tagMatch
-      ? tagMatch[1].trim()
-      : text.trim();
+  const closedFence = rawInput.match(/```(?:json)?\s*\r?\n?([\s\S]*?)```/i);
+  const closedTag = !closedFence && rawInput.match(/<json>\s*([\s\S]*?)<\/json>/i);
+  const openFence = !closedFence && !closedTag && rawInput.match(/```(?:json)?\s*\r?\n?([\s\S]*)$/i);
+  const openTag = !closedFence && !closedTag && !openFence && rawInput.match(/<json>\s*([\s\S]*)$/i);
+  const wrapperMatch = closedFence || closedTag || openFence || openTag || null;
+  const rawJson = wrapperMatch ? wrapperMatch[1].trim() : rawInput.trim();
 
   // Strip the matched block from the text to get the narrative portion
   // (the LLM sometimes outputs narrative text before/after the JSON block)
-  const jsonBlock = fenceMatch
-    ? fenceMatch[0]
-    : tagMatch
-      ? tagMatch[0]
-      : null;
+  const jsonBlock = wrapperMatch ? wrapperMatch[0] : null;
   const narrativeOnly = jsonBlock
-    ? text.replace(jsonBlock, "").trim()
+    ? rawInput.replace(jsonBlock, "").trim()
     : null;
 
   // Repair common LLM structural error: premature } closes a suggestion object before
@@ -1420,13 +1436,27 @@ export function parseSuggestionResponse(text = "") {
     try {
       const parsed = JSON.parse(candidate);
       const analysis = typeof parsed.analysis === "string" ? parsed.analysis : (narrativeOnly || "");
-      return { analysis, suggestions: parseSuggestions(parsed) };
+      return { analysis, suggestions: parseSuggestions(parsed), incomplete: false };
     } catch { /* try next candidate */ }
   }
 
-  // Both parse attempts failed — return narrative only.
-  const cleaned = stripStructuredBlock(text);
-  return { analysis: cleaned || text, suggestions: [] };
+  // Both parse attempts failed. Prefer any narrative outside the JSON block,
+  // then try to salvage the analysis string without exposing raw JSON.
+  if (narrativeOnly) {
+    return { analysis: narrativeOnly, suggestions: [], incomplete: false };
+  }
+  const recovered = extractLooseAnalysis(colonFixed) || extractLooseAnalysis(rawInput);
+  if (recovered.trim()) {
+    return { analysis: recovered.trim(), suggestions: [], incomplete: true };
+  }
+  const cleaned = stripStructuredBlock(rawInput);
+  if (cleaned && !/^\s*[{[]/.test(cleaned)) {
+    return { analysis: cleaned, suggestions: [], incomplete: false };
+  }
+  if (!jsonBlock && rawInput.trim() && !/^\s*[{[]/.test(rawInput)) {
+    return { analysis: rawInput.trim(), suggestions: [], incomplete: false };
+  }
+  return { analysis: INCOMPLETE_SUGGESTION_MESSAGE, suggestions: [], incomplete: true };
 }
 
 export function applySuggestionPatch(model, change) {

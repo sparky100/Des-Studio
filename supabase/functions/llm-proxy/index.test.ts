@@ -19,6 +19,7 @@ import {
   normalizeRequest, configForRequest, DEFAULT_BUILD_MAX_TOKENS,
   verifyUser, bearerToken, unauthorizedResponse,
 } from "./index.ts";
+import { normaliseJsonPayload, normaliseProviderStream } from "./streamNormalizer.ts";
 
 function withMockedFetch<T>(handler: (url: string) => Response, fn: () => Promise<T>): Promise<T> {
   const originalFetch = globalThis.fetch;
@@ -437,4 +438,44 @@ Deno.test("unauthorizedResponse: 401 JSON with CORS headers", async () => {
   assertEquals(response.headers.get("Content-Type"), "application/json");
   assertEquals(response.headers.get("Access-Control-Allow-Origin"), "*");
   assertEquals(await response.json(), { error: { message: "Sign in to use AI features." } });
+});
+
+async function collectNormalisedSse(upstream: string, chunkSize = 3) {
+  const bytes = new TextEncoder().encode(upstream);
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      for (let i = 0; i < bytes.length; i += chunkSize) {
+        controller.enqueue(bytes.slice(i, i + chunkSize));
+      }
+      controller.close();
+    },
+  });
+  const reader = normaliseProviderStream(stream).getReader();
+  const decoder = new TextDecoder();
+  let output = "";
+  let done = false;
+  while (!done) {
+    const result = await reader.read();
+    done = result.done;
+    if (result.value) output += decoder.decode(result.value, { stream: !done });
+  }
+  return output + decoder.decode();
+}
+
+Deno.test("normaliseProviderStream: fragmented Anthropic SSE becomes canonical text deltas", async () => {
+  const upstream =
+    `event: content_block_delta\ndata: {"type":"content_block_delta","delta":{"type":"text_delta","text":"Hel"}}\n\n` +
+    `event: content_block_delta\ndata: {"type":"content_block_delta","delta":{"type":"text_delta","text":"lo"}}\n\n`;
+  const output = await collectNormalisedSse(upstream);
+  assertEquals(output, `data: {"text":"Hel"}\n\ndata: {"text":"lo"}\n\ndata: [DONE]\n\n`);
+});
+
+Deno.test("normaliseProviderStream: OpenAI chat, error events, and non-streaming normalisation", async () => {
+  const openai = `data: {"choices":[{"delta":{"content":"Hi"}}]}\n\n`;
+  assertEquals(await collectNormalisedSse(openai), `data: {"text":"Hi"}\n\ndata: [DONE]\n\n`);
+  const errorStream = `event: error\ndata: {"type":"error","error":{"message":"Overloaded"}}\n\n`;
+  assertEquals(await collectNormalisedSse(errorStream), `data: {"error":"Overloaded"}\n\ndata: [DONE]\n\n`);
+  assertEquals(normaliseJsonPayload({ choices: [{ message: { content: "Hi" } }] }), {
+    content: [{ type: "text", text: "Hi" }],
+  });
 });

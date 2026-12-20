@@ -462,6 +462,7 @@ export const AiAssistantPanel = ({
   const [micTarget, setMicTarget] = useState("model"); // "model" | "query"
   const recognitionRef = useRef(null);
   const abortRef = useRef(null);
+  const retryTimerRef = useRef(null);
   const responseAreaRef = useRef(null);
   const actionFnsRef = useRef({});
   const lastQueryModelRef = useRef(null);
@@ -477,12 +478,23 @@ export const AiAssistantPanel = ({
     if (!selectedRunId && comparisonRuns[0]) setSelectedRunId(comparisonRuns[0].id);
   }, [comparisonRuns, selectedRunId]);
 
-  useEffect(() => () => abortRef.current?.abort(), []);
+  const clearRetryTimer = () => {
+    if (retryTimerRef.current) {
+      clearTimeout(retryTimerRef.current);
+      retryTimerRef.current = null;
+    }
+  };
+
+  useEffect(() => () => {
+    abortRef.current?.abort();
+    if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
+  }, []);
 
   // Clear conversation when context group changes (design ↔ run ↔ results)
   const contextGroup = isRunContext ? "run" : isResultsContext ? "results" : "design";
   useEffect(() => {
     abortRef.current?.abort();
+    clearRetryTimer();
     setConversationHistory([]);
     setResponse("");
     setStatus("idle");
@@ -503,6 +515,7 @@ export const AiAssistantPanel = ({
 
   const runPrompt = useCallback((prompt, kind = null, _retryCount = 0) => {
     abortRef.current?.abort();
+    clearRetryTimer();
     const controller = new AbortController();
     abortRef.current = controller;
     setResponse("");
@@ -534,7 +547,10 @@ export const AiAssistantPanel = ({
           const parsed = parseSuggestionResponse(accumulated);
           if (parsed.suggestions.length === 0 && _retryCount < 1) {
             setRetryLabel("Response incomplete, retrying…");
-            setTimeout(() => runPrompt(prompt, kind, 1), 400);
+            retryTimerRef.current = setTimeout(() => {
+              retryTimerRef.current = null;
+              runPrompt(prompt, kind, 1);
+            }, 400);
             return;
           }
           setRetryLabel("");
@@ -561,6 +577,7 @@ export const AiAssistantPanel = ({
                     goalImpact: goalFieldsWereSet ? withGoalFields.goalImpact : correctUtilisationFigures(withGoalFields.goalImpact, utilMap),
                   };
                 }),
+                ...(parsed.incomplete ? { incomplete: true } : {}),
               }
             : parsed;
           setParsedSuggestion(corrected);
@@ -635,6 +652,8 @@ export const AiAssistantPanel = ({
   const stopStream = () => {
     abortRef.current?.abort();
     abortRef.current = null;
+    clearRetryTimer();
+    setRetryLabel("");
     setStatus(response ? "complete" : "idle");
   };
 
@@ -647,10 +666,14 @@ export const AiAssistantPanel = ({
   };
 
   const clearConversation = () => {
+    abortRef.current?.abort();
+    abortRef.current = null;
+    clearRetryTimer();
     setConversationHistory([]);
     setResponse("");
     setStatus("idle");
     setError("");
+    setRetryLabel("");
     setParsedSuggestion(null);
     setVerifyStatus({});
     setVerifyResults({});
@@ -938,7 +961,7 @@ export const AiAssistantPanel = ({
               </div>
             </div>
           )}
-          {parsedSuggestion.suggestions.length === 0 && (
+          {parsedSuggestion.suggestions.length === 0 && !parsedSuggestion.incomplete && (
             <div style={{ color: C.muted, fontFamily: FONT, fontSize: 11 }}>Could not generate structured suggestions — please try again later.</div>
           )}
           {parsedSuggestion.suggestions.map(s => (
