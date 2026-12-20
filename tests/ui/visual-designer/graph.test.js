@@ -60,13 +60,72 @@ describe("deriveGraphFromModel", () => {
     ]));
   });
 
-  it("shows the claimed server type on an activity node's sublabel", () => {
+  it("shows only the claimed server type when that server is used by one activity", () => {
     const graph = deriveGraphFromModel(minimalModel);
+    const activity = graph.nodes.find(node => node.id === "activity:start-service");
+    expect(activity.sublabel).toBe("Server");
+  });
+
+  it("shows priority when a server is shared by more than one activity", () => {
+    const model = {
+      ...minimalModel,
+      cEvents: [
+        minimalModel.cEvents[0],
+        { ...minimalModel.cEvents[0], id: "start-service-2", name: "Second Service", priority: 2 },
+      ],
+    };
+    const graph = deriveGraphFromModel(model);
     const activity = graph.nodes.find(node => node.id === "activity:start-service");
     expect(activity.sublabel).toBe("Server · Priority 1");
   });
 
-  it("falls back to priority-only sublabel for a DELAY activity (no server claimed)", () => {
+  it("shows priority when a queue is shared by more than one activity", () => {
+    const model = {
+      ...minimalModel,
+      entityTypes: [
+        ...minimalModel.entityTypes,
+        { id: "server-2", name: "Server 2", role: "server", count: 1, attrDefs: [] },
+      ],
+      cEvents: [
+        minimalModel.cEvents[0],
+        {
+          ...minimalModel.cEvents[0], id: "start-service-2", name: "Second Service", priority: 2,
+          condition: "queue(Waiting).length > 0 AND idle(Server 2).count > 0",
+          effect: "ASSIGN(Waiting, Server 2)",
+        },
+      ],
+    };
+    const graph = deriveGraphFromModel(model);
+    expect(graph.nodes.find(node => node.id === "activity:start-service").sublabel).toBe("Server · Priority 1");
+    expect(graph.nodes.find(node => node.id === "activity:start-service-2").sublabel).toBe("Server 2 · Priority 2");
+  });
+
+  it("hides priority when each activity has its own server and queue", () => {
+    const model = {
+      ...minimalModel,
+      entityTypes: [
+        ...minimalModel.entityTypes,
+        { id: "server-2", name: "Server 2", role: "server", count: 1, attrDefs: [] },
+      ],
+      queues: [
+        ...minimalModel.queues,
+        { id: "waiting-2", name: "Waiting 2", customerType: "Customer", discipline: "FIFO" },
+      ],
+      cEvents: [
+        minimalModel.cEvents[0],
+        {
+          ...minimalModel.cEvents[0], id: "start-service-2", name: "Second Service", priority: 2,
+          condition: "queue(Waiting 2).length > 0 AND idle(Server 2).count > 0",
+          effect: "ASSIGN(Waiting 2, Server 2)",
+        },
+      ],
+    };
+    const graph = deriveGraphFromModel(model);
+    expect(graph.nodes.find(node => node.id === "activity:start-service").sublabel).toBe("Server");
+    expect(graph.nodes.find(node => node.id === "activity:start-service-2").sublabel).toBe("Server 2");
+  });
+
+  it("shows only Delay for a DELAY activity with no shared queue", () => {
     const model = {
       ...minimalModel,
       cEvents: [
@@ -75,7 +134,7 @@ describe("deriveGraphFromModel", () => {
     };
     const graph = deriveGraphFromModel(model);
     const activity = graph.nodes.find(node => node.id === "activity:start-service");
-    expect(activity.sublabel).toBe("Delay · Priority 1");
+    expect(activity.sublabel).toBe("Delay");
   });
 
   it("derives visual edges from ARRIVE, ASSIGN, RELEASE, and COMPLETE logic", () => {
