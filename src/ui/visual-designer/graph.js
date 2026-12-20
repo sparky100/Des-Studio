@@ -6,8 +6,8 @@
 import dagre from "@dagrejs/dagre";
 import { classifyActivityEffect, clean, effectText, macroCalls } from "../../model/macroParser.js";
 import { conditionLabel, extractQueueNamesFromCondition } from "../../model/conditionFormat.js";
-import { formatDistributionLabel } from "../../model/distributionFormat.js";
-import { hasBalking, hasReneging } from "../../model/balkRenegeFormat.js";
+import { formatDistributionDescription, formatDistributionLabel } from "../../model/distributionFormat.js";
+import { describeReneging, hasBalking, hasReneging } from "../../model/balkRenegeFormat.js";
 // Pure constants module (imports only dagre) — safe to share with Draw per
 // ADR-020: no Execute *components* cross into the designer.
 import { EXEC_CARD_WIDTH, EXEC_CARD_HEIGHT } from "../execute/executeLayout.js";
@@ -99,6 +99,21 @@ function activityResourceRefs(event, queueByName) {
     serverNames,
     queueRefs: [...new Set(queueRefs.map(clean).filter(Boolean))],
   };
+}
+
+// Detail line + hover tooltip for a distribution declared on schedule rows.
+// The notation stays the compact primary line; the plain-English meaning goes
+// in detailTitle so the hover explanation can never drift from the label.
+function distributionDetail(schedules) {
+  const label = formatDistributionLabel(schedules);
+  if (!label) return {};
+  return { detail: label, detailTitle: formatDistributionDescription(schedules) || label };
+}
+
+// RELEASE_COSEIZED's bracketed type list contains commas, which macroCalls'
+// naive comma-split breaks apart — the target queue is the trailing argument.
+function releaseCoseizedQueue(effect) {
+  return effectText(effect).match(/RELEASE_COSEIZED\s*\(\s*\[[^\]]+\]\s*,\s*([^,)]+)\)/i)?.[1]?.trim();
 }
 
 function layoutById(graph = {}) {
@@ -274,6 +289,56 @@ export function deriveGraphFromModel(model = {}) {
   const bEventById = new Map(bEvents.map(event => [event.id, event]));
   const sinkNodeByBEventId = new Map();
 
+  // Which server types claim each queue — derived from the same resource refs
+  // the activity→queue edges use, so the queue card can say what entities in
+  // it are waiting for instead of repeating the source edge's customer type.
+  const queueServers = new Map();
+  cEvents.forEach(event => {
+    const { serverNames, queueRefs } = activityResourceRefs(event, queueByName);
+    if (!serverNames.length) return;
+    queueRefs.forEach(queueName => {
+      const key = norm(queueName);
+      if (!queueServers.has(key)) queueServers.set(key, []);
+      const list = queueServers.get(key);
+      serverNames.forEach(name => {
+        if (!list.some(existing => norm(existing) === norm(name))) list.push(name);
+      });
+    });
+  });
+
+  // Entity type that reaches each exit B-event's sink — from the queue the
+  // B-event itself releases to, or failing that the queue its upstream
+  // activity claims. Lets a sink card say "Child exits" instead of a generic
+  // "Completion exit"; unknown types keep the generic fallback.
+  const queueCustomerType = name => queueByName.get(norm(name))?.customerType || null;
+  const bEventCustomerType = new Map();
+  bEvents.forEach(event => {
+    const calls = macroCalls(event.effect);
+    const releaseQueues = calls.flatMap(call => {
+      if (call.macro === "RELEASE") return [call.args[1]];
+      if (call.macro === "RELEASE_COSEIZED") return [releaseCoseizedQueue(event.effect)];
+      return [];
+    });
+    const candidateQueues = [
+      ...releaseQueues,
+      ...(Array.isArray(event.routing) ? event.routing.map(branch => branch?.queueName) : []),
+      ...(Array.isArray(event.probabilisticRouting) ? event.probabilisticRouting.map(branch => branch?.queueName) : []),
+      event.defaultQueueName,
+      event.loopConfig?.exitQueueName,
+    ];
+    const type = candidateQueues.map(queueCustomerType).find(Boolean);
+    if (type && event.id) bEventCustomerType.set(event.id, type);
+  });
+  cEvents.forEach(event => {
+    const type = activityResourceRefs(event, queueByName).queueRefs.map(queueCustomerType).find(Boolean);
+    if (!type) return;
+    (event.cSchedules || []).forEach(schedule => {
+      if (schedule?.eventId && !bEventCustomerType.has(schedule.eventId)) {
+        bEventCustomerType.set(schedule.eventId, type);
+      }
+    });
+  });
+
   queues.forEach(queue => {
     const id = nodeId(VISUAL_NODE_TYPES.QUEUE, queue.id || queue.name);
     queueNodeByName.set(norm(queue.name), id);
@@ -286,13 +351,36 @@ export function deriveGraphFromModel(model = {}) {
     const queueBadges = [queue.discipline || "FIFO"];
     if (hasBalking(queue)) queueBadges.push("balks");
     if (hasReneging(queue)) queueBadges.push("reneges");
+    const servers = queueServers.get(norm(queue.name)) || [];
+    const customer = queue.customerType || null;
+    // Plain-English purpose of the queue: who waits here, and for what.
+    const sublabel = customer && servers.length ? `${customer} waits for ${servers.join(", ")}`
+      : customer ? `${customer} waits here`
+      : servers.length ? `Waits for ${servers.join(", ")}`
+      : "Queue";
+    // Detail line carries information the edge can't show: a capacity limit
+    // (with its overflow destination) and/or the patience timeout that makes
+    // waiting entities give up. Both get a plain-English hover tooltip.
+    const detailParts = [];
+    const detailTitles = [];
+    if (validCap) {
+      detailParts.push(`cap ${validCap}${queue.overflowDestination ? ` → ${queue.overflowDestination}` : ""}`);
+      detailTitles.push(`Holds at most ${validCap}${queue.overflowDestination ? `; anything beyond that goes to ${queue.overflowDestination}` : ""}`);
+    }
+    if (hasReneging(queue)) {
+      const patience = describeReneging(queue);
+      const patiencePlain = formatDistributionDescription([{ dist: queue.renegeDist, distParams: queue.renegeDistParams }]);
+      detailParts.push(`gives up after ${patience}`);
+      detailTitles.push(`Waiting entities give up after ${patience}${patiencePlain ? ` (${patiencePlain})` : ""}`);
+    }
     nodes.push({
       id,
       type: VISUAL_NODE_TYPES.QUEUE,
       refId: queue.id || null,
       label: queue.name || "Queue",
-      sublabel: queue.customerType ? `Accepts ${queue.customerType}` : "Queue",
-      detail: validCap ? `cap ${validCap}${queue.overflowDestination ? ` → ${queue.overflowDestination}` : ""}` : undefined,
+      sublabel,
+      detail: detailParts.length ? detailParts.join(" · ") : undefined,
+      detailTitle: detailTitles.length ? detailTitles.join(" · ") : undefined,
       badges: queueBadges,
       capacity: validCap,
     });
@@ -312,7 +400,13 @@ export function deriveGraphFromModel(model = {}) {
       // capacity set but no overflow destination — show an exit sink
       const exitId = `sink:overflow-exit-${queue.id || queue.name}`;
       if (!nodes.find(n => n.id === exitId)) {
-        nodes.push({ id: exitId, type: VISUAL_NODE_TYPES.SINK, refId: null, label: queue.name ? `${queue.name} Overflow` : "Exit", sublabel: "Overflow exit" });
+        nodes.push({
+          id: exitId,
+          type: VISUAL_NODE_TYPES.SINK,
+          refId: null,
+          label: queue.name ? `${queue.name} Overflow` : "Exit",
+          sublabel: queue.customerType ? `${queue.customerType} overflows` : "Overflow exit",
+        });
       }
       edges.push({ id: edgeId(fromId, exitId, "overflow"), from: fromId, to: exitId, source: "overflow", label: "overflow" });
     }
@@ -332,7 +426,7 @@ export function deriveGraphFromModel(model = {}) {
         refId: event.id || null,
         label: event.name || `${customerType} Arrival`,
         sublabel: `Adds ${customerType} to ${queueName}`,
-        detail: formatDistributionLabel(event.schedules ?? event.schedule) || undefined,
+        ...distributionDetail(event.schedules ?? event.schedule),
         badges: hasFeed ? ["feed"] : [],
       });
       if (targetQueueId) {
@@ -343,12 +437,17 @@ export function deriveGraphFromModel(model = {}) {
     if (calls.some(call => isCompletionOrRenegeMacro(call.macro))) {
       const id = nodeId(VISUAL_NODE_TYPES.SINK, event.id || event.name);
       sinkNodeByBEventId.set(event.id, id);
+      const reneging = calls.some(call => isRenegeMacro(call.macro));
+      const sinkCustomer = bEventCustomerType.get(event.id) || null;
       nodes.push({
         id,
         type: VISUAL_NODE_TYPES.SINK,
         refId: event.id || null,
         label: event.name || "Exit",
-        sublabel: calls.some(call => isRenegeMacro(call.macro)) ? "Reneging exit" : "Completion exit",
+        sublabel: sinkCustomer
+          ? `${sinkCustomer} ${reneging ? "gives up" : "exits"}`
+          : reneging ? "Reneging exit" : "Completion exit",
+        sinkKind: reneging ? "renege" : "complete",
       });
     }
   });
@@ -401,9 +500,11 @@ export function deriveGraphFromModel(model = {}) {
       sublabel: priorityMatters
         ? `${resourceLabel ? `${resourceLabel} · ` : ""}Priority ${event.priority ?? 1}`
         : resourceLabel,
-      detail: formatDistributionLabel(event.cSchedules) || undefined,
+      ...distributionDetail(event.cSchedules),
       badges: [
-        activityTypeBadge,
+        // Plain service is what an activity normally is — no badge needed.
+        // Only the exceptions (delay, advanced, not set) earn the card space.
+        ...(activityTypeBadge === "service" ? [] : [activityTypeBadge]),
         // ASSIGN(Q, Server, PREEMPT, …) — may take a server from lower-ranked work (Sprint 99).
         ...(effectCalls.some(call => call.macro === "ASSIGN" && call.args.some(a => /^PREEMPT$/i.test(clean(a)))) ? ["preempts"] : []),
         ...(hasWhen ? ["when"] : []),
@@ -445,12 +546,13 @@ export function deriveGraphFromModel(model = {}) {
         if (existing) return existing;
         const syntheticId = `sink:exit-${bEvent.id}`;
         if (!nodes.find(n => n.id === syntheticId)) {
+          const exitCustomer = bEventCustomerType.get(bEvent.id) || null;
           nodes.push({
             id: syntheticId,
             type: VISUAL_NODE_TYPES.SINK,
             refId: `route-exit:${bEvent.id || bEvent.name || "unknown"}`,
             label: bEvent.name || "Exit",
-            sublabel: "Direct exit",
+            sublabel: exitCustomer ? `${exitCustomer} exits directly` : "Direct exit",
           });
         }
         return syntheticId;
@@ -505,7 +607,7 @@ export function deriveGraphFromModel(model = {}) {
             // be the second bracketed type, not the target queue. Re-extract
             // the trailing queue argument straight from the raw effect text.
             const targetQueue = call.macro === "RELEASE_COSEIZED"
-              ? effectText(bEvent.effect).match(/RELEASE_COSEIZED\s*\(\s*\[[^\]]+\]\s*,\s*([^,)]+)\)/i)?.[1]?.trim()
+              ? releaseCoseizedQueue(bEvent.effect)
               : call.args[1];
             if (targetQueue) {
               const nextQueueId = queueNodeByName.get(norm(targetQueue));

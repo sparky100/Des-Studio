@@ -965,7 +965,7 @@ export function validateVisualGraph(graph = {}, model = {}) {
       }
     }
     if (node.type === VISUAL_NODE_TYPES.SINK && (incoming.get(node.id) || 0) === 0
-        && node.sublabel !== "Reneging exit") {
+        && node.sinkKind !== "renege" && node.sublabel !== "Reneging exit") {
       push("warning", node.id, `${node.label} has no incoming activity.`);
     }
   });

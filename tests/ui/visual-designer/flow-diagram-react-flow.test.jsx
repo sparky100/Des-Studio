@@ -122,7 +122,7 @@ describe('FlowDiagramReactFlow — node error badge', () => {
 
 // "Attention" badges (balking/reneging present, a "when" branch, a delay/
 // advanced-effect activity) render amber like the original "when" badge;
-// everything else (discipline, service type, feed, route counts) stays the
+// everything else (discipline, feed, route counts, preempts) stays the
 // neutral accent color — see ATTENTION_BADGES in FlowDiagramReactFlow.jsx.
 describe('FlowDiagramReactFlow — badge attention coloring', () => {
   it('colors an attention badge (balks) differently from a neutral one (FIFO) on the same node', () => {
@@ -151,17 +151,113 @@ describe('FlowDiagramReactFlow — badge attention coloring', () => {
     expect(reneges.style.color).toBe(delay.style.color);
   });
 
-  it('colors "service" like a neutral badge, not an attention one', () => {
+});
+
+describe('FlowDiagramReactFlow — design-time card content', () => {
+  it('keeps each " · " sublabel segment unbroken so "Priority 2" never splits mid-phrase', () => {
     const graph = makeGraph({
       nodes: [
-        { id: 'activity:activity-1', type: 'activity', refId: 'activity-1', x: 0, y: 0, label: 'Triage', badges: ['service'] },
-        { id: 'queue:queue-2', type: 'queue', refId: 'queue-2', x: 100, y: 0, label: 'Queue 2', badges: ['reneges'] },
+        {
+          id: 'activity:activity-1', type: 'activity', refId: 'activity-1', x: 0, y: 0,
+          label: 'Take Photo', sublabel: 'Photographer · Priority 2',
+        },
       ],
     });
     render(<FlowDiagramReactFlow graph={graph} canEdit />);
-    const service = screen.getByText('service');
-    const reneges = screen.getByText('reneges');
-    expect(service.style.color).not.toBe(reneges.style.color);
+    const resource = screen.getByText('Photographer ·');
+    const priority = screen.getByText('Priority 2');
+    expect(priority.style.whiteSpace).toBe('nowrap');
+    // A long phrase still wraps normally instead of clipping with an ellipsis
+    expect(resource.style.whiteSpace).not.toBe('nowrap');
+    expect(resource.parentElement.getAttribute('title')).toBe('Photographer · Priority 2');
+  });
+
+  it('lets a long plain-English sublabel wrap at spaces instead of clipping it', () => {
+    const graph = makeGraph({
+      nodes: [
+        {
+          id: 'queue:queue-1', type: 'queue', refId: 'queue-1', x: 0, y: 0,
+          label: 'Photo Queue', sublabel: 'Child waits for Photographer',
+        },
+      ],
+    });
+    render(<FlowDiagramReactFlow graph={graph} canEdit />);
+    const phrase = screen.getByText('Child waits for Photographer');
+    expect(phrase.style.whiteSpace).not.toBe('nowrap');
+    expect(phrase.style.overflowWrap).toBe('anywhere');
+  });
+
+  it('gives each node an accessible label built from its type, name and details', () => {
+    const graph = makeGraph({
+      nodes: [
+        {
+          id: 'activity:activity-1', type: 'activity', refId: 'activity-1', x: 0, y: 0,
+          label: 'Take Photo', sublabel: 'Photographer · Priority 2',
+          detail: 'Tri(1.2, 1.8, 2.4)', badges: ['preempts'],
+        },
+      ],
+    });
+    render(<FlowDiagramReactFlow graph={graph} canEdit />);
+    expect(screen.getByRole('group', {
+      name: 'activity, Take Photo, Photographer · Priority 2, Tri(1.2, 1.8, 2.4), preempts',
+    })).toBeInTheDocument();
+  });
+
+  it('uses the plain-English detailTitle as the detail line tooltip', () => {
+    const graph = makeGraph({
+      nodes: [
+        {
+          id: 'source:arrive-0', type: 'source', refId: 'arrive', x: 0, y: 0,
+          label: 'Child Arrives', detail: 'Exp(mean=2)',
+          detailTitle: 'Exponential \u2014 averages 2 between events',
+        },
+      ],
+    });
+    render(<FlowDiagramReactFlow graph={graph} canEdit />);
+    expect(screen.getByText('Exp(mean=2)').getAttribute('title'))
+      .toBe('Exponential \u2014 averages 2 between events');
+  });
+
+  it('collapses sublabel, detail and badges when zoomed out, and restores them when zoomed back in', () => {
+    const graph = makeGraph({
+      nodes: [
+        {
+          id: 'queue:queue-1', type: 'queue', refId: 'queue-1', x: 0, y: 0,
+          label: 'Grotto Queue', sublabel: 'Child waits for Elf', detail: 'cap 12', badges: ['FIFO'],
+        },
+      ],
+    });
+    render(<FlowDiagramReactFlow graph={graph} canEdit />);
+    expect(screen.getByText('Child waits for Elf')).toBeInTheDocument();
+    expect(screen.getByText('cap 12')).toBeInTheDocument();
+    expect(screen.getByText('FIFO')).toBeInTheDocument();
+
+    act(() => { latestFlowProps.current.onMove(null, { zoom: 0.4 }); });
+    expect(screen.getByText('Grotto Queue')).toBeInTheDocument();
+    expect(screen.queryByText('Child waits for Elf')).not.toBeInTheDocument();
+    expect(screen.queryByText('cap 12')).not.toBeInTheDocument();
+    expect(screen.queryByText('FIFO')).not.toBeInTheDocument();
+
+    act(() => { latestFlowProps.current.onMove(null, { zoom: 1 }); });
+    expect(screen.getByText('Child waits for Elf')).toBeInTheDocument();
+    expect(screen.getByText('cap 12')).toBeInTheDocument();
+  });
+
+  it('shows both the error badge and the section dot when a node has an error inside a section', () => {
+    const graph = makeGraph({
+      nodes: [
+        {
+          id: 'queue:queue-1', type: 'queue', refId: 'queue-1', x: 0, y: 0,
+          label: 'Queue 1', sectionId: 'sec-a', sectionColor: '#4A90D9',
+        },
+      ],
+    });
+    const errorNodeIds = new Map([['queue:queue-1', ['Queue issue.']]]);
+    render(<FlowDiagramReactFlow graph={graph} canEdit errorNodeIds={errorNodeIds} />);
+    expect(screen.getByTitle('Queue issue.')).toBeInTheDocument();
+    const dot = screen.getByTitle('Section: sec-a');
+    expect(dot.style.bottom).toBe('-5px');
+    expect(dot.style.top).toBe('');
   });
 });
 
