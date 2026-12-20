@@ -57,9 +57,9 @@ describe("Visual Designer", () => {
     const graph = deriveGraphFromModel(edModel());
     const node = graph.nodes.find(n => n.refId === "c_trauma");
     expect(node.sublabel).toBe("Doctor · Priority 0");
-    expect(node.badges).toEqual(["service", "preempts"]);
+    expect(node.badges).toEqual(["preempts"]);
     const plain = graph.nodes.find(n => n.refId === "c_consult");
-    expect(plain.badges).toEqual(["service"]);
+    expect(plain.badges).toEqual([]);
   });
 
   it("the inspector summarises the preemption", () => {
