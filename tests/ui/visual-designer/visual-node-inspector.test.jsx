@@ -618,3 +618,67 @@ describe('VisualNodeInspector — DefinePointer jump links', () => {
     expect(screen.getByText(/Mon 08:00-22:00/)).toBeInTheDocument();
   });
 });
+
+describe('VisualNodeInspector — honest source schedule summary', () => {
+  function renderSource(bEventOverrides = {}) {
+    const base = makeModel();
+    const model = makeModel({
+      bEvents: [{ ...base.bEvents[0], ...bEventOverrides }],
+    });
+    const graph = deriveGraphFromModel(model);
+    const sourceNode = findNode(graph, 'source');
+    render(<VisualNodeInspector model={model} graph={graph} selectedNodeId={sourceNode.id} canEdit onPatchNode={vi.fn()} />);
+    return sourceNode;
+  }
+
+  it('does not claim a schedule row is configured when the source only has its self-scheduling arrival row', () => {
+    renderSource();
+
+    expect(screen.getByText('Inter-arrival time')).toBeInTheDocument();
+    expect(screen.queryByText('Schedule rows')).not.toBeInTheDocument();
+    expect(screen.queryByText(/1 row configured/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/jitter, linked live-data schedules/i)).not.toBeInTheDocument();
+  });
+
+  it('says plainly when a source has no arrival schedule row', () => {
+    renderSource({ schedules: [] });
+
+    expect(screen.getByText('Schedule rows')).toBeInTheDocument();
+    expect(screen.getByText(/no arrival schedule row configured — this source will not schedule its own next arrival/i)).toBeInTheDocument();
+  });
+
+  it('reports additional schedule rows beyond the inter-arrival row', () => {
+    renderSource({
+      schedules: [
+        { eventId: 'arrival-1', dist: 'Exponential', distParams: { mean: '5' } },
+        { eventId: 'follow-on-1', dist: 'Fixed', distParams: { value: '10' } },
+      ],
+    });
+
+    expect(screen.getByText('Schedule rows')).toBeInTheDocument();
+    expect(screen.getByText(/1 additional schedule row in bound events beyond this arrival row/i)).toBeInTheDocument();
+  });
+
+  it('reports arrival-row options the inter-arrival picker does not show', () => {
+    renderSource({
+      schedules: [
+        { eventId: 'arrival-1', dist: 'Exponential', distParams: { mean: '5' }, isRenege: true, paramSource: { sourceId: 'live-1' } },
+      ],
+    });
+
+    expect(screen.getByText('Arrival row options')).toBeInTheDocument();
+    expect(screen.getByText(/reneging timer on/i)).toBeInTheDocument();
+    expect(screen.getByText(/live parameter binding \(live-1\)/i)).toBeInTheDocument();
+  });
+
+  it('shows a named schedule card instead of an editable inter-arrival picker for a scheduleRef row', () => {
+    renderSource({
+      schedules: [{ eventId: 'arrival-1', scheduleRef: 'sched-1' }],
+    });
+
+    expect(screen.getByText('Arrival schedule')).toBeInTheDocument();
+    expect(screen.getByText('named schedule')).toBeInTheDocument();
+    expect(screen.getByText(/arrival times come from a named timetable schedule/i)).toBeInTheDocument();
+    expect(screen.queryByText('Inter-arrival time')).not.toBeInTheDocument();
+  });
+});
