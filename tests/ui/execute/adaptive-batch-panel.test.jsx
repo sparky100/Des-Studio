@@ -1,7 +1,8 @@
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AdaptiveBatchPanel } from "../../../src/ui/execute/AdaptiveBatchPanel.jsx";
 import { runAdaptiveBatch } from "../../../src/engine/adaptive-batch.js";
+import { streamNarrative } from "../../../src/llm/apiClient.js";
 
 vi.mock("../../../src/engine/adaptive-batch.js", () => ({
   runAdaptiveBatch: vi.fn(),
@@ -10,6 +11,7 @@ vi.mock("../../../src/engine/adaptive-batch.js", () => ({
 vi.mock("../../../src/llm/apiClient.js", () => ({
   streamNarrative: vi.fn(),
   streamModelBuilder: vi.fn(),
+  callLLMOnce: vi.fn(),
 }));
 
 const invalidModel = {
@@ -20,7 +22,52 @@ const invalidModel = {
   queues: [],
 };
 
+const validModel = {
+  name: "Clinic model",
+  entityTypes: [
+    { id: "et_customer", name: "Customer", role: "customer", count: 0, attrDefs: [] },
+    { id: "et_server", name: "Server", role: "server", count: 1, attrDefs: [] },
+  ],
+  stateVariables: [],
+  bEvents: [
+    {
+      id: "b_arrive", name: "Arrival", scheduledTime: "0", effect: ["ARRIVE(Customer, Queue)"],
+      schedules: [{ eventId: "b_arrive", dist: "Exponential", distParams: { mean: "1" } }],
+    },
+    {
+      id: "b_complete", name: "Complete", scheduledTime: "9999", effect: ["COMPLETE()"], schedules: [],
+    },
+  ],
+  cEvents: [],
+  queues: [{ id: "q", name: "Queue", customerType: "Customer", capacity: "", discipline: "FIFO" }],
+  experimentDefaults: { maxSimTime: 100, warmupPeriod: 0, replications: 10 },
+};
+
+const syntheticAdaptiveResult = {
+  results: [{
+    replicationIndex: 0,
+    seed: 1,
+    result: {
+      summary: { total: 10, served: 10, reneged: 0, avgWait: 1.2, avgSvc: 1, avgSojourn: 2.2 },
+      finalTime: 100,
+      perQueue: {},
+      perResource: {},
+    },
+  }],
+  finalReps: 1,
+  roundHistory: [{ reps: 1, relativeHalfWidth: 5 }],
+  ci: { n: 1, mean: 1.2, halfWidth: 0.06 },
+  kpiPath: "summary.avgWait",
+  converged: true,
+  relativeHalfWidth: 5,
+};
+
 describe("AdaptiveBatchPanel", () => {
+  beforeEach(() => {
+    vi.mocked(runAdaptiveBatch).mockReset();
+    vi.mocked(streamNarrative).mockReset();
+  });
+
   it("uses plain Explore copy without plan text in the opening description", () => {
     const { container } = render(
       <AdaptiveBatchPanel
@@ -47,5 +94,38 @@ describe("AdaptiveBatchPanel", () => {
     expect(screen.getByText(/Cannot run/i)).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Proceed/i })).toBeNull();
     expect(runAdaptiveBatch).not.toHaveBeenCalled();
+  });
+
+  it("shows an explicit error and lets the user retry when the analysis comes back empty", async () => {
+    vi.mocked(runAdaptiveBatch).mockResolvedValue(syntheticAdaptiveResult);
+    vi.mocked(streamNarrative)
+      .mockImplementationOnce((_prompt, callbacks) => {
+        callbacks.onComplete();
+        return Promise.resolve();
+      })
+      .mockImplementationOnce((_prompt, callbacks) => {
+        callbacks.onToken("### Bottlenecks\n- **Server** is the bottleneck.");
+        callbacks.onComplete();
+        return Promise.resolve();
+      });
+
+    render(
+      <AdaptiveBatchPanel
+        model={validModel}
+        tier="pro"
+        onClose={vi.fn()}
+      />
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Proceed/ }));
+    await waitFor(() => expect(streamNarrative).toHaveBeenCalledTimes(1));
+
+    const retryButton = await screen.findByRole("button", { name: /Retry analysis/i });
+    expect(screen.getByText(/came back empty or incomplete/i)).toBeTruthy();
+
+    fireEvent.click(retryButton);
+    await waitFor(() => expect(streamNarrative).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.getByText(/Server/)).toBeTruthy());
+    expect(screen.getByText("Bottlenecks")).toBeTruthy();
   });
 });

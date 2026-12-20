@@ -1322,13 +1322,14 @@ After the batch completes:
 
 ### AI opportunity report
 
-Once the batch completes, the results are saved to run history and an LLM analysis streams in four sections:
+Once the batch completes, the results are saved to run history and an LLM analysis streams into the reported sections. If the analysis comes back empty or is cut off before it finishes, the panel shows an explicit message and a **Retry analysis** button — retrying re-runs only the LLM analysis, not the adaptive batch. Headings, lists, bold/italic, inline code, links and tables are rendered; improvements remain available on the **Options** tab:
 
 | Section | Content |
 |---------|---------|
 | **Bottlenecks** | Top 3 bottlenecks ranked by impact — queue or resource name, utilisation or wait metric, reason |
 | **Quick Wins** | 3 improvements achievable without adding resources (scheduling, routing, priority changes) |
 | **Investment Opportunities** | 2 structural improvements requiring extra resources or redesign; quantified where CI supports it |
+| **Automatable Changes** | Numbered single-parameter updates that can be applied or compared |
 | **Confidence Summary** | Statistical robustness statement citing CI, replication count, and any caveats |
 
 ### After the report

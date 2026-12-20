@@ -1,0 +1,110 @@
+import { describe, expect, it } from "vitest";
+import {
+  extractProviderResponseText,
+  normaliseJsonPayload,
+  normaliseProviderStream,
+} from "../../supabase/functions/llm-proxy/streamNormalizer.ts";
+
+function byteStream(text, sizes = [1, 2, 4, 7, 3]) {
+  const bytes = new TextEncoder().encode(text);
+  const chunks = [];
+  let offset = 0;
+  let index = 0;
+  while (offset < bytes.length) {
+    const size = sizes[index % sizes.length];
+    chunks.push(bytes.slice(offset, offset + size));
+    offset += size;
+    index += 1;
+  }
+  return new ReadableStream({
+    start(controller) {
+      for (const chunk of chunks) controller.enqueue(chunk);
+      controller.close();
+    },
+  });
+}
+
+async function collect(stream) {
+  const reader = stream.getReader();
+  const decoder = new TextDecoder();
+  let text = "";
+  let done = false;
+  while (!done) {
+    const result = await reader.read();
+    done = result.done;
+    if (result.value) text += decoder.decode(result.value, { stream: !done });
+  }
+  text += decoder.decode();
+  return text;
+}
+
+function parseCanonical(text) {
+  return text
+    .split("\n\n")
+    .map(block => block.trim())
+    .filter(Boolean)
+    .map(block => block.replace(/^data:\s*/, ""))
+    .filter(Boolean)
+    .map(data => (data === "[DONE]" ? "[DONE]" : JSON.parse(data)));
+}
+
+describe("llm-proxy stream normalisation", () => {
+  it("buffers fragmented Anthropic SSE bytes into canonical text deltas and a done marker", async () => {
+    const upstream = `event: content_block_delta\ndata: {"type":"content_block_delta","delta":{"type":"text_delta","text":"Hel —"}}\n\n` +
+      `event: content_block_delta\ndata: {"type":"content_block_delta","delta":{"type":"text_delta","text":"lo"}}\n\n`;
+    const output = await collect(normaliseProviderStream(byteStream(upstream)));
+    expect(parseCanonical(output)).toEqual([{ text: "Hel —" }, { text: "lo" }, "[DONE]"]);
+  });
+
+  it("normalises OpenAI chat, OpenAI Responses, Google, and CRLF streams", async () => {
+    const cases = [
+      `data: {"choices":[{"delta":{"content":"Hi"}}]}\r\n\r\n`,
+      `event: response.output_text.delta\r\ndata: {"type":"response.output_text.delta","delta":"Hi"}\r\n\r\n`,
+      `data: {"candidates":[{"content":{"parts":[{"text":"Hi"}]}}]}\r\n\r\n`,
+    ];
+    for (const upstream of cases) {
+      const output = await collect(normaliseProviderStream(byteStream(upstream)));
+      expect(parseCanonical(output)).toEqual([{ text: "Hi" }, "[DONE]"]);
+    }
+  });
+
+  it("converts provider error events into a canonical error event instead of dropping them", async () => {
+    const upstream = `event: error\ndata: {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}\n\n`;
+    const output = await collect(normaliseProviderStream(byteStream(upstream)));
+    expect(parseCanonical(output)).toEqual([{ error: "Overloaded" }, "[DONE]"]);
+  });
+
+  it("emits truncation metadata when the provider stops on max_tokens", async () => {
+    const upstream =
+      `event: content_block_delta\ndata: {"delta":{"text":"Partial"}}\n\n` +
+      `event: message_delta\ndata: {"type":"message_delta","delta":{"stop_reason":"max_tokens"}}\n\n`;
+    const output = await collect(normaliseProviderStream(byteStream(upstream)));
+    expect(parseCanonical(output)).toEqual([{ text: "Partial" }, { truncated: true }, "[DONE]"]);
+  });
+
+  it("normalises non-streaming provider payloads to a content-array response", () => {
+    expect(normaliseJsonPayload({ content: [{ type: "text", text: "Anthropic hi" }] })).toEqual({
+      content: [{ type: "text", text: "Anthropic hi" }],
+    });
+    expect(normaliseJsonPayload({ choices: [{ message: { content: "OpenAI hi" } }] })).toEqual({
+      content: [{ type: "text", text: "OpenAI hi" }],
+    });
+    expect(normaliseJsonPayload({ output_text: "Responses hi" })).toEqual({
+      content: [{ type: "text", text: "Responses hi" }],
+    });
+    expect(normaliseJsonPayload({ candidates: [{ content: { parts: [{ text: "Google hi" }] } }] })).toEqual({
+      content: [{ type: "text", text: "Google hi" }],
+    });
+    expect(normaliseJsonPayload({ intent: "clarify", questions: ["q"] })).toEqual({
+      intent: "clarify",
+      questions: ["q"],
+    });
+  });
+
+  it("extracts provider response text from every supported shape", () => {
+    expect(extractProviderResponseText({ choices: [{ message: { content: "Hi" } }] })).toBe("Hi");
+    expect(extractProviderResponseText({ delta: "Hi" })).toBe("Hi");
+    expect(extractProviderResponseText({ delta: { text: "Hi" } })).toBe("Hi");
+    expect(extractProviderResponseText({ candidates: [{ content: { parts: [{ text: "Hi" }] } }] })).toBe("Hi");
+  });
+});

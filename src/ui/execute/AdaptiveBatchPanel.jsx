@@ -17,87 +17,11 @@ import { useTheme } from "../shared/ThemeContext.jsx";
 import { ModelDiffPreview } from "../editors/ModelDiffPreview.jsx";
 import { SummaryCardGrid } from "../results/ResultsWorkspace.jsx";
 import { ScenarioComparisonTable } from "../shared/ScenarioComparisonTable.jsx";
+import { MarkdownContent } from "../shared/MarkdownContent.jsx";
 import { ChartDataChoiceDialog } from "./ChartDataChoiceDialog.jsx";
 
 const RISK_LABELS = { small: "Low", medium: "Medium", large: "High", too_large: "Very high" };
 
-function renderMarkdown(text, C, FONT, onApplyItem) {
-  if (!text) return null;
-  const lines = text.split("\n");
-  const elements = [];
-  let key = 0;
-  let inBottleneckSection = false;
-
-  const inlineBold = (str) => {
-    const parts = str.split(/(\*\*[^*]+\*\*)/g);
-    return parts.map((part, i) =>
-      part.startsWith("**") && part.endsWith("**")
-        ? <strong key={i} style={{ color: C.text, fontWeight: 700 }}>{part.slice(2, -2)}</strong>
-        : part
-    );
-  };
-
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
-    if (/^### (.+)/.test(line)) {
-      const heading = line.replace(/^### /, "");
-      inBottleneckSection = /bottleneck/i.test(heading);
-      elements.push(
-        <div key={key++} style={{ fontSize: 11, fontWeight: 700, color: C.accent, letterSpacing: "1.1px", textTransform: "uppercase", marginTop: 14, marginBottom: 4, fontFamily: FONT }}>
-          {heading}
-        </div>
-      );
-    } else if (/^## (.+)/.test(line)) {
-      const heading = line.replace(/^## /, "");
-      inBottleneckSection = /bottleneck/i.test(heading);
-      elements.push(
-        <div key={key++} style={{ fontSize: 12, fontWeight: 700, color: C.text, marginTop: 12, marginBottom: 4, fontFamily: FONT }}>
-          {heading}
-        </div>
-      );
-    } else if (/^\d+\. /.test(line)) {
-      const itemText = line.replace(/^\d+\. /, "");
-      const showApply = onApplyItem && !inBottleneckSection;
-      elements.push(
-        <div key={key++} style={{ display: "flex", gap: 6, marginTop: 6, fontFamily: FONT, fontSize: 12, color: C.text, lineHeight: 1.6, alignItems: "flex-start" }}>
-          <span style={{ color: C.accent, flexShrink: 0, fontWeight: 700 }}>{line.match(/^(\d+)\./)[1]}.</span>
-          <span style={{ flex: 1 }}>{inlineBold(itemText)}</span>
-          {showApply && (
-            <button
-              type="button"
-              onClick={() => onApplyItem(itemText)}
-              style={{
-                flexShrink: 0,
-                background: "transparent",
-                border: `1px solid ${C.accent}`,
-                borderRadius: 4,
-                color: C.accent,
-                fontFamily: FONT,
-                fontSize: 10,
-                fontWeight: 700,
-                padding: "2px 8px",
-                cursor: "pointer",
-                lineHeight: 1.6,
-                whiteSpace: "nowrap",
-              }}
-            >
-              Apply ↗
-            </button>
-          )}
-        </div>
-      );
-    } else if (line.trim() === "") {
-      elements.push(<div key={key++} style={{ height: 4 }} />);
-    } else {
-      elements.push(
-        <div key={key++} style={{ fontFamily: FONT, fontSize: 12, color: C.text, lineHeight: 1.65 }}>
-          {inlineBold(line)}
-        </div>
-      );
-    }
-  }
-  return elements;
-}
 const RISK_COLORS = { small: C => C.green, medium: C => C.amber, large: C => C.amber, too_large: C => C.red };
 
 function parseOptions(text) {
@@ -106,9 +30,9 @@ function parseOptions(text) {
   const options = [];
   let inAutomatable = false;
   for (const line of lines) {
-    if (/^###? /.test(line)) inAutomatable = /automatable/i.test(line);
+    if (/^[ \t]*#{1,3}[ \t]+/.test(line)) inAutomatable = /automatable/i.test(line);
     if (!inAutomatable) continue;
-    const m = line.match(/^(\d+)\. (.+)/);
+    const m = line.match(/^[ \t]*(\d+)\.\s+(.+)/);
     if (m) options.push(m[2].trim());
   }
   return options;
@@ -128,9 +52,10 @@ function getResultPathValue(obj, path) {
 // the raw text if no heading ever appeared, so a malformed response doesn't
 // render as blank.
 function stripAnalysisPreamble(text, { fallbackToFull = false } = {}) {
-  const idx = text.indexOf("### ");
-  if (idx !== -1) return text.slice(idx);
-  return fallbackToFull ? text : "";
+  const cleaned = String(text || "").replace(/^\uFEFF/, "");
+  const heading = cleaned.match(/^[ \t]*#{1,3}[ \t]+\S/m);
+  if (heading && heading.index != null) return cleaned.slice(heading.index);
+  return fallbackToFull ? cleaned.trim() : "";
 }
 
 export function AdaptiveBatchPanel({
@@ -168,6 +93,7 @@ export function AdaptiveBatchPanel({
   const [chartChoiceDialog, setChartChoiceDialog] = useState(null); // { messages } | null
   const applyAbortRef = useRef(null);
   const abortRef = useRef(null);
+  const analysisContextRef = useRef(null);
   const baseSeedRef = useRef(experimentConfig.seed ?? (Date.now() % 1_000_000));
   const checkpointResolveRef = useRef(null);
   const chartChoiceResolveRef = useRef(null);
@@ -223,6 +149,66 @@ export function AdaptiveBatchPanel({
     };
   }, []);
 
+  async function runAnalysis(context, signal) {
+    const { prompt, combinedResult, runId } = context;
+    analysisContextRef.current = context;
+    setError(null);
+    setStreamedText("");
+    setPhase("analysing");
+    let accumulated = "";
+    await streamNarrative(prompt, {
+      signal,
+      onToken: token => {
+        accumulated += token;
+        setStreamedText(stripAnalysisPreamble(accumulated));
+      },
+      onComplete: async (meta) => {
+        // correctUtilisationFigures is the same deterministic post-processing
+        // AiAssistantPanel applies to its "What Happened" narrative — this prompt
+        // has no structured suggestion.goalImpact field to override instead, so
+        // free-text utilisation mentions in the markdown sections above need the
+        // same guard (a Goal Status checklist below covers the goal figures).
+        accumulated = stripAnalysisPreamble(accumulated, { fallbackToFull: true });
+        const utilMap = buildUtilisationMap(buildKpis(model, combinedResult).resources || []);
+        const corrected = Object.keys(utilMap).length ? correctUtilisationFigures(accumulated, utilMap) : accumulated;
+        if (!String(corrected || "").trim()) {
+          setStreamedText("");
+          setError("The analysis came back empty or incomplete. Try again.");
+          setPhase("done");
+          return;
+        }
+        setStreamedText(corrected);
+        if (meta?.truncated) {
+          setError("The analysis was cut off before it finished — the text below may be incomplete. Retry the analysis.");
+        } else {
+          setError(null);
+        }
+        setPhase("done");
+        if (runId && onSaveInsights && corrected) {
+          try {
+            await onSaveInsights(runId, {
+              summary: corrected.slice(0, 500),
+              savedAt: new Date().toISOString(),
+            });
+          } catch { /* non-fatal */ }
+        }
+      },
+      onError: err => {
+        setError(err?.message || "Analysis unavailable");
+        setPhase("done");
+      },
+    });
+  }
+
+  function retryAnalysis() {
+    const context = analysisContextRef.current;
+    if (!context) return;
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+    void runAnalysis(context, controller.signal);
+  }
+
   async function handleProceed() {
     if (hasHardErrors) {
       setError("Fix the blocking issues before running Explore.");
@@ -240,6 +226,7 @@ export function AdaptiveBatchPanel({
     }
     const controller = new AbortController();
     abortRef.current = controller;
+    setError(null);
     setPhase("running");
     runPipeline(controller.signal, { forceCollectCharts });
   }
@@ -335,7 +322,6 @@ export function AdaptiveBatchPanel({
         } catch { /* non-fatal — proceed to analysis */ }
       }
 
-      setPhase("analysing");
       const prompt = buildBatchAnalysisPrompt(
         model,
         combinedResult,
@@ -350,38 +336,7 @@ export function AdaptiveBatchPanel({
         tier
       );
 
-      let accumulated = "";
-      await streamNarrative(prompt, {
-        signal,
-        onToken: token => {
-          accumulated += token;
-          setStreamedText(stripAnalysisPreamble(accumulated));
-        },
-        onComplete: async () => {
-          // correctUtilisationFigures is the same deterministic post-processing
-          // AiAssistantPanel applies to its "What Happened" narrative — this prompt
-          // has no structured suggestion.goalImpact field to override instead, so
-          // free-text utilisation mentions in the markdown sections above need the
-          // same guard (a Goal Status checklist below covers the goal figures).
-          accumulated = stripAnalysisPreamble(accumulated, { fallbackToFull: true });
-          const utilMap = buildUtilisationMap(buildKpis(model, combinedResult).resources || []);
-          const corrected = Object.keys(utilMap).length ? correctUtilisationFigures(accumulated, utilMap) : accumulated;
-          setStreamedText(corrected);
-          setPhase("done");
-          if (runId && onSaveInsights && corrected) {
-            try {
-              await onSaveInsights(runId, {
-                summary: corrected.slice(0, 500),
-                savedAt: new Date().toISOString(),
-              });
-            } catch { /* non-fatal */ }
-          }
-        },
-        onError: err => {
-          setError(err?.message || "Analysis unavailable");
-          setPhase("done");
-        },
-      });
+      await runAnalysis({ prompt, combinedResult, runId }, signal);
     } catch (err) {
       if (err?.name === "AbortError") {
         setPhase("cancelled");
@@ -841,7 +796,10 @@ export function AdaptiveBatchPanel({
                         )}
                         {streamedText && (
                           <div aria-live={phase === "analysing" ? "polite" : "off"}>
-                            {renderMarkdown(streamedText, C, FONT, null)}
+                            <MarkdownContent
+                              text={streamedText}
+                              style={{ fontFamily: FONT, fontSize: 12, color: C.text, lineHeight: 1.65 }}
+                            />
                             {phase === "analysing" && (
                               <span style={{ color: C.accent, fontFamily: FONT }}>▌</span>
                             )}
@@ -950,9 +908,12 @@ export function AdaptiveBatchPanel({
                   padding: `${SPACE.sm}px ${SPACE.md}px`,
                   background: C.errorBg,
                   borderRadius: RADIUS.md,
-                  fontFamily: FONT, fontSize: 11, color: C.error,
+                  display: "flex", alignItems: "center", gap: SPACE.sm,
                 }}>
-                  {error}
+                  <span style={{ flex: 1, fontFamily: FONT, fontSize: 11, color: C.error }}>{error}</span>
+                  {phase === "done" && analysisContextRef.current && (
+                    <Btn small variant="ghost" onClick={retryAnalysis}>Retry analysis</Btn>
+                  )}
                 </div>
               )}
             </div>

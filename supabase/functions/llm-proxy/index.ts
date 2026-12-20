@@ -1,5 +1,6 @@
 import { DOMParser } from "npm:linkedom@0.16.11";
 import { Readability } from "npm:@mozilla/readability@0.5.0";
+import { normaliseProviderStream, normaliseJsonPayload } from "./streamNormalizer.ts";
 
 const DEFAULT_PROVIDER = "anthropic";
 const DEFAULT_MODEL = "claude-sonnet-4-6";
@@ -812,11 +813,32 @@ Deno.serve(async request => {
     );
   }
 
-  return new Response(upstream.body, {
+  const upstreamType = (upstream.headers.get("content-type") || "").toLowerCase();
+  if (proxyRequest.stream && upstream.body && (!upstreamType || upstreamType.includes("text/event-stream"))) {
+    return new Response(normaliseProviderStream(upstream.body), {
+      status: upstream.status,
+      headers: {
+        ...CORS_HEADERS,
+        "Content-Type": "text/event-stream",
+        "Cache-Control": "no-cache",
+      },
+    });
+  }
+
+  let normalizedPayload: unknown = "";
+  try {
+    const raw = await upstream.text();
+    try {
+      normalizedPayload = normaliseJsonPayload(JSON.parse(raw));
+    } catch {
+      normalizedPayload = normaliseJsonPayload(raw);
+    }
+  } catch { /* return an empty normalized payload */ }
+  return new Response(JSON.stringify(normalizedPayload), {
     status: upstream.status,
     headers: {
       ...CORS_HEADERS,
-      "Content-Type": proxyRequest.stream ? "text/event-stream" : "application/json",
+      "Content-Type": "application/json",
       "Cache-Control": "no-cache",
     },
   });
