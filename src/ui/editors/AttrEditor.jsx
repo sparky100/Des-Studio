@@ -1,6 +1,7 @@
 import { useState } from "react";
 ;
 import { Btn, DistPicker } from "../shared/components.jsx";
+import { NumberInput } from "../shared/NumberInput.jsx";
 import { useTheme } from "../shared/ThemeContext.jsx";
 
 const VALUE_TYPES = [
@@ -25,9 +26,11 @@ function CommitInput({ value, onCommit, placeholder, style }) {
   );
 }
 
-function CategoricalBar({ options = [], C, FONT }) {
+function CategoricalBar({ options = [], C, FONT, numeric = false }) {
   const totalWeight = options.reduce((s, o) => s + Math.max(0, Number(o.weight) || 0), 0);
-  const max = Math.max(totalWeight, 100);
+  // Numeric options (e.g. a priority code) are always drawn from the options
+  // themselves, so their shares are relative to the option weights alone.
+  const max = numeric ? (totalWeight || 1) : Math.max(totalWeight, 100);
   const colors = [C.accent, C.purple, C.green, C.amber, C.red, C.coral, C.server, C.cEvent];
   let accumulated = 0;
 
@@ -51,7 +54,7 @@ function CategoricalBar({ options = [], C, FONT }) {
           accumulated += pct;
           return segment;
         })}
-        {accumulated < 100 && (
+        {accumulated < 100 && !numeric && (
           <div style={{
             width: `${100 - accumulated}%`, height: '100%',
             background: C.border + '66',
@@ -63,7 +66,7 @@ function CategoricalBar({ options = [], C, FONT }) {
           const w = Math.max(0, Number(opt.weight) || 0);
           const pct = max > 0 ? (w / max) * 100 : 0;
           if (pct <= 0) return null;
-          const label = opt.hasOwnProperty("value") && opt.value != null ? String(opt.value) : "No requirement";
+          const label = opt.hasOwnProperty("value") && opt.value != null ? String(opt.value) : (numeric ? "unset" : "No requirement");
           return (
             <span key={i} style={{ display: 'flex', alignItems: 'center', gap: 3 }}>
               <span style={{ width: 8, height: 8, borderRadius: 2, background: colors[i % colors.length], display: 'inline-block', flexShrink: 0 }} />
@@ -71,7 +74,7 @@ function CategoricalBar({ options = [], C, FONT }) {
             </span>
           );
         })}
-        {accumulated < 100 && (
+        {accumulated < 100 && !numeric && (
           <span style={{ display: 'flex', alignItems: 'center', gap: 3 }}>
             <span style={{ width: 8, height: 8, borderRadius: 2, background: C.border + '66', display: 'inline-block', flexShrink: 0 }} />
             No requirement {Math.max(0, 100 - accumulated).toFixed(0)}%
@@ -82,9 +85,14 @@ function CategoricalBar({ options = [], C, FONT }) {
   );
 }
 
-function WeightedOptionsEditor({ options = [], onChange, allowedValues, C, FONT }) {
+function WeightedOptionsEditor({ options = [], onChange, allowedValues, numeric = false, C, FONT }) {
+  const nextValue = () => {
+    if (!numeric) return allowedValues?.[0] || "";
+    const used = options.map(o => Number(o.value)).filter(Number.isFinite);
+    return used.length ? Math.max(...used) + 1 : 1;
+  };
   const addOption = () => {
-    const newOpts = [...options, { value: allowedValues?.[0] || "", weight: 50 }];
+    const newOpts = [...options, { value: nextValue(), weight: 50 }];
     onChange(newOpts);
   };
   const updOption = (i, patch) => {
@@ -105,7 +113,15 @@ function WeightedOptionsEditor({ options = [], onChange, allowedValues, C, FONT 
         const isNullOption = opt.value === null || opt.value === undefined;
         return (
           <div key={i} style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
-            {allowedValues && allowedValues.length > 0 ? (
+            {numeric ? (
+              <NumberInput
+                value={isNullOption || opt.value === "" ? null : (Number.isFinite(Number(opt.value)) ? Number(opt.value) : null)}
+                onValueChange={v => updOption(i, { value: v })}
+                aria-label={`Option ${i + 1} value`}
+                placeholder="value"
+                style={{ ...inpStyle, flex: 1, minWidth: 80 }}
+              />
+            ) : allowedValues && allowedValues.length > 0 ? (
               <select
                 value={isNullOption ? '__null__' : String(opt.value ?? '')}
                 onChange={e => {
@@ -132,19 +148,22 @@ function WeightedOptionsEditor({ options = [], onChange, allowedValues, C, FONT 
             )}
             <input
               type="number"
+              aria-label={`Option ${i + 1} weight`}
               value={opt.weight ?? 50}
               min={0}
               onChange={e => updOption(i, { weight: Math.max(0, Number(e.target.value) || 0) })}
               style={{ ...inpStyle, width: 45, textAlign: 'center' }}
             />
-            <Btn small variant="danger" ariaLabel="Remove option" onClick={() => remOption(i)}>✕</Btn>
+            <Btn small variant="danger" ariaLabel={`Remove option ${i + 1}`} onClick={() => remOption(i)}>✕</Btn>
           </div>
         );
       })}
       <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
         <Btn small variant="ghost" onClick={addOption}>+ Add option</Btn>
         <span style={{ fontSize: 9, color: C.muted, fontFamily: FONT }}>
-          Weights are relative. Remainder = no requirement.
+          {numeric
+            ? 'Values are numbers. Weights are relative (e.g. 35 and 65 = 35% / 65%).'
+            : 'Weights are relative. Remainder = no requirement.'}
         </span>
       </div>
     </div>
@@ -205,13 +224,55 @@ const AttrEditor = ({attrs=[], onChange, role='customer'}) => {
                 {VALUE_TYPES.map(t=><option key={t.value} value={t.value}>{t.label}</option>)}
               </select>
               {vt === 'number' ? (
-                <>
-                  <span style={{fontSize:10,color:C.muted,fontFamily:FONT}}>~</span>
-                  <div style={{flex:1}}>
-                    <DistPicker value={{dist:a.dist,distParams:a.distParams,sourceFile:a.sourceFile,column:a.column,_csvStats:a._csvStats}}
-                      onChange={v=>upd(i,v)} compact allowPiecewise={false}/>
+                <div style={{display:'flex',flexDirection:'column',gap:4,flex:1,minWidth:200}}>
+                  {/* Toggle: numeric distribution vs weighted discrete numeric options */}
+                  <div style={{display:'flex',gap:4,alignItems:'center',fontSize:10,fontFamily:FONT}}>
+                    <label style={{
+                      display:'flex',alignItems:'center',gap:3,cursor:'pointer',
+                      color:!isCategorical?C.green:C.muted,
+                    }}>
+                      <input type="radio" checked={!isCategorical}
+                        onChange={() => {
+                          if (isCategorical) {
+                            const dv = a.defaultValue !== '' && a.defaultValue != null && Number.isFinite(Number(a.defaultValue))
+                              ? String(a.defaultValue) : '1';
+                            upd(i, { dist: 'Fixed', distParams: { value: dv } });
+                          }
+                        }}
+                        style={{margin:0}}/>
+                      Distribution
+                    </label>
+                    <label style={{
+                      display:'flex',alignItems:'center',gap:3,cursor:'pointer',
+                      color:isCategorical?C.purple:C.muted,
+                    }}>
+                      <input type="radio" checked={isCategorical}
+                        onChange={() => {
+                          if (!isCategorical) {
+                            upd(i, { dist: 'Categorical', distParams: { options: [] } });
+                          }
+                        }}
+                        style={{margin:0}}/>
+                      Weighted
+                    </label>
                   </div>
-                </>
+                  {isCategorical ? (
+                    <WeightedOptionsEditor
+                      options={catOptions}
+                      onChange={opts => upd(i, { distParams: { options: opts } })}
+                      numeric
+                      C={C} FONT={FONT}
+                    />
+                  ) : (
+                    <div style={{display:'flex',gap:6,alignItems:'flex-start'}}>
+                      <span style={{fontSize:10,color:C.muted,fontFamily:FONT}}>~</span>
+                      <div style={{flex:1}}>
+                        <DistPicker value={{dist:a.dist,distParams:a.distParams,sourceFile:a.sourceFile,column:a.column,_csvStats:a._csvStats}}
+                          onChange={v=>upd(i,v)} compact allowPiecewise={false}/>
+                      </div>
+                    </div>
+                  )}
+                </div>
               ) : vt === 'string' ? (
                 <div style={{display:'flex',flexDirection:'column',gap:4,flex:1,minWidth:200}}>
                   {/* Toggle: Fixed value vs Weighted options */}
@@ -272,18 +333,18 @@ const AttrEditor = ({attrs=[], onChange, role='customer'}) => {
             {a.name&&(
               <div style={{fontSize:10,color:C.muted,fontFamily:FONT}}>
                 → <span style={{color:C.accent}}>{a.name}</span>
-                {vt === 'number'
-                  ? <> sampled from <span style={{color:C.amber}}>{a.dist||'Fixed'}({Object.values(a.distParams||{}).join(', ')})</span></>
-                  : vt === 'string' && isCategorical
-                    ? <> set from weighted options on each arrival</>
-                      : <> = <span style={{color:C.green}}>{String(a.defaultValue || '')}</span></>
+                {isCategorical
+                  ? <> {vt === 'number' ? 'sampled from' : 'set from'} weighted options on each arrival</>
+                  : vt === 'number'
+                    ? <> sampled from <span style={{color:C.amber}}>{a.dist||'Fixed'}({Object.values(a.distParams||{}).join(', ')})</span></>
+                    : <> = <span style={{color:C.green}}>{String(a.defaultValue || '')}</span></>
                 }
                 {' '}on each {role==='customer'?'arrival':'server creation'}
               </div>
             )}
-            {/* Categorical bar for string weighted options */}
-            {(vt === 'string' && isCategorical && catOptions.length > 0) && (
-              <CategoricalBar options={catOptions} C={C} FONT={FONT} />
+            {/* Categorical bar for weighted options */}
+            {isCategorical && catOptions.length > 0 && (
+              <CategoricalBar options={catOptions} numeric={vt === 'number'} C={C} FONT={FONT} />
             )}
           </div>
         );

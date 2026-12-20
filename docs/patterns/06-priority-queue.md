@@ -23,7 +23,7 @@ EntityType: Customer
       dist: Uniform   distParams: { min: 1, max: 5 }
 ```
 
-The `dist` field samples the priority at arrival. Use `Fixed` for deterministic tiers, `Uniform` for a spread, or any supported distribution.
+The `dist` field samples the priority at arrival. Use `Fixed` for deterministic tiers, `Uniform` for a spread, or `Categorical` weighted options for exact class probabilities (e.g. value 1 weight 35, value 2 weight 65).
 
 ### 2. Set the queue discipline to `PRIORITY`
 

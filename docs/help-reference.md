@@ -840,7 +840,7 @@ In the Schedule Manager, view a schedule's detail. After CSV import, attribute c
 
 ### Categorical distribution for entity attributes
 
-The **Categorical** distribution type does weighted random selection from a list of values. It is the only distribution that returns non-numeric values (strings, booleans, null). It is used exclusively for entity attributes — never for Bound event delays or service times. Configure it in the Attribute Editor by switching from Static to Weighted mode.
+The **Categorical** distribution type does weighted random selection from a list of option values. Option values can be strings, numbers (for example priority codes: 1 = pre-booked, 2 = walk-up), booleans or null. It is used exclusively for entity attributes — never for Bound event delays or service times. Configure it in the Attribute Editor: string attributes switch from Static to Weighted mode; number attributes switch from Distribution to Weighted mode. Option weights are relative (35 and 65 give 35% / 65%).
 
 ### Calendar-aware conditions
 

@@ -342,8 +342,8 @@ pattern, consult §10 directly.`,
 
     entityFilter only selects from the queue: if no waiting entity matches, ASSIGN is a no-op,
     so a class C-event whose class is absent does not block or spin. Categorical returns
-    non-numeric values, so it can never be a service DURATION - vary the duration by giving
-    each class C-event its own cSchedules distribution.`,
+    option values rather than durations, so it can never be a service DURATION - vary the
+    duration by giving each class C-event its own cSchedules distribution.`,
 
     // PART 5 — Schema
     `SCHEMA REFERENCE — authoritative specification for all model JSON:

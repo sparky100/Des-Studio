@@ -365,7 +365,7 @@ interface CEvent {
 | `Piecewise` | `periods[]` | Time-varying; clock-aware selection |
 | `ServerAttr` | `attributeName` | Reads attribute from the serving resource |
 | `EntityAttr` | `attributeName` | Reads attribute from the arriving entity |
-| `Categorical` | `options[]` | Weighted random selection; returns non-numeric values (string/boolean/null) — for entity attributes, not durations |
+| `Categorical` | `options[]` | Weighted random selection from option values (string, number, boolean or null) — for entity attributes only, never durations |
 | `Schedule` | `scheduleRef` | Planned absolute times from `model_schedules` |
 | `Distance` | `from, to, speedAttr, speedSource` | Duration = declared `distances[]` entry ÷ a speed attribute read from the matched server or arriving entity. Resolved in `phases.js`'s cSchedules loop (not `sample()`), same as `ServerAttr`/`EntityAttr`. Meaningful only on a C-event's `cSchedules`. |
 
