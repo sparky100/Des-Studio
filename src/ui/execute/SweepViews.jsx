@@ -98,6 +98,8 @@ export function SweepChart({ results, metric, paramLabel, goals = [] }) {
   const vMeans = vStats.map(s => s.mean);
   const vLowers = vStats.map(s => s.lower ?? s.mean);
   const vUppers = vStats.map(s => s.upper ?? s.mean);
+  const replicationCount = vStats.find(s => Number.isFinite(s?.n))?.n;
+  const hasCiBand = vStats.some(s => Number.isFinite(s?.lower) && Number.isFinite(s?.upper));
   const feasibility = valid.map(r => evaluateSweepPointGoals(goals, r.aggregateStats).feasible);
 
   // Goal threshold line(s) that match the displayed metric: the single
@@ -240,6 +242,11 @@ export function SweepChart({ results, metric, paramLabel, goals = [] }) {
         <div style={{ fontSize: 10, fontFamily: FONT, color: C.green, marginTop: 4 }}>
           Best feasible: {paramLabel || "param"} = <strong>{vValues[bestIdx]}</strong>,
           {" "}{metricLabel(metric, goals)} = <strong>{fmtMetric(metric, vMeans[bestIdx])}</strong>
+        </div>
+      )}
+      {hasCiBand && (
+        <div style={{ fontSize: 10, fontFamily: FONT, color: C.muted, marginTop: 4 }}>
+          Shaded band = 95% CI half-width{replicationCount != null ? ` (n = ${replicationCount} replications per point)` : ""}.
         </div>
       )}
     </div>
@@ -393,6 +400,9 @@ export function Sweep2DGrid({ results, metric, paramLabelA, paramLabelB, onCellC
     : null;
 
   const orderedCells = valueAs.flatMap(va => valueBs.map(vb => getCell(va, vb)));
+  const cellStats = results.map(r => sweepMetricStats(metric, goals, r.aggregateStats)).filter(Boolean);
+  const hasCi = cellStats.some(ci => ci.lower != null && ci.upper != null && Number.isFinite(ci.lower) && Number.isFinite(ci.upper));
+  const replicationCount = cellStats.find(ci => Number.isFinite(ci.n))?.n;
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
@@ -455,10 +465,20 @@ export function Sweep2DGrid({ results, metric, paramLabelA, paramLabelB, onCellC
                 : null;
               const feasible = hasGoals && cell ? evaluateSweepPointGoals(goals, cell.aggregateStats).feasible : null;
               const isBest = hasGoals && cell && cell === bestCell;
+              const titleParts = [];
+              if (hasGoals && feasible === false) titleParts.push("Infeasible - misses one or more goals");
+              if (Number.isFinite(mean)) {
+                titleParts.push(
+                  `${metricLabel(metric, goals)}: ${fmtMetric(metric, mean)}`
+                  + (halfWidth != null
+                    ? ` ± ${fmtMetric(metric, halfWidth)} (95% CI${Number.isFinite(ci?.n) ? `, n=${ci.n} replications` : ""})`
+                    : "")
+                );
+              }
               return (
                 <div key={`${va}-${vb}`}
                   onClick={() => onCellClick?.(cell)}
-                  title={hasGoals && feasible === false ? "Infeasible — misses one or more goals" : undefined}
+                  title={titleParts.join(" · ") || undefined}
                   style={{
                     background: colorFor(mean),
                     borderRadius: 6,
@@ -519,6 +539,13 @@ export function Sweep2DGrid({ results, metric, paramLabelA, paramLabelB, onCellC
         <span style={{ fontSize: 11, color: C.muted }}>High</span>
         <span style={{ fontSize: 11, color: C.muted, marginLeft: 4 }}>{metricLabel(metric, goals)}</span>
       </div>
+
+      {/* Confidence interval caption */}
+      {hasCi && (
+        <div style={{ fontSize: 10, fontFamily: FONT, color: C.muted }}>
+          Cells show the mean; ± is the 95% CI half-width{replicationCount != null ? ` (n = ${replicationCount} replications per point)` : ""}.
+        </div>
+      )}
     </div>
   );
 }

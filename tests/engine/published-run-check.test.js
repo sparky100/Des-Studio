@@ -23,10 +23,11 @@ describe("publishedRunSettings", () => {
 });
 
 describe("the published tier", () => {
-  it("is more generous than the free tier on every limit", () => {
+  it("is at least as generous as the free tier on every limit, and more generous on scans, run length and planned rows", () => {
     const { free, published } = RUN_ADMISSION_TIERS;
     expect(published.maxScans).toBeGreaterThan(free.maxScans);
-    expect(published.maxReplications).toBeGreaterThan(free.maxReplications);
+    expect(published.maxReplications).toBeGreaterThanOrEqual(free.maxReplications);
+    expect(published.maxReplications).toBe(500);
     expect(published.maxSimTime).toBeGreaterThan(free.maxSimTime);
     expect(published.maxPlannedRows).toBeGreaterThan(free.maxPlannedRows);
   });
@@ -44,7 +45,7 @@ describe("the published tier", () => {
   });
 
   it("still blocks a visitor run that asks for too many replications", () => {
-    const heavy = { ...electricity, experimentDefaults: { ...electricity.experimentDefaults, replications: 500 } };
+    const heavy = { ...electricity, experimentDefaults: { ...electricity.experimentDefaults, replications: 501 } };
     const { admission } = checkPublishedRun(heavy);
     expect(admission.hardErrors.map(e => e.code)).toContain("RA3");
     expect(admission.hardErrors.find(e => e.code === "RA3").message).toMatch(/published tier/i);

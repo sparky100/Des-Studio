@@ -74,18 +74,22 @@ function wrapReplications(options) {
 
 /**
  * Generic, plan-type-agnostic points runner. grid1d (runSweep), grid2d
- * (run2DSweep), and sampled (runSampledStudy) all funnel through this —
- * they differ only in how `points` is produced and how a point maps onto a
- * model patch / seed / result shape, via the four callbacks below. This is
- * "the runner takes a list of points" from the Studies plan: adding a new
- * plan type (e.g. Phase 3's sequential) means generating a new points[]
- * array and passing new callbacks, not touching this loop.
+ * (run2DSweep), and sampled/sequential (runSampledStudy) all funnel through
+ * this — they differ only in how `points` is produced and how a point maps
+ * onto a model patch / result shape, via the callbacks below. This is "the
+ * runner takes a list of points" from the Studies plan: adding a new plan
+ * type means generating a new points[] array and passing new callbacks, not
+ * touching this loop.
+ *
+ * Every point runs the same seed block (baseSeed .. baseSeed + replications - 1)
+ * so the study is a paired comparison (common random numbers): differences
+ * between points come from the parameter change, not from a different random
+ * stream per point.
  *
  * @param {{
  *   model?: any,
  *   points: any[],
  *   applyPointToModel: (model: any, point: any) => any,
- *   seedForPoint: (baseSeed: number, pointIndex: number) => number,
  *   buildProgressExtra: (pointIndex: number) => Record<string, any>,
  *   buildPointResult: (point: any, pointIndex: number, seed: number, replicationPayloads: any[], aggregateStats: Record<string, any>) => any,
  *   replications?: number,
@@ -107,7 +111,6 @@ function runPointsPlan({
   model,
   points,
   applyPointToModel,
-  seedForPoint,
   buildProgressExtra,
   buildPointResult,
   replications = 1,
@@ -173,7 +176,7 @@ function runPointsPlan({
 
       try {
         const pointModel = applyPointToModel(model, point);
-        const pointSeed = seedForPoint(baseSeed, pointIndex);
+        const pointSeed = baseSeed;
 
         const replicationPayloads = await wrapReplications({
           model: pointModel,
@@ -307,7 +310,6 @@ export function runSweep({
     model, points: values, replications, baseSeed, warmupPeriod, maxSimTime, terminationCondition,
     collectTimeSeries, schedulesMap, onProgress, onPointComplete, onError, onComplete, onCancelled,
     applyPointToModel: (m, value) => applySweepValue(/** @type {any} */ (m), /** @type {any} */ (paramConfig), value),
-    seedForPoint: (base, i) => base + i * 10000,
     buildProgressExtra: () => ({ values, paramLabel: paramConfig?.label || "Parameter" }),
     buildPointResult: (value, _pointIndex, seed, replicationPayloads, aggregateStats) => ({
       value, seed, replications: replicationPayloads, aggregateStats,
@@ -377,7 +379,6 @@ export function run2DSweep({
       { paramConfig: paramA, value: point.valueA },
       { paramConfig: paramB, value: point.valueB },
     ]),
-    seedForPoint: (base, i) => base + i * 10000,
     buildProgressExtra: () => ({ gridSize: { rows, cols }, paramLabels }),
     buildPointResult: (point, _pointIndex, seed, replicationPayloads, aggregateStats) => ({
       valueA: point.valueA, valueB: point.valueB, seed, replications: replicationPayloads, aggregateStats,
@@ -449,7 +450,6 @@ export function runSampledStudy({
     applyPointToModel: (m, point) => applySweepValues(/** @type {any} */ (m), point.params.map(
       (/** @type {any} */ p, /** @type {number} */ i) => ({ paramConfig: parameters[i], value: p.value })
     )),
-    seedForPoint: (base, i) => base + i * 10000,
     buildProgressExtra: () => ({ paramLabels }),
     buildPointResult: (point, _pointIndex, seed, replicationPayloads, aggregateStats) => ({
       params: point.params, seed, replications: replicationPayloads, aggregateStats,

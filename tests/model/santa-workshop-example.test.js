@@ -9,7 +9,7 @@ const envelope = JSON.parse(
 );
 const imported = extractImportedModelPayload(envelope);
 
-const REPLICATIONS = 10;
+const REPLICATIONS = 20;
 const SEED_BASE = 100;
 
 function runVariant(mutate) {
@@ -39,6 +39,7 @@ describe("Santa's Workshop - The Rework Loop example", () => {
   test('imports as a clean, valid model with no errors or warnings', () => {
     expect(imported.name).toBe("Santa's Workshop - The Rework Loop (Imported)");
     expect(imported.entityTypes.map((et) => et.icon)).toEqual(['box', 'elf', 'painter']);
+    expect(imported.experimentDefaults.replications).toBe(20);
     expect(validateModel(imported)).toEqual({ errors: [], warnings: [] });
   });
 

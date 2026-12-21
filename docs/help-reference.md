@@ -522,6 +522,8 @@ This gives 6 staff day shift, 4 staff night shift (6 × 0.67 = 4.02 → 4).
 
 Each study has a **Study name**, an **Objective** KPI and a **Direction** (minimise or maximise). Two points can be compared as scenarios (**Scenario comparison**, Cell A vs Cell B in 2D). On Sampled and Sequential results, **Promote to Experiment** turns a point into a saved Experiment. The Simulation Assistant can propose a study; it loads here with **AI proposal loaded** and its rationale.
 
+**Same seeds at every point (common random numbers):** every point runs the same seed block (`baseSeed`, `baseSeed + 1`, ... for the chosen number of replications), so point-to-point differences come from the parameter change rather than a different random stream. On sweep results, the ± figure under each 2D cell and the shaded band on a 1D chart are the 95% CI half-width; the caption reports the number of replications per point.
+
 ### Experiments
 
 **Access:** Run → **Experiments** ("Saved run configurations to replay or compare"). **+ New Experiment** takes a **Name**, **Description**, run settings and **Parameter overrides**; it pre-fills any current **🎛 Adjust parameters** changes. Each saved experiment has **Load** (apply its run settings and overrides to the Run view, discarding stale ad-hoc adjustments), **Run**, **Edit** (shows the experiment's own saved settings and overrides) and **Clone**. **Save as Experiment…** in **🎛 Adjust parameters** seeds a new one from the current ad-hoc changes. Requires sign-in.
@@ -1070,7 +1072,7 @@ Then tick **I understand this model becomes publicly readable** and click **Publ
 **Rules:**
 - Publishing is blocked while the model has Model Health errors. A warning appears if the model reads live data sources (visitors cannot reach them; external data-source settings are stripped from the published copy).
 - What the public sees changes only when you press **Publish again** — editing the model or the settings does not change it. The released definition and timetable rows stay frozen.
-- Visitor runs use the model's own experiment defaults (number of runs, run length, warm-up, seed) and the **Published** run limits: up to 30 runs, a run length up to 200,000, and up to 1,000,000 condition checks per replication (a runaway replication is still stopped at run time). The owner's plan does not matter, because visitor runs use the visitor's computer. To change the settings, change the experiment defaults and save a new version.
+- Visitor runs use the model's own experiment defaults (number of runs, run length, warm-up, seed) and the **Published** run limits: up to 500 runs, a run length up to 200,000, and up to 1,000,000 condition checks per replication (a runaway replication is still stopped at run time). The owner's plan does not matter, because visitor runs use the visitor's computer. To change the settings, change the experiment defaults and save a new version.
 
 **Public surfaces:** **Explore published** (`#/published`) is the gallery: search, a category filter and **Show more**. A model's page (`#/published/<model id>`) shows title, summary, category, author, publication date and release, then **The model** (read-only diagram), **Run it** (**Run this model** → exposed settings with standard values and bounds → **Run the simulation**, progress, **Cancel**; afterwards the full Results view — per-section numbers, pathways, queue and resource tables, charts, statistics — and **Download report** as HTML), **What this model is** (description), **How it's organised** (sections and descriptions), **Where the numbers come from** and **The register** (when the author included them). Visitor runs never contact the author, never change the author's model or history, and never call an AI service. **Open in Flow** in the page header opens `#model/<id>` in the app, which works only if the visitor has access to the model itself.
 
@@ -1291,7 +1293,7 @@ Click **⚡ Optimise** inside the Simulation Assistant — in Design (under the 
 ### Pre-flight confirmation
 
 Before any simulation starts, a confirmation dialog shows:
-- **Replications limit** — your run tier's maximum (defaults: Free 10, Standard 30, Pro 500)
+- **Replications limit** — your run tier's maximum (defaults: Free 500, Standard 500, Pro 500)
 - **Model complexity** — Low / Medium / High / Very high based on Conditional event scan estimate
 - **Run duration and warmup** — taken from the model's experiment defaults
 - **Target CI** — ±5% of the mean (95% confidence)
@@ -1340,10 +1342,10 @@ Click **View Results** to jump directly to the Results › Summary tab for the s
 
 | Run tier | Max replications | Max run length | Condition checks per replication |
 |----------|-----------------|----------------|----------------------------------|
-| Free | 10 | 10,000 | 50,000 |
-| Standard | 30 | 50,000 | 250,000 |
+| Free | 500 | 10,000 | 50,000 |
+| Standard | 500 | 50,000 | 250,000 |
 | Pro | 500 | 200,000 | 1,000,000 |
-| Published (visitors to a published model) | 30 | 200,000 | 1,000,000 |
+| Published (visitors to a published model) | 500 | 200,000 | 1,000,000 |
 
 These are defaults; an administrator can change the limits and which tier each plan gets (out of the box: Free → Free, Standard and Pro → Standard, Enterprise and Pro Plus → Pro; administrators always get Pro).
 
