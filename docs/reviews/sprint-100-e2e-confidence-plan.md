@@ -2,7 +2,7 @@
 
 **Sprint:** 100
 **Theme:** Close the mock-boundary, browser and live-service testing gaps exposed by #620–#631 without slowing the fast unit tier.
-**Status:** In progress — Phase 0 complete (ADR-026 accepted; baseline and traceability recorded); Phase 1 complete (F100.3–F100.7); Phase 2 complete (F100.8); Phases 3–4 planned
+**Status:** Complete - Phases 0-4 delivered (F100.1-F100.10); closure report: `docs/reviews/sprint-100-e2e-confidence-closure-report.md`
 **Date:** 2026-12-21
 **Owner:** parkinsonsj@gmail.com
 **Decision record:** `docs/decisions/ADR-026-four-tier-testing-strategy.md`
@@ -131,7 +131,7 @@ These are folded into Phase 1 as F100.3 (CI reliability repair) and into the ris
 | F100.7 | Examples smoke + reference quick subset | 1b | ✅ Complete | `tests/model/examples-smoke.test.js` (12 tests across 7 runnable examples + 2 explicit fixtures, Santa's Grotto/Workshop card assertions, H11 sanity); `--scenario` filter + `npm run test:reference:quick` (world-oil-network baseline passes all 194 values); PR path-filtered trigger in `reference-models.yml` |
 | F100.8 | Local Supabase/Postgres integration tier | 2 | ✅ Complete | `.github/workflows/db-integration.yml`; `supabase/config.toml` + `seed.test.sql`; `vitest.integration.config.js` + `npm run test:db`; 4 integration files / 39 tests passing locally against Supabase CLI 2.122.1 |
 | F100.9 | Playwright browser E2E tier | 3 | ✅ Complete | `playwright.config.js`; 7 spec files / 10 tests under `e2e/**`; `.github/workflows/e2e.yml`; artifacts on failure. Branch-protection rollout remains a manual repo-setting step after two stable weeks. |
-| F100.10 | Streaming contracts, staging smoke, process hardening | 4 | ⬜ Planned | Shared fixtures, browser streaming spec, nightly `staging-smoke.yml`, PR template, docs closure |
+| F100.10 | Streaming contracts, staging smoke, process hardening | 4 | Complete | Shared provider stream fixtures (`tests/fixtures/provider-streams/fixtures.js`) reused by Vitest, Deno and browser; `e2e/ai-streaming.spec.js` + fake local proxy (`E2E-AI-STREAM`); `.github/workflows/staging-smoke.yml` + `scripts/staging-smoke.mjs` + unit coverage in `tests/contracts/staging-smoke.test.js`; opt-in visual snapshots (`playwright.visual.config.js`, `e2e/visual/*.visual.js`); `.github/pull_request_template.md`, bug-to-E2E rule, Product Spec/AGENTS/Build Plan/closure docs updated |
 
 ---
 
@@ -148,7 +148,9 @@ These are folded into Phase 1 as F100.3 (CI reliability repair) and into the ris
 | #629 | Responsive layout | jsdom no layout | `E2E-RESPONSIVE` (1440/1024/768/375) | 3 |
 | #630 | Distribution/card contract drift | Tests encoded stale param names | `T-DIST-REGISTRY`, `T-EXAMPLES-SMOKE`, `E2E-EXAMPLES-DRAW` | 1 / 3 |
 | #630 CI failure | Unhandled async rejection after teardown | No zero-error gate | `T-EXPORT-CLEANUP`, CI zero-unhandled-errors policy | 1 |
-| #631 soak failure | Wall-clock timing flake | Ratio over single timings under contention | `T-SCALING-ROBUST` (robust statistic or dedicated runner/quarantine decision) | 1 |
+| #631 soak failure | Wall-clock timing flake | Ratio over single timings under contention | `T-SCALING-ROBUST` (process CPU ratio + wall-clock >0; `tests/engine/benchmarks/scaling.test.js`) | 1 |
+
+**Matrix status after Phase 4 (2026-12-21):** every row above now maps to at least one active automated test or CI job. Shared stream fixtures (Phase 4) are replayed across Vitest (`tests/llm/stream-normalizer.test.js`), Deno (`supabase/functions/llm-proxy/index.test.ts`) and browser (`e2e/ai-streaming.spec.js`); `#628`'s client path is covered by `E2E-AI-STREAM` plus the Deno/Vitest normalizer suites. The only non-automated rollout item is manual branch protection for Browser E2E after its two-week stability window.
 
 ---
 
@@ -210,6 +212,8 @@ Tasks 0.1–0.4 delivered: ADR-026, AGENTS.md rule updates, baseline audit, trac
 | 3.8 | **Remaining golden specs**: add `E2E-HISTORY-EXPORT` and wire E2E required check after two stable weeks | `e2e/history-export.spec.js`, branch protection | 8-spec suite, median <8 min, flake <2%/20 runs |
 
 ### Phase 4 — Streaming, staging & polish (F100.10, ≈3–4 days)
+
+**Phase 4 delivered (2026-12-21):** shared provider stream fixtures in `tests/fixtures/provider-streams/fixtures.js` (Anthropic, OpenAI chat/responses, Google, CRLF, trailing event, error, truncation, UTF-8, non-SSE JSON) replayed at every byte-split boundary in Vitest and Deno plus the browser success/error fixtures; `E2E-AI-STREAM` (`e2e/ai-streaming.spec.js`) runs Explore against a local fake proxy streaming delayed canonical SSE chunks, asserting fragmented complete text, error state and Retry with no provider calls; nightly non-blocking `.github/workflows/staging-smoke.yml` + `scripts/staging-smoke.mjs` (tiny prompt per configured provider target, results-api 401/403 checks, staging environment secrets, schedule + workflow_dispatch only) with unit coverage in `tests/contracts/staging-smoke.test.js`; opt-in thresholded visual snapshots (`playwright.visual.config.js`, `e2e/visual/kpi-draw.visual.js`, `npm run test:e2e:visual`); `.github/pull_request_template.md`, bug-to-E2E rule in AGENTS.md, Product Spec limitations, Build Plan and closure report. Final suite results are recorded in `docs/reviews/sprint-100-e2e-confidence-closure-report.md`.
 
 | ID | Task | Files | Acceptance |
 |---|---|---|---|
@@ -326,11 +330,11 @@ Evidence required: test counts, CI job results, traceability matrix complete, bu
 
 ## 11. Sprint closure checklist (fill at end)
 
-- [ ] F100.3–F100.10 all complete or explicitly deferred with owner
-- [ ] Traceability matrix all rows ✅ with passing test references
-- [ ] `npm test`, `test:soak`, `test:edge`, `test:db`, `test:e2e`, `test:inventory`, `typecheck`, `build` all green
-- [ ] CI reliability: zero unhandled errors across 20 consecutive runs; flake rate <2%
-- [ ] AGENTS.md §12.3/§12.9/§13/§17.5 and commands current
-- [ ] `docs/DES_Studio_Product_Spec.md` E2E limitation row updated
-- [ ] `docs/reviews/sprint-100-e2e-confidence-closure-report.md` created (per AGENTS.md Documentation & Test Completeness Rule §4)
-- [ ] `docs/DES_Studio_Build_Plan.md` sprint status/roadmap updated
+- [x] F100.3-F100.10 all complete or explicitly deferred with owner (deferred manual items listed in closure report)
+- [x] Traceability matrix all rows have passing test references (matrix status note above)
+- [x] `npm test`, `test:soak`, `test:edge`, `test:db`, `test:e2e`, `test:inventory`, `typecheck`, `build` all green (commands/results in closure report)
+- [ ] CI reliability: zero unhandled errors across 20 consecutive runs; flake rate <2% - rollout window in progress; local runs clean, CI stability monitored for two weeks before required-check promotion
+- [x] AGENTS.md §12.3/§12.9/§13/§17.5 and commands current
+- [x] `docs/DES_Studio_Product_Spec.md` E2E limitation row updated
+- [x] `docs/reviews/sprint-100-e2e-confidence-closure-report.md` created (per AGENTS.md Documentation & Test Completeness Rule §4)
+- [x] `docs/DES_Studio_Build_Plan.md` sprint status/roadmap updated

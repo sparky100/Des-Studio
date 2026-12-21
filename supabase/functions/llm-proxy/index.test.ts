@@ -22,6 +22,11 @@ import {
   verifyUser, bearerToken, unauthorizedResponse,
 } from "./index.ts";
 import { normaliseJsonPayload, normaliseProviderStream } from "./streamNormalizer.ts";
+import {
+  JSON_PAYLOAD_FIXTURES,
+  PROVIDER_STREAM_FIXTURES,
+  canonicalSse,
+} from "../../../tests/fixtures/provider-streams/fixtures.js";
 
 function withMockedFetch<T>(handler: (url: string) => Response, fn: () => Promise<T>): Promise<T> {
   const originalFetch = globalThis.fetch;
@@ -487,6 +492,28 @@ Deno.test("normaliseProviderStream: OpenAI chat, error events, and non-streaming
     content: [{ type: "text", text: "Hi" }],
   });
 });
+
+for (const fixture of PROVIDER_STREAM_FIXTURES) {
+  Deno.test(`normaliseProviderStream: shared fixture ${fixture.id} is stable across chunk boundaries`, async () => {
+    const expected = canonicalSse(fixture.expected);
+    assertEquals(await collectNormalisedSse(fixture.raw, 1), expected, `${fixture.id}: 1-byte chunks`);
+    const byteLength = new TextEncoder().encode(fixture.raw).length;
+    assertEquals(await collectNormalisedSse(fixture.raw, [byteLength]), expected, `${fixture.id}: whole payload`);
+    for (let split = 1; split < byteLength; split += 1) {
+      assertEquals(
+        await collectNormalisedSse(fixture.raw, [split, byteLength - split]),
+        expected,
+        `${fixture.id}: split at byte ${split}`,
+      );
+    }
+  });
+}
+
+for (const fixture of JSON_PAYLOAD_FIXTURES) {
+  Deno.test(`normaliseJsonPayload: shared fixture ${fixture.id} normalises consistently`, () => {
+    assertEquals(normaliseJsonPayload(fixture.payload), fixture.expected);
+  });
+}
 
 Deno.test("normaliseProviderStream: every byte split boundary gives identical canonical events", async () => {
   const upstream =

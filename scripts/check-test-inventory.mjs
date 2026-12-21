@@ -29,7 +29,7 @@ const SKIP_DIRS = new Set([
   "test-results",
 ]);
 
-const TEST_FILE_RE = /\.(test|spec)\.(?:[cm]?js|[jt]sx|ts)$/;
+const TEST_FILE_RE = /\.(test|spec|visual)\.(?:[cm]?js|[jt]sx|ts)$/;
 
 // Keep in sync with vite.config.js's three Vitest projects + external runners.
 const RUNNERS = [
@@ -104,6 +104,12 @@ const RUNNERS = [
     id: "playwright:e2e",
     description: "Playwright browser E2E (playwright.config.js; npm run test:e2e)",
     patterns: ["e2e/**/*.spec.{js,ts}"],
+    excludes: ["e2e/visual/**"],
+  },
+  {
+    id: "playwright:visual-optional",
+    description: "Playwright optional thresholded visual snapshots (playwright.visual.config.js; npm run test:e2e:visual)",
+    patterns: ["e2e/visual/**/*.visual.js"],
     excludes: [],
   },
 ];

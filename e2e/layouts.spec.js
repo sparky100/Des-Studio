@@ -70,7 +70,7 @@ test.describe("Responsive layouts", () => {
     expect(updateError).toBeNull();
 
     await page.reload();
-    await page.getByText("Model Library").waitFor({ timeout: 20_000 });
+    await page.getByRole("heading", { name: "Model Library" }).waitFor({ timeout: 20_000 });
     await openSavedModel(page, "M/M/1 Queue");
 
     await page.getByRole("button", { name: /simulation assistant/i }).click();
@@ -80,12 +80,16 @@ test.describe("Responsive layouts", () => {
 
     await dialog.getByRole("button", { name: /^proceed( anyway)?$/i }).click();
 
-    // Handle the adaptive checkpoint if it appears.
+    // Handle the adaptive checkpoint whenever it appears (it can take a few
+    // seconds for the 100-reparation checkpoint to show up on a loaded machine).
     const checkpointStop = page.getByRole("button", { name: /stop here/i });
     const resultsHeading = page.getByText("RESULTS SUMMARY").first();
-    await page.waitForTimeout(500);
-    if (await checkpointStop.isVisible().catch(() => false)) {
-      await checkpointStop.click();
+    const deadline = Date.now() + 45_000;
+    while (Date.now() < deadline && !(await resultsHeading.isVisible().catch(() => false))) {
+      if (await checkpointStop.isVisible().catch(() => false)) {
+        await checkpointStop.click().catch(() => {});
+      }
+      await page.waitForTimeout(150);
     }
     await expect(resultsHeading).toBeVisible({ timeout: 45_000 });
     await expect(page.getByRole("button", { name: /^Analysis$/ })).toBeVisible();

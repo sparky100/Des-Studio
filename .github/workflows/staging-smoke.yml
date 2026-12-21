@@ -1,0 +1,57 @@
+name: Nightly staging smoke
+
+# Live-service contract smoke (Sprint 100 Phase 4 / F100.10; ADR-026 tier 4).
+# Never runs on pull_request/push and never blocks PRs. A scheduled failure is
+# reported to the repository owner through GitHub Actions notifications.
+#
+# Required GitHub environment "staging" secrets:
+#   STAGING_SUPABASE_URL
+#   STAGING_SUPABASE_ANON_KEY
+#   STAGING_SMOKE_EMAIL       (dedicated non-production smoke account)
+#   STAGING_SMOKE_PASSWORD
+# Optional:
+#   STAGING_PROVIDER_TARGETS  JSON array of { provider, supabaseUrl, anonKey,
+#                             email, password } to smoke each provider's own
+#                             deployed llm-proxy in one nightly run.
+#   vars.STAGING_EXPECTED_PROVIDER  Expected provider for the single target.
+on:
+  schedule:
+    - cron: "23 3 * * *" # Nightly at 03:23 UTC
+  workflow_dispatch:
+    inputs:
+      expected_provider:
+        description: "Expected llm-proxy provider for single-target runs (optional)"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: staging-smoke
+  cancel-in-progress: false
+
+jobs:
+  staging-smoke:
+    name: Nightly staging smoke (non-blocking)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: staging
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Smoke deployed llm-proxy and results-api
+        env:
+          STAGING_SUPABASE_URL: ${{ secrets.STAGING_SUPABASE_URL }}
+          STAGING_SUPABASE_ANON_KEY: ${{ secrets.STAGING_SUPABASE_ANON_KEY }}
+          STAGING_SMOKE_EMAIL: ${{ secrets.STAGING_SMOKE_EMAIL }}
+          STAGING_SMOKE_PASSWORD: ${{ secrets.STAGING_SMOKE_PASSWORD }}
+          STAGING_PROVIDER_TARGETS: ${{ secrets.STAGING_PROVIDER_TARGETS }}
+          STAGING_EXPECTED_PROVIDER: ${{ inputs.expected_provider || vars.STAGING_EXPECTED_PROVIDER }}
+        run: node scripts/staging-smoke.mjs

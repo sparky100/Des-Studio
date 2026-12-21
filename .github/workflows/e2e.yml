@@ -7,6 +7,7 @@ on:
     branches: ["**"]
     paths:
       - "e2e/**"
+      - "tests/fixtures/provider-streams/**"
       - "playwright.config.js"
       - "src/**"
       - "examples/**"
@@ -19,6 +20,7 @@ on:
     branches: ["**"]
     paths:
       - "e2e/**"
+      - "tests/fixtures/provider-streams/**"
       - "playwright.config.js"
       - "src/**"
       - "examples/**"

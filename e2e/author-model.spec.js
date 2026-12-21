@@ -80,7 +80,7 @@ test.describe("Author model through editors", () => {
 
     // Full reload, reopen from the library, and run again.
     await page.reload();
-    await page.getByText("Model Library").waitFor({ timeout: 20_000 });
+    await page.getByRole("heading", { name: "Model Library" }).waitFor({ timeout: 20_000 });
     await openSavedModel(page, "M/M/1 Queue");
 
     await page.getByRole("button", { name: "Design", exact: true }).click();

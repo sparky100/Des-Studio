@@ -1,13 +1,13 @@
 # simmodlr — AGENTS.md
 *Architectural contract for all Codex sessions. Read this file in full before writing any code.*
-*Last updated: 2026-12-21 | Reflects: ADR-026 four-tier end-to-end testing strategy (unit · in-process integration · Playwright browser E2E · live-service contracts) and Sprint 100 plan. Sprint 99 complete — preemption correctness and preempt-and-assign `ASSIGN(Queue, ServerType, PREEMPT, …)` (PR #571). Sprint 89 (inline probabilistic-branch editing) and Sprint 86 (calendar scheduling — ADR-018) also shipped.*
+*Last updated: 2026-12-21 | Reflects: ADR-026 four-tier end-to-end testing strategy (unit · in-process integration · Playwright browser E2E · live-service contracts) and Sprint 100 completion (Phases 0–4; closure report `docs/reviews/sprint-100-e2e-confidence-closure-report.md`). Sprint 99 complete — preemption correctness and preempt-and-assign `ASSIGN(Queue, ServerType, PREEMPT, …)` (PR #571). Sprint 89 (inline probabilistic-branch editing) and Sprint 86 (calendar scheduling — ADR-018) also shipped.*
 
 **Agent routing:** See `opencode.json` for agent profiles (build, plan, explore, code-reviewer, test-runner, ui-polish, db-migrate, security-audit, docs) and `.opencode/skills/` for reusable workflows. Use `@<agent-name>` to invoke a subagent.
 
 **Current sprint tracking:**
-- Active sprint plan: `docs/reviews/sprint-100-e2e-confidence-plan.md` — End-to-End Confidence: four-tier testing strategy, live DB/RLS integration, browser E2E (ADR-026; Phase 0 complete, Phases 1–4 planned)
-- Latest completed sprint plan: `docs/reviews/sprint-99-preemption-plan.md` — Preemption correctness and preempt-and-assign `ASSIGN(Queue, ServerType, PREEMPT, …)` (shipped; PR #571)
-- Previous sprint plan: `docs/reviews/sprint-89-probabilistic-routing-canvas-edit-plan.md` — Visual Designer inline probabilistic-branch editing (shipped)
+- Latest completed sprint plan: `docs/reviews/sprint-100-e2e-confidence-plan.md` — End-to-End Confidence: four-tier testing strategy, live DB/RLS integration, Playwright browser E2E, streaming contracts and staging smoke (ADR-026; Phases 0–4 complete; closure report `docs/reviews/sprint-100-e2e-confidence-closure-report.md`)
+- Previous sprint plan: `docs/reviews/sprint-99-preemption-plan.md` — Preemption correctness and preempt-and-assign `ASSIGN(Queue, ServerType, PREEMPT, …)` (shipped; PR #571)
+- Older sprint plan: `docs/reviews/sprint-89-probabilistic-routing-canvas-edit-plan.md` — Visual Designer inline probabilistic-branch editing (shipped)
 - Active work queue: `docs/reviews/expert-review-2026-08-remediation-register.md` — consolidated, prioritised remediation items from the 2026-08 expert reviews (ux / functionality / code)
 - Build plan / Roadmap: `docs/DES_Studio_Build_Plan.md`
 
@@ -888,8 +888,9 @@ export default defineConfig({
 | 1 — Unit (UI components) | `tests/ui/**/*.test.{js,jsx}`, `src/ui/**/__tests__/**/*.test.{js,jsx}` | Vitest `ui` |
 | 1 — Unit (soak) | Explicit `include` list in `vite.config.js` `soak` project | Vitest `soak` |
 | 2 — In-process integration | `tests/integration/db/**/*.test.js` (real local Supabase, separate config, no global Supabase mock) and explicit seam tests such as `tests/ui/execute/run-flow-integration.test.jsx` | Vitest `db-integration` (`npm run test:db`, `vitest.integration.config.js`) / `unit` / `ui` as configured |
-| 3 — Browser E2E | `e2e/**/*.spec.{js,ts}` (Phase 3 complete) | Playwright Chromium-only (`playwright.config.js`; `npm run test:e2e`), production build + local Supabase |
-| 4 — Live-service contracts | `supabase/functions/**/*.test.ts`; nightly staging smoke (`workflow_dispatch`/schedule, not PR-blocking) | Deno `deno test` via `denoland/setup-deno` in CI |
+| 3 - Browser E2E | `e2e/**/*.spec.{js,ts}` (Phase 3 complete) | Playwright Chromium-only (`playwright.config.js`; `npm run test:e2e`), production build + local Supabase |
+| 3 - Optional visual snapshots | `e2e/visual/**/*.visual.js` (thresholded, desktop-1440 only, stable surfaces) | Playwright opt-in (`playwright.visual.config.js`; `npm run test:e2e:visual`) — not part of the required suite |
+| 4 - Live-service contracts | `supabase/functions/**/*.test.ts`; nightly staging smoke (`scripts/staging-smoke.mjs`, `workflow_dispatch`/schedule, never PR-blocking) | Deno `deno test` via `denoland/setup-deno` in CI; `.github/workflows/staging-smoke.yml` |
 | Reference models | `reference-models/**` via `npm run test:reference` (full weekly/manual; fast subset on engine-touching PRs, Phase 1) | `scripts/reference-check.mjs` |
 | MCP stdio E2E | `mcp/test/*.test.mjs` | `mcp/` package `npm test` in `mcp-bundle.yml` |
 
@@ -902,7 +903,7 @@ export default defineConfig({
 - Unit/UI runs stay offline and keep Supabase mocked (`tests/setup-node.js`); `npm test` remains the fast tier.
 - CI enforces zero unhandled errors/rejections. Fix async teardown races rather than ignoring them, and keep wall-clock performance assertions robust to runner contention.
 
-Edge Function tests run in `.github/workflows/edge-functions.yml` (Phase 1). DB integration tests run in `.github/workflows/db-integration.yml` (`npm run test:db`, Phase 2). Browser E2E runs in `.github/workflows/e2e.yml`: it starts the local Supabase stack, exports `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` for `npm run e2e:build` and `TEST_SUPABASE_*` for seeding/fixtures, installs Chromium, runs `npm run test:e2e` against `vite preview`, and uploads `playwright-report/` + `test-results/` on failure. Playwright projects are `desktop-1440` and `tablet-1024`; traces/videos/screenshots are captured on failure and CI retries once. Local commands are in §13.
+Edge Function tests run in `.github/workflows/edge-functions.yml` (Phase 1), including the shared provider-stream fixtures in `tests/fixtures/provider-streams/fixtures.js` (also consumed by Vitest and the browser AI streaming spec). DB integration tests run in `.github/workflows/db-integration.yml` (`npm run test:db`, Phase 2). Browser E2E runs in `.github/workflows/e2e.yml`: it starts the local Supabase stack, exports `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` for `npm run e2e:build` and `TEST_SUPABASE_*` for seeding/fixtures, installs Chromium, runs `npm run test:e2e` against `vite preview`, and uploads `playwright-report/` + `test-results/` on failure. Playwright projects are `desktop-1440` and `tablet-1024`; traces/videos/screenshots are captured on failure and CI retries once. Optional thresholded visual snapshots (`e2e/visual/**/*.visual.js`) run only through `npm run test:e2e:visual` and never gate PRs. The nightly non-blocking staging smoke (`.github/workflows/staging-smoke.yml`, environment `staging`, schedule + `workflow_dispatch` only) runs `scripts/staging-smoke.mjs` against deployed `llm-proxy` (tiny prompt per configured provider target) and `results-api` (401/403 auth checks); it never runs on PRs and secrets stay scoped to that workflow environment. Local commands are in §13.
 
 **Required packages — add to `devDependencies`:**
 
@@ -1156,11 +1157,12 @@ These are the minimum test requirements before a sprint can be declared done. Co
 
 - Do not write tests that assert a specific internal function was called (implementation testing). Test outcomes.
 - Do not write tests that depend on specific Supabase response timing. Unit/UI tests keep Supabase mocked (`tests/setup-node.js`); only `tests/integration/db/**` (Phase 2, ADR-026) and browser E2E run against real local Supabase, and they must not assert timing.
-- Do not write tests for the visual appearance of components (pixel dimensions, exact colours). Test presence, absence, and user-reachable behaviour. Browser E2E layout assertions test structural geometry (visibility, stacking, overflow), not pixel styling.
+- Do not write tests for the visual appearance of components (pixel dimensions, exact colours). Test presence, absence, and user-reachable behaviour. Browser E2E layout assertions test structural geometry (visibility, stacking, overflow), not pixel styling. The opt-in visual snapshot suite (`e2e/visual/**/*.visual.js`, `npm run test:e2e:visual`) is an explicit exception: thresholded baselines for stable surfaces only (KPI cards, Draw canvas at a fixed seed/viewport), never part of the required `npm test` / `npm run test:e2e` suite.
 - Do not write tests that require a running dev server. Unit and UI tests are offline. Tier 2–4 tests per ADR-026 run against the production build (`vite preview`) and/or local services started by their own test harness/CI job — never against a manually running developer server.
 - Do not test the Three-Phase engine through the UI. Engine correctness is tested at the engine layer. UI tests mock `buildEngine()`.
   - **The one sanctioned `tests/ui` exception:** `tests/ui/execute/run-flow-integration.test.jsx` deliberately runs the REAL engine through the real `ExecutePanel` and renders the real result through the real `ResultsWorkspace`. It exists because with the engine mocked in every UI test and the UI absent from every engine test, the seam between them — the arguments Execute passes to `buildEngine()`, and the result-object shape the results surfaces consume — was asserted nowhere; a mis-wired argument or a reshaped result would have passed the entire suite. (The 2026-08 coverage review that added it also found the then-current sample M/M/1 fixture had served 0 customers for an unknown period without any test noticing — exactly this blind spot.) Keep that file's model tiny, its seed fixed, and its runtime in the fast tier; do not add further engine-through-UI tests under `tests/ui/**` without amending ADR-026, and do not "fix" a failure in that file by mocking the engine back out — a failure there means the seam itself broke.
   - **Sanctioned by ADR-026 (Sprint 100):** in-process integration tests whose declared purpose is a seam (e.g. editor → real engine under `tests/model`/`tests/ui/editors`, real DB wrappers under `tests/integration/db/**`) and browser E2E journeys under `e2e/**` may use the real engine, persistence and browser. They do not loosen the rule for ordinary component tests. Each such test must state the seam it covers in its header comment.
+  - **Bug-to-E2E rule (Sprint 100 Phase 4):** every production fix for a bug on a user-visible browser journey must add or extend a Tier 3 Playwright regression (or a Tier 2 integration test when the defect lives at the DB/persistence seam) that would have failed before the fix. If no automated regression is feasible, say why in the PR template's "How was this verified end to end?" section. A unit test alone does not close a browser-visible regression.
 
 ---
 
@@ -1185,8 +1187,11 @@ npm run test:inventory               # Check every test file belongs to a config
 #   TEST_SUPABASE_URL=$API_URL TEST_SUPABASE_ANON_KEY=$ANON_KEY TEST_SUPABASE_SERVICE_ROLE_KEY=$SERVICE_ROLE_KEY npm run test:e2e
 npm run e2e:build                    # Production build only (vite build, no MCP prebuild) for E2E
 npm run e2e:serve                    # Serve dist on http://localhost:4173 (vite preview --strictPort)
-npm run test:e2e                     # Playwright Chromium E2E (desktop-1440 + tablet-1024) — needs local Supabase + env above
+npm run test:e2e                     # Playwright Chromium E2E (desktop-1440 + tablet-1024) - needs local Supabase + env above
 npx playwright test e2e/golden-run.spec.js --project=desktop-1440   # One E2E spec/project locally
+npm run test:e2e:visual              # Opt-in thresholded visual snapshots (KPI cards + Draw canvas, desktop-1440 only)
+npm run test:e2e:visual:update       # Refresh optional visual baselines on the current platform
+npm run test:staging                 # Nightly staging smoke locally - needs STAGING_SUPABASE_URL/ANON_KEY/SMOKE_EMAIL/SMOKE_PASSWORD
 npm run test:reference               # Opt-in: reference models vs recorded results (§12.7a) — weekly/manual full set
 npm run test:reference:quick         # Fast PR subset: world-oil-network baseline scenario (PR workflow on engine/model/simulation paths)
 # Edge Function Deno tests run in CI (.github/workflows/edge-functions.yml). Locally, with Deno installed:

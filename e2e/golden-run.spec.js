@@ -52,7 +52,7 @@ test.describe("Golden run", () => {
 
     // Full browser reload: session and saved run/results persist from Postgres.
     await page.reload();
-    await page.getByText("Model Library").waitFor({ timeout: 20_000 });
+    await page.getByRole("heading", { name: "Model Library" }).waitFor({ timeout: 20_000 });
     await openSavedModel(page, "M/M/1 Queue");
 
     await goToSection(page, "Results");

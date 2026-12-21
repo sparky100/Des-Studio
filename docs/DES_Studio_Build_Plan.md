@@ -7,7 +7,7 @@ Run-panel layout fix in parallel. Audit and incremental acceptance are tracked
 in `docs/reviews/des-roadmap-publishing.md`. Work is under review; no roadmap item
 is marked complete until its tests, build and applicable deployment checks pass.
 *Living document. Update after each sprint completion.*
-*Version: 1.87 | Created: 2026-04-30 | Updated: 2026-06-29 | Grounded in: Full Codebase Audit 2026-04-30*
+*Version: 1.91 | Created: 2026-04-30 | Updated: 2026-12-21 | Grounded in: Full Codebase Audit 2026-04-30*
 *Branch audited: `claude/audit-part-1-orientation-lhK9K`*
 
 ---
@@ -229,6 +229,7 @@ flowchart LR
 | 1.88 | 2026-06-30 | Sprint 87 completed. Parameterised weekly schedule patterns — multiplier mode (0–100% of base capacity), `resolveSchedulePattern()` pure function, V57–V60 validation rules, WeeklyPatternEditor mode toggle, baseCapacity input, sweep variable support, LLM prompt updates. |
 | 1.89 | 2026-06-30 | Sprint 88 completed. Export consolidation — single "Export ▾" popover replaces 4+ scattered buttons, "Download all chart data" in ResultsWorkspace, entity journey data in JSON export, schema reference modal. F66.3 absorbed. |
 | 1.90 | 2026-10 | Sprint 99 completed (PR #571). Preemption Phase 1 (correctness for PREEMPT, FAIL, MTBF/MTTR and shift-close interruptions) and Phase 2 (`ASSIGN … PREEMPT` preempt-and-assign, V81, composer option, Priority ED template rewrite). ADR-014 superseded. |
+| 1.91 | 2026-12-21 | Sprint 100 completed (Phases 0-4, ADR-026). Four-tier end-to-end confidence: ADR-026 strategy and runner inventory; CI reliability repairs; Edge Function Deno tests and shared provider-stream fixtures; contract/editor/examples/reference tests; local Supabase DB integration tier (RLS, wrappers, publish RPCs); Playwright Chromium browser E2E harness and 11 golden specs (desktop 1440 + tablet 1024); browser AI streaming spec; opt-in thresholded visual snapshots (KPI cards, Draw canvas); nightly non-blocking staging smoke; PR template and bug-to-E2E rule. Closure report: `docs/reviews/sprint-100-e2e-confidence-closure-report.md`. |
 
 ---
 
@@ -327,6 +328,7 @@ flowchart LR
 | Sprint 75 | ✅ Complete | 2026-05-29 | Persistent AI Sidebar: `✦ AI` toggle button in tab bar, flex-row sidebar layout, `AiAssistantPanel` sidebar/overlay modes, context-aware view (results analysis vs model Q&A), `buildModelQueryPrompt` for design-context questions, Explain overlay retired. | 26/26 pass | N/A | N/A |
 | Sprint 76 | ✅ Complete | 2026-05-29 | Report Amendments: entity name substitution, integer counts, per-stage service breakdown, angled chart labels, wrapped resource labels, Scope & Methodology section, results intro paragraph, goal status in executive summary, model image wired. | 13/13 pass | N/A | N/A |
 | Sprint 99 | ✅ Complete | 2026-10 | Preemption: correctness and preempt-and-assign (PR #571). | Focused + preemptive-priority soak benchmark | N/A | Success | Service epoch (stale completions never fire), `serviceSegments`/`interruptions` on stage records, remaining time for every distribution; `ASSIGN(Queue, ServerType, PREEMPT, …)`, V81, ASSIGN composer option, Priority ED template rewritten. |
+| Sprint 100 | ✅ Complete | 2026-12-21 | End-to-End Confidence: four-tier testing strategy (ADR-026; Phases 0-4). | Final counts in closure report | N/A | Success | Local Supabase integration (39 tests), Playwright E2E (11 specs x 2 projects), shared stream fixtures across Vitest/Deno/browser, staging smoke, visual snapshots, docs/closure. Branch-protection rollout for E2E and staging secrets remain manual follow-ups. |
 
 ---
 
