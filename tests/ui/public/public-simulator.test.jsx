@@ -171,6 +171,15 @@ describe("public simulation", () => {
     expect(screen.getByRole("button", { name: /link copied/i })).toBeInTheDocument();
   });
 
+  it("opens a shared experiment link on its experiment tab without running it", () => {
+    const payload = makePayload();
+    payload.model_id = "m1";
+    render(<PublicSimulator payload={payload} sharedLink={{ values: {}, experimentId: "range:entityTypes.et_srv.count" }} />);
+    expect(screen.getByRole("tab", { name: "Test a range" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByLabelText("Setting to vary")).toHaveValue("entityTypes.et_srv.count");
+    expect(runner.options).toBeNull();
+  });
+
   it("lets a visitor watch one illustrative run and return to the map", async () => {
     render(<PublicSimulator payload={makePayload()} />);
     fireEvent.click(screen.getByRole("button", { name: /watch it run/i }));

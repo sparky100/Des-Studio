@@ -36,12 +36,19 @@ slider/number controls bounded by the author's ranges, a time estimate before
 running, the first run kept as a baseline with later attempts kept as chips and
 comparable, plain-English outcome cards with goal pass/fail chips, and a
 settings-only result link (parameter values by path plus Flow version; opening
-it shows the settings and re-runs only on click). **About this model** holds the
-description, organisation, evidence register, release notes and citation.
-Visitors cannot change runs, seed, run length or warm-up; visitor runs are never
-persisted, and public runs are not gated by plan/tier budgets (time is the only
-cost). Sweeps, sensitivity, scenario comparison and author-curated experiment
-snapshots follow in later ADR-027 phases.
+it shows the settings and re-runs only on click), and a fixed experiment menu
+over the exposed settings (**Test a range**, **Which setting matters most** —
+one-at-a-time sensitivity over up to eight settings, **Compare scenarios** —
+visitor-saved attempts compared with the baseline, and a **Two-setting map**).
+Every experiment shows a time estimate, runs on the release's locked run
+settings, supports cancel with partial results kept, and stays in-memory only;
+an experiment link carries the experiment id, values and build fingerprint,
+never the grid. **About this model** holds the description, organisation,
+evidence register, release notes and citation. Visitors cannot change runs,
+seed, run length or warm-up; visitor runs are never persisted, and public runs
+are not gated by plan/tier budgets (time is the only cost). Author-curated
+experiment snapshots and presets, the baked baseline result and embed follow in
+Phase 3 of ADR-027.
 
 **Version:** 7.8.0  
 **Date:** 2026-10-29  
