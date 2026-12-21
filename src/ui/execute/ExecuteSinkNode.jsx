@@ -4,16 +4,17 @@
 // throughputPerHour assumes simulation time unit is minutes: rate = served / clock * 60
 import { Handle, Position } from "../shared/xyflow.js";
 import { useTheme } from "../shared/ThemeContext.jsx";
+import { FONT, SANS } from "../shared/tokens.js";
 import { EXEC_CARD_HEIGHT } from "./executeLayout.js";
 
 const fmt = (value, digits = 0) =>
   Number.isFinite(value) && value !== null ? value.toFixed(digits) : "—";
 
 function StatRow({ icon, label, value, color }) {
-  const { C, FONT } = useTheme();
+  const { C } = useTheme();
   return (
     <div style={{ display: "flex", alignItems: "baseline", gap: 5 }}>
-      <span style={{ fontSize: 9, color: color || C.muted, fontFamily: FONT }}>{icon}</span>
+      <span style={{ fontSize: 9, color: color || C.muted, fontFamily: SANS }}>{icon}</span>
       <span style={{
         fontFamily: FONT,
         fontSize: 13,
@@ -22,13 +23,13 @@ function StatRow({ icon, label, value, color }) {
       }}>
         {value}
       </span>
-      <span style={{ fontSize: 9, color: C.muted, fontFamily: FONT }}>{label}</span>
+      <span style={{ fontSize: 9, color: C.muted, fontFamily: SANS }}>{label}</span>
     </div>
   );
 }
 
 export function ExecuteSinkNode({ data }) {
-  const { C, FONT } = useTheme();
+  const { C } = useTheme();
   const SINK_COLOR = C.red;
   const live = data.liveData;
 
@@ -52,7 +53,7 @@ export function ExecuteSinkNode({ data }) {
       flexDirection: "column",
       gap: 5,
       padding: "9px 10px",
-      fontFamily: FONT,
+      fontFamily: SANS,
       fontSize: 11,
       position: "relative",
     }}>
@@ -97,7 +98,7 @@ export function ExecuteSinkNode({ data }) {
               {served}
             </div>
             <div style={{ display: "flex", flexDirection: "column", gap: 1 }}>
-              <span style={{ fontSize: 9, color: C.muted, fontFamily: FONT }}>completed</span>
+              <span style={{ fontSize: 9, color: C.muted, fontFamily: SANS }}>completed</span>
               {reneged > 0 && (
                 <span style={{ fontSize: 9, color: C.reneged, fontFamily: FONT, fontWeight: 700 }}>
                   {reneged} reneged

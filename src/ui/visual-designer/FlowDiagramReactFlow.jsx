@@ -52,7 +52,7 @@ const ATTENTION_BADGES = new Set(["when", "balks", "reneges", "delay", "advanced
 const ZOOM_DETAIL_MIN = 0.6;
 
 function DesNode({ data, selected }) {
-  const { C, FONT } = useTheme();
+  const { C } = useTheme();
   const [hovered, setHovered] = useState(false);
   const color = colorForNodeType(data.type, C);
   const hasTarget = data.type !== "source" && data.type !== "container";
@@ -104,7 +104,7 @@ function DesNode({ data, selected }) {
       // intrudes ~8px into the box — plain 8px padding let text run flush up
       // to that point.
       padding: "8px 16px 8px 8px",
-      fontFamily: FONT,
+      fontFamily: SANS,
       fontSize: 10,
     }}>
       {hasError && (
@@ -188,7 +188,6 @@ function DesNode({ data, selected }) {
             columnGap: 3,
             rowGap: 1,
             color: C.text,
-            fontFamily: SANS,
             fontSize: 10,
             fontWeight: 600,
             lineHeight: 1.35,
@@ -254,12 +253,12 @@ function DesNode({ data, selected }) {
 }
 
 function SubmodelNode({ data }) {
-  const { C, FONT } = useTheme();
-  return <div style={{ width: NODE_WIDTH, height: NODE_HEIGHT, boxSizing: "border-box", padding: SPACE.sm, borderRadius: RADIUS.md, background: C.surface, color: C.text, border: `2px solid ${data.hasError ? C.red : data.sectionColor || C.accent}`, fontFamily: FONT, ...TYPO.body, display: "flex", flexDirection: "column", gap: SPACE.sm }} title={[data.errorMessage, data.description].filter(Boolean).join("\n") || undefined} onDoubleClick={e => { e.stopPropagation(); data.onExpand(); }}>
+  const { C } = useTheme();
+  return <div style={{ width: NODE_WIDTH, height: NODE_HEIGHT, boxSizing: "border-box", padding: SPACE.sm, borderRadius: RADIUS.md, background: C.surface, color: C.text, border: `2px solid ${data.hasError ? C.red : data.sectionColor || C.accent}`, fontFamily: SANS, ...TYPO.body, display: "flex", flexDirection: "column", gap: SPACE.sm }} title={[data.errorMessage, data.description].filter(Boolean).join("\n") || undefined} onDoubleClick={e => { e.stopPropagation(); data.onExpand(); }}>
     <Handle type="target" position={Position.Left} isConnectable={false} />
     <strong title={data.label} style={{ minHeight: 0, overflow: "hidden", overflowWrap: "anywhere", display: "-webkit-box", WebkitBoxOrient: "vertical", WebkitLineClamp: 2 }}>{data.label}</strong>
     <p style={{ margin: 0, flexShrink: 0 }}>{data.sublabel}</p>
-    <button type="button" aria-label={`Show detail: ${data.label}`} style={{ marginTop: "auto", padding: SPACE.xs, flexShrink: 0, whiteSpace: "normal", overflowWrap: "anywhere", background: C.panel, color: C.text, border: `1px solid ${C.border}`, borderRadius: RADIUS.sm, fontFamily: FONT, ...TYPO.caption, cursor: "pointer" }} onClick={e => { e.stopPropagation(); data.onExpand(); }}>Show detail</button>
+    <button type="button" aria-label={`Show detail: ${data.label}`} style={{ marginTop: "auto", padding: SPACE.xs, flexShrink: 0, whiteSpace: "normal", overflowWrap: "anywhere", background: C.panel, color: C.text, border: `1px solid ${C.border}`, borderRadius: RADIUS.sm, fontFamily: SANS, ...TYPO.caption, cursor: "pointer" }} onClick={e => { e.stopPropagation(); data.onExpand(); }}>Show detail</button>
     <Handle type="source" position={Position.Right} isConnectable={false} />
   </div>;
 }
@@ -276,7 +275,7 @@ function DesEdge({
   style, markerEnd, selected, interactionWidth,
   data,
 }) {
-  const { C, FONT } = useTheme();
+  const { C } = useTheme();
   // Rework/loop-back edges get a dedicated horizontal rail below every node
   // on the canvas (see loopEdgeRouting.js) instead of the default bezier,
   // which would otherwise bow out and cut across whatever sits between a
@@ -350,7 +349,7 @@ function DesEdge({
               height: 18,
               cursor: "pointer",
               color: "#fff",
-              fontFamily: FONT,
+              fontFamily: SANS,
               fontSize: 11,
               fontWeight: 700,
               lineHeight: "18px",
@@ -379,7 +378,7 @@ function toFlowNode(node) {
   };
 }
 
-function toFlowEdge(edge, C, FONT) {
+function toFlowEdge(edge, C) {
   const isLoop          = edge.loop === true || edge.returning === true;
   const isFallback      = edge.label === "fallback";
   const isOverflow      = edge.label === "overflow";
@@ -409,7 +408,7 @@ function toFlowEdge(edge, C, FONT) {
     },
     labelStyle: {
       fill: isSpecial ? C.amber : C.accent,
-      fontFamily: FONT,
+      fontFamily: SANS,
       fontSize: 11,
       fontWeight: (isLoop || isProbabilistic) ? 700 : undefined,
     },
@@ -466,11 +465,11 @@ function SelectionRectSuppressor() {
 }
 
 function CanvasControls({ canEdit, onResetLayout, onTidySections, overlappingSections = [], hasSections, connecting, fitNodeRef, fitAllRef, focusSectionRef, setFocusedSectionId, onOverview, onExpandAll, sectionsView, detailView = !sectionsView }) {
-  const { C, FONT } = useTheme();
+  const { C } = useTheme();
   const [showShortcuts, setShowShortcuts] = useState(false);
   const panelBtnStyle = {
     background: C.surface, border: `1px solid ${C.border}`, borderRadius: 4,
-    color: C.muted, cursor: "pointer", fontFamily: FONT,
+    color: C.muted, cursor: "pointer", fontFamily: SANS,
     fontSize: 10, fontWeight: 600, letterSpacing: 0.5, padding: "5px 9px",
   };
   const { fitView } = useFitNodeRef({ fitNodeRef, fitAllRef });
@@ -538,7 +537,7 @@ function CanvasControls({ canEdit, onResetLayout, onTidySections, overlappingSec
             border: `1px solid ${C.border}`,
             borderRadius: 5,
             color: C.muted,
-            fontFamily: FONT,
+            fontFamily: SANS,
             fontSize: 10,
             fontWeight: 600,
             padding: "5px 12px",
@@ -555,7 +554,7 @@ function CanvasControls({ canEdit, onResetLayout, onTidySections, overlappingSec
             border: `1px solid ${C.accent}55`,
             borderRadius: 5,
             color: C.accent,
-            fontFamily: FONT,
+            fontFamily: SANS,
             fontSize: 10,
             fontWeight: 600,
             padding: "5px 12px",
@@ -595,7 +594,7 @@ export function FlowDiagramReactFlow({
   onResetLayout,
   onTidySections,
 }) {
-  const { C, FONT } = useTheme();
+  const { C } = useTheme();
   const [dragOver, setDragOver] = useState(false);
   const [connecting, setConnecting] = useState(false);
   const [focusedSectionId, setFocusedSectionId] = useState(null);
@@ -779,7 +778,7 @@ export function FlowDiagramReactFlow({
       // canvas button, so the two affordances never compete on the same click.
       const opensRouteDialog = isActivityRouteEdge(e, nodeById.get(e.from)?.type);
       const flowEdge = {
-        ...toFlowEdge(e, C, FONT),
+        ...toFlowEdge(e, C),
         selected: !e.virtual && selectedEdgeId === e.id,
         selectable: !e.virtual,
         focusable: !e.virtual,
@@ -804,7 +803,7 @@ export function FlowDiagramReactFlow({
       }
       return flowEdge;
     });
-  }, [graph.edges, C, FONT, showSections, focusedSectionId, nodeById, selectedEdgeId, canEdit, onDeleteEdge, loopRailYById]);
+  }, [graph.edges, C, showSections, focusedSectionId, nodeById, selectedEdgeId, canEdit, onDeleteEdge, loopRailYById]);
 
   const isValidConnection = useCallback(connection => {
     if (nodeById.get(connection.source)?.virtual || nodeById.get(connection.target)?.virtual) return false;

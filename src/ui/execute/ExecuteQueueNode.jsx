@@ -9,7 +9,7 @@
 // entering an activity, so there's no edge to animate a token along instead).
 import { useEffect, useRef, useState } from "react";
 import { Handle, Position } from "../shared/xyflow.js";
-import { TOKEN_COLORS } from "../shared/tokens.js";
+import { FONT, SANS, TOKEN_COLORS } from "../shared/tokens.js";
 import { useTheme } from "../shared/ThemeContext.jsx";
 import { Sparkline } from "./Sparkline.jsx";
 import { EXEC_CARD_HEIGHT } from "./executeLayout.js";
@@ -34,7 +34,7 @@ function typeColor(typeName) {
 }
 
 function DisciplineBadge({ discipline }) {
-  const { C, FONT } = useTheme();
+  const { C } = useTheme();
   const QUEUE_COLOR = C.cEvent;
   if (!discipline) return null;
   return (
@@ -43,7 +43,7 @@ function DisciplineBadge({ discipline }) {
       border: `1px solid ${QUEUE_COLOR}44`,
       borderRadius: 3,
       color: QUEUE_COLOR,
-      fontFamily: FONT,
+      fontFamily: SANS,
       fontSize: 8,
       fontWeight: 700,
       letterSpacing: 0.8,
@@ -57,7 +57,7 @@ function DisciplineBadge({ discipline }) {
 }
 
 function DepthBadge({ depth, capacity, customerType }) {
-  const { C, FONT } = useTheme();
+  const { C } = useTheme();
   const color = capacity ? (depth >= capacity ? C.red : depthColor(depth, C)) : depthColor(depth, C);
   return (
     <div style={{ display: "flex", alignItems: "baseline", gap: 5 }}>
@@ -76,7 +76,7 @@ function DepthBadge({ depth, capacity, customerType }) {
       }}>
         {capacity ? `${depth}/${capacity}` : depth}
       </div>
-      <span style={{ fontSize: 9, color: C.muted, fontFamily: FONT }}>
+      <span style={{ fontSize: 9, color: C.muted, fontFamily: SANS }}>
         {capacity ? "capacity" : (customerType ? `${customerType}s waiting` : "waiting")}
       </span>
     </div>
@@ -84,7 +84,7 @@ function DepthBadge({ depth, capacity, customerType }) {
 }
 
 function EntityDots({ entities, typeIcons }) {
-  const { C, FONT } = useTheme();
+  const { C } = useTheme();
   const anyIcon = entities.some(e => typeIcons?.[e.type]);
   const visible = entities.slice(0, anyIcon ? MAX_ICON_SHOWN : MAX_DOT_SHOWN);
   const overflow = entities.length - visible.length;
@@ -116,7 +116,7 @@ function EntityDots({ entities, typeIcons }) {
 }
 
 export function ExecuteQueueNode({ data }) {
-  const { C, FONT } = useTheme();
+  const { C } = useTheme();
   const QUEUE_COLOR = C.cEvent;
   const live = data.liveData;
   const [history, setHistory] = useState([]);
@@ -186,7 +186,7 @@ export function ExecuteQueueNode({ data }) {
       flexDirection: "column",
       gap: 5,
       padding: "9px 10px",
-      fontFamily: FONT,
+      fontFamily: SANS,
       fontSize: 11,
       position: "relative",
       transition: `border-color ${PULSE_DURATION_MS}ms ease-out, box-shadow ${PULSE_DURATION_MS}ms ease-out`,
@@ -223,7 +223,7 @@ export function ExecuteQueueNode({ data }) {
           background: pulseColor, color: C.bg,
           borderRadius: 4, padding: "1px 6px",
           fontSize: 9, fontWeight: 700, letterSpacing: 0.5, textTransform: "uppercase",
-          fontFamily: FONT,
+          fontFamily: SANS,
         }}>
           {pulse.status}
         </div>

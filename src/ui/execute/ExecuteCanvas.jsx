@@ -13,7 +13,7 @@ import {
   ReactFlow,
 } from "../shared/xyflow.js";
 import "@xyflow/react/dist/style.css";
-import { TOKEN_COLORS } from "../shared/tokens.js";
+import { FONT, SANS, TOKEN_COLORS } from "../shared/tokens.js";
 import { useFitNodeRef } from "../shared/useFitNodeRef.js";
 import { deriveGraphFromModel, searchGraphNodes, projectCollapsedSections } from "../visual-designer/graph.js";
 import { SectionCardNode } from "./SectionCardNode.jsx";
@@ -78,7 +78,7 @@ function resolveKpiValue(key, snap, entities, summary, totals) {
 }
 
 function KpiSlot({ metricKey, snap, entities, summary, totals, onEdit }) {
-  const { C, FONT } = useTheme();
+  const { C } = useTheme();
   const KPI_METRICS = {
     arrived: { label: "Arrived total", color: C.kpiArr },
     served:  { label: "Served total",  color: C.kpiSvc },
@@ -124,14 +124,14 @@ function KpiSlot({ metricKey, snap, entities, summary, totals, onEdit }) {
             <div key={k}
               onClick={() => { onEdit(k); setEditing(false); }}
               style={{ padding: "5px 10px", cursor: "pointer", fontSize: 11,
-                color: k === metricKey ? C.accent : C.text, fontFamily: FONT,
+                color: k === metricKey ? C.accent : C.text, fontFamily: SANS,
                 borderRadius: 4, background: k === metricKey ? `${C.accent}18` : "none" }}>
               {m.label}
             </div>
           ))}
         </div>
       )}
-      <div style={{ fontSize: 10, color: C.muted, fontWeight: 600, letterSpacing: "0.8px", marginBottom: 6, fontFamily: FONT }}>
+      <div style={{ fontSize: 10, color: C.muted, fontWeight: 600, letterSpacing: "0.8px", marginBottom: 6, fontFamily: SANS }}>
         {meta.label.toUpperCase()}
       </div>
       <div style={{ fontSize: 24, color: meta.color, fontWeight: 700, lineHeight: 1, fontFamily: FONT }}>{value}</div>
@@ -297,7 +297,7 @@ function parseArriveCustomerType(bEvent) {
 }
 
 function LiveBadge({ value, label, color }) {
-  const { C, FONT } = useTheme();
+  const { C } = useTheme();
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
       <div style={{
@@ -314,13 +314,13 @@ function LiveBadge({ value, label, color }) {
       }}>
         {value}
       </div>
-      <span style={{ fontSize: 9, color: C.muted, fontFamily: FONT }}>{label}</span>
+      <span style={{ fontSize: 9, color: C.muted, fontFamily: SANS }}>{label}</span>
     </div>
   );
 }
 
 function LiveNodeMetric({ type, live }) {
-  const { C, FONT } = useTheme();
+  const { C } = useTheme();
   if (!live) return null;
 
   if (type === "queue") {
@@ -377,7 +377,7 @@ function LiveNodeMetric({ type, live }) {
 }
 
 function LiveNode({ data }) {
-  const { C, FONT } = useTheme();
+  const { C } = useTheme();
   const NODE_COLOR = { source: C.green, queue: C.cEvent, activity: C.purple, sink: C.red };
   const color = NODE_COLOR[data.type] || C.accent;
   const hasTarget = data.type !== "source";
@@ -396,7 +396,7 @@ function LiveNode({ data }) {
       flexDirection: "column",
       gap: 5,
       padding: "9px 10px",
-      fontFamily: FONT,
+      fontFamily: SANS,
       fontSize: 11,
       position: "relative",
     }}>
@@ -460,11 +460,11 @@ export function classifySwitch(value) {
 // HUD readout of every declared state variable. The pill flashes when its value
 // changes so a switch trip (e.g. hormuzOpen 1 → 0) is unmistakable.
 function SwitchStrip({ stateVariables, values, flashNames }) {
-  const { C, FONT } = useTheme();
+  const { C } = useTheme();
   if (!stateVariables?.length) return null;
   return (
     <div data-testid="switch-strip" style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
-      <span style={{ fontSize: 10, color: C.muted, fontFamily: FONT, letterSpacing: "0.8px", fontWeight: 600 }}>
+      <span style={{ fontSize: 10, color: C.muted, fontFamily: SANS, letterSpacing: "0.8px", fontWeight: 600 }}>
         STATE VARIABLES
       </span>
       {stateVariables.map(sv => {
@@ -483,7 +483,7 @@ function SwitchStrip({ stateVariables, values, flashNames }) {
               transition: "background 0.3s, border-color 0.3s",
             }}
           >
-            <span style={{ fontSize: 10, color: C.muted, fontFamily: FONT, letterSpacing: 0.5 }}>
+            <span style={{ fontSize: 10, color: C.muted, fontFamily: SANS, letterSpacing: 0.5 }}>
               {sv.name}
             </span>
             <span style={{ fontSize: 12, fontWeight: 700, color, fontFamily: FONT }}>
@@ -538,7 +538,7 @@ function ExecuteCanvasToolbar({
   sectionsView,
   onChangeView,
 }) {
-  const { C, FONT } = useTheme();
+  const { C } = useTheme();
   useFitNodeRef({ fitNodeRef, defaultWidth: EXEC_NODE_WIDTH, defaultHeight: 120 });
 
   return (
@@ -556,7 +556,7 @@ function ExecuteCanvasToolbar({
             border: `1px solid ${C.border}`,
             borderRadius: 4,
             color: C.text,
-            fontFamily: FONT,
+            fontFamily: SANS,
             fontSize: 11,
             padding: "5px 8px",
             width: 160,
@@ -581,7 +581,7 @@ function ExecuteCanvasToolbar({
             }}
           >
             {searchMatches.length === 0 ? (
-              <div style={{ color: C.muted, fontFamily: FONT, fontSize: 11, padding: "8px 10px" }}>
+              <div style={{ color: C.muted, fontFamily: SANS, fontSize: 11, padding: "8px 10px" }}>
                 No matching nodes.
               </div>
             ) : (
@@ -591,14 +591,14 @@ function ExecuteCanvasToolbar({
                     key={node.id}
                     role="option"
                     onClick={() => onSelectResult(node)}
-                    style={{ color: C.text, cursor: "pointer", fontFamily: FONT, fontSize: 11, padding: "6px 10px" }}
+                    style={{ color: C.text, cursor: "pointer", fontFamily: SANS, fontSize: 11, padding: "6px 10px" }}
                   >
                     <span>{node.label}</span>
                     <span style={{ color: C.muted, marginLeft: 6, fontSize: 10 }}>{node.type}</span>
                   </div>
                 ))}
                 {searchMatches.length > 8 && (
-                  <div style={{ color: C.muted, fontFamily: FONT, fontSize: 10, padding: "4px 10px" }}>
+                  <div style={{ color: C.muted, fontFamily: SANS, fontSize: 10, padding: "4px 10px" }}>
                     +{searchMatches.length - 8} more
                   </div>
                 )}
@@ -623,7 +623,7 @@ function ExecuteCanvasToolbar({
                   borderLeft: i ? "none" : undefined,
                   borderRadius: i ? "0 4px 4px 0" : "4px 0 0 4px",
                   color: active ? C.accent : C.muted,
-                  cursor: "pointer", fontFamily: FONT, fontSize: 10, fontWeight: 700, padding: "5px 9px",
+                  cursor: "pointer", fontFamily: SANS, fontSize: 10, fontWeight: 700, padding: "5px 9px",
                 }}
               >
                 {label}
@@ -644,7 +644,7 @@ function ExecuteCanvasToolbar({
             borderRadius: 4,
             color: showSections ? C.accent : C.muted,
             cursor: "pointer",
-            fontFamily: FONT,
+            fontFamily: SANS,
             fontSize: 10,
             fontWeight: 700,
             padding: "5px 9px",
@@ -668,7 +668,7 @@ export function ExecuteCanvas({
   onEntitySelect,
   batchActive = false,
 }) {
-  const { C, FONT } = useTheme();
+  const { C } = useTheme();
   const baseGraph = useMemo(() => deriveGraphFromModel(model), [model]);
   // Ref set by ExecuteCanvasToolbar (inside ReactFlow) to expose fitView for specific nodes
   const fitNodeRef = useRef(null);
@@ -1200,7 +1200,7 @@ export function ExecuteCanvas({
       {snap && (
         <div style={{ display: "grid", gridTemplateColumns: "auto 1fr", gap: 10, alignItems: "stretch" }}>
           <div style={{ background: C.panel, border: `1px solid ${C.border}`, borderTop: `3px solid ${C.purple}`, borderRadius: 8, padding: "10px 14px", textAlign: "center", minWidth: 110, display: "flex", flexDirection: "column", justifyContent: "center" }}>
-            <div style={{ fontSize: 10, color: C.muted, fontFamily: FONT, letterSpacing: "0.8px", fontWeight: 600, marginBottom: 6 }}>SIM CLOCK</div>
+            <div style={{ fontSize: 10, color: C.muted, fontFamily: SANS, letterSpacing: "0.8px", fontWeight: 600, marginBottom: 6 }}>SIM CLOCK</div>
             <div style={{ fontSize: 24, fontWeight: 700, color: C.purple, fontFamily: FONT, lineHeight: 1, fontFeatureSettings: '"tnum"' }}>
               {parseFloat(snap.clock).toFixed(0)}
             </div>

@@ -185,6 +185,11 @@ describe('FlowDiagramReactFlow — design-time card content', () => {
     const phrase = screen.getByText('Child waits for Photographer');
     expect(phrase.style.whiteSpace).not.toBe('nowrap');
     expect(phrase.style.overflowWrap).toBe('anywhere');
+    // Both canvases use the shared SANS UI font for card text; the Design
+    // card root sets it and the sublabel inherits it.
+    const card = phrase.closest('[role="group"]');
+    expect(card.style.fontFamily).toContain('Inter');
+    expect(phrase.style.fontFamily).toBe('');
   });
 
   it('gives each node an accessible label built from its type, name and details', () => {
