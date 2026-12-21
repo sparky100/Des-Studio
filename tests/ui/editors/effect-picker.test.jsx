@@ -1,6 +1,6 @@
 // EffectPicker — scaling the structured pickers (M-2, M-3, F-8, S-4), and
-// Sprint 94's composer-depth upgrades (docs/reviews/macro-library-ui-coverage-audit.md,
-// Group A gaps 1-8): expression-capable BATCH/FILL/DRAIN/ASSIGN-container amounts,
+// Sprint 94's composer-depth upgrades (Group A gaps 1-8): expression-capable
+// BATCH/FILL/DRAIN/ASSIGN-container amounts,
 // a combined ASSIGN composer (source, server/ANY, optional skill, optional
 // container gate), an N-server-type COSEIZE composer with per-type skills, an
 // optional MATCH predicate, and a SPLIT clone-type picker.

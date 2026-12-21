@@ -1,5 +1,5 @@
 // @ts-check
-// engine/simpy-export.js — Export a DES Studio model as a runnable SimPy Python script
+// engine/simpy-export.js — Export a Flow model as a runnable SimPy Python script
 //
 // exportToSimPy(model) → { script: string, category: 1 | 2, todoMacros: string[], warnings: string[] }
 //   category 1 — fully runnable; no manual edits needed
@@ -946,7 +946,7 @@ ${svcNoteLine}        yield env.timeout(${svcExpr})  # service: ${svcLabel}${pla
   }
 
   // ── Container helpers ──────────────────────────────────────────────────────
-  // DRAIN note: DES Studio DRAIN fails immediately if level < amount (guard).
+  // DRAIN note: Flow DRAIN fails immediately if level < amount (guard).
   // SimPy Container.get() blocks until level >= amount. Semantic difference noted.
   const hasDrain = [...(model.bEvents || []), ...(model.cEvents || [])].some(ev =>
     /\bDRAIN\s*\(/i.test(effectText(ev.effect))
@@ -954,12 +954,12 @@ ${svcNoteLine}        yield env.timeout(${svcExpr})  # service: ${svcLabel}${pla
   if (containers.length > 0 && hasDrain) {
     parts.push(
 `# ── Container note ───────────────────────────────────────────────────────────
-# DES Studio DRAIN guards: if container level < amount, the macro fails immediately.
+# Flow DRAIN guards: if container level < amount, the macro fails immediately.
 # SimPy Container.get() BLOCKS until level >= amount.
 # If your model relies on the fail-fast DRAIN guard, replace Container.get() with
 # an explicit level check before yielding.
 `);
-    warnings.push('Model uses DRAIN — DES Studio fails fast if level < amount, but SimPy Container.get() blocks until enough is available. Not auto-translated.');
+    warnings.push('Model uses DRAIN — Flow fails fast if level < amount, but SimPy Container.get() blocks until enough is available. Not auto-translated.');
   }
   const allEffectText = [...(model.bEvents || []), ...(model.cEvents || [])].map(ev => effectText(ev.effect)).join(';');
   if (/\bDRAIN_PARTIAL\s*\(/i.test(allEffectText)) {

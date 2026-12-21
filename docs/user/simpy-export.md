@@ -117,7 +117,7 @@ These are initialised from the model's **Experiment Defaults** tab and can be fr
 
 ## Distribution mappings
 
-| DES Studio distribution | SimPy / Python expression |
+| Flow distribution | SimPy / Python expression |
 |---|---|
 | Exponential(mean) | `random.expovariate(1/mean)` |
 | Uniform(min, max) | `random.uniform(min, max)` |
@@ -156,7 +156,7 @@ In `"text"` mode the `__main__` block prints a summary row per replication showi
 
 ## DRAIN note
 
-DES Studio's `DRAIN` macro fails immediately if the container level is less than
+Flow's `DRAIN` macro fails immediately if the container level is less than
 the requested amount. SimPy's `Container.get()` **blocks** until sufficient level
 is available. If your model depends on the fail-fast behaviour, replace the
 generated `yield container.get(amount)` with an explicit level check:
@@ -180,7 +180,7 @@ the script Category 1:
   `PRIORITY(attr)`/`PRIORITY`/`SPT`/`EDD` attribute or the `PRIORITY(attr)` criterion, via a generated
   `_rank(entity, names)` helper; lower is more urgent, and a missing attribute ranks last.
 - **Only the preempting activity requests with `preempt=True`.** SimPy then interrupts a user only when
-  the new request ranks strictly better, exactly like DES Studio. Equal rank never interrupts.
+  the new request ranks strictly better, exactly like Flow. Equal rank never interrupts.
 - **Every service on the resource catches `simpy.Interrupt`.** It records the service received so far,
   rejoins the resource queue (that time counts as wait), then continues per the policy:
   - `RESUME`: the remaining time;
@@ -209,7 +209,7 @@ Checked against the analytic two-class preemptive-resume M/M/1 (λ₁ 0.3, λ₂
 - `MAX:n` and `MINSERVICE:t` are not translated.
 - `LONGEST`/`SHORTEST`: SimPy interrupts the lowest-ranked user (the latest request on a tie).
 - Waiting jobs on a preemptive resource are ordered by rank rather than by activity priority.
-- An interrupted job rejoins behind same-rank jobs already waiting; DES Studio resumes it ahead of later
+- An interrupted job rejoins behind same-rank jobs already waiting; Flow resumes it ahead of later
   arrivals. This doesn't change class means in the M/M/1 check above.
 - A COSEIZE on a preemptive resource doesn't handle the interruption.
 - The plain `PREEMPT(ServerType)` macro is still a Category 2 stub.

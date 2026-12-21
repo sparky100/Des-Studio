@@ -116,15 +116,16 @@ Key rules:
 | Document | Purpose |
 |---|---|
 | `AGENTS.md` | Architectural contract, sprint history, coding conventions, test strategy |
-| `docs/DES_Studio_Build_Plan.md` | Living roadmap, sprint status, implementation prompts |
-| `docs/DES_Studio_User_Guide.md` | End-user guide for modellers |
+| `docs/Flow_User_Guide.md` | End-user guide for modellers |
+| `docs/Flow_Product_Spec.md` | Product specification — capabilities, use cases, limitations, roadmap |
+| `docs/Flow_Engineering_Spec.md` | Engineering specification — data model, engine, macros, validation rules |
+| `docs/Flow_Specification.md` | Documentation index and reading guide |
+| `docs/Flow_RealTime_Integration_Guide.md` | Real-time data adapter integration guide |
 | `docs/Template Models Guide.md` | Detailed explanations of the template models (26 templates in `src/engine/templates.js`) |
 | `docs/addition1_entity_model.md` | Entity model, macros, distributions, validation schema |
 | `docs/capability-gap-analysis.md` | flow vs professional tools (SimPy, AnyLogic, JaamSim) |
 | `docs/patterns/` | Reusable modelling pattern references (6 patterns) |
-| `docs/decisions/` | Architectural Decision Records (ADR-001 through ADR-025) |
-| `docs/reviews/` | Sprint closure reports, capability guides, pre-sprint assessments |
-| `docs/archived/` | Superseded historical documents (reference only) |
+| `docs/decisions/` | Architectural Decision Records (ADR-001 through ADR-026) |
 
 ## Macro Vocabulary
 

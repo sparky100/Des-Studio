@@ -15,8 +15,6 @@ Scope: Design only. No application logic changed in this task.
   - `tests/engine/benchmark-scenarios.js` includes `mm1-small`, `mm1-high-util`, `post-office-multi-stage`, `glasgow-train-plan`, `stadium-grouped-spectators`, and `large-queues-stress`
 - Existing performance docs found:
   - `docs/performance-envelope.md`
-  - `docs/analysis/browser-simulation-performance-review.md`
-  - `docs/analysis/three-phase-engine-efficiency-review.md`
 - Existing runtime metrics found:
   - `wall_clock_ms`
   - `replications`

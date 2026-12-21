@@ -8,7 +8,6 @@
 > - **26 templates** in `src/engine/templates.js`.
 > - **There is no `WebSocketAdapter` class.** WebSocket transport lives inside `ActualsStreamAdapter` (`src/engine/adapters/ActualsStreamAdapter.js`).
 > - The **Distance distribution** plus **`DistanceRegistryEditor`** partially mitigate the network-flows gap.
-> - For the verified, current capability inventory see `docs/reviews/expert-review-2026-08-functionality.md`.
 
 Sprint baseline: 55a  |  Date: 2026-05-20
 

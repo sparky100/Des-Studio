@@ -175,7 +175,7 @@ function splitSystemMessages(messages: LlmMessage[]) {
 }
 
 // ── Anthropic model rules ────────────────────────────────────────────────────
-// Every app on this proxy (Flow/DES Studio, Lens, Loop/SD Studio, Compass)
+// Every app on this proxy (Flow, Lens, Loop, Compass)
 // shares ONE configured model, so newer models must work for all of them with
 // no app-side change, while older models (e.g. today's claude-haiku-4-5) must
 // keep receiving exactly the request they always have. These rules are the

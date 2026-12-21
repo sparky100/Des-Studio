@@ -1,5 +1,5 @@
 // Analytic benchmark: two-class M/M/1 with PREEMPTIVE-RESUME priority
-// (Sprint 99 — docs/reviews/sprint-99-preemption-plan.md).
+// (Sprint 99).
 //
 // One server, μ = 1 for both classes. High priority λ₁ = 0.3, low λ₂ = 0.4
 // (ρ₁ = 0.3, ρ = 0.7). A high-priority arrival interrupts a low-priority job

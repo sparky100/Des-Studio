@@ -1,7 +1,7 @@
 // Sprint 96 — FAIL/REPAIR quantities: "FAIL(Type, N)" and "REPAIR(Type, N)" let
 // a B-event take down or restore exactly N servers of a type instead of all of
-// them (e.g. "1 of 5 CT scanners breaks"), closing another Group B gap from
-// docs/reviews/macro-library-ui-coverage-audit.md. FAIL prefers idle servers
+// them (e.g. "1 of 5 CT scanners breaks"), closing another Group B gap.
+// FAIL prefers idle servers
 // before touching busy ones (least disruptive); REPAIR prefers the
 // longest-failed servers first. Omitting N keeps today's "all" behavior.
 import { describe, test, expect } from 'vitest';

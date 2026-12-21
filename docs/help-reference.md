@@ -2,10 +2,10 @@
 
 **Purpose:** System context for Help Assistant LLM responses  
 **Audience:** LLM consuming as prompt context (machine-readable)  
-**Maintenance:** Updated whenever a user-visible feature changes, alongside `docs/DES_Studio_User_Guide.md`  
+**Maintenance:** Updated whenever a user-visible feature changes, alongside `docs/Flow_User_Guide.md`  
 **Last updated:** 2026-10-29 (covers everything merged up to PR #613)
 
-The app is called **Flow** (shown as "flow" in the header). It is part of the simmodlr family; older documents call it DES Studio or simmodlr.
+The app is called **Flow** (shown as "flow" in the header). It is part of the simmodlr family.
 
 ## Where Things Are
 

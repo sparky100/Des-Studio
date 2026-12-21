@@ -2908,7 +2908,7 @@ Bind a specific distribution parameter to a field from a live source:
 
 > **Security note:** `authSecret` fields must always contain `{{env.VAR}}` placeholders, never literal tokens or passwords. The actual credential is entered by the user in the browser at session time and is never stored in the database or included in model exports.
 
-For full integration guidance see `docs/simmodlr_RealTime_Integration_Guide.md`.
+For full integration guidance see `docs/Flow_RealTime_Integration_Guide.md`.
 
 ---
 

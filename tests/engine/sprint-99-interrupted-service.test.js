@@ -3,7 +3,6 @@
 //   1a  a stale completion from before an interruption never fires
 //   1b  wait counts queue time only; service sums every service interval
 //   1c  the remaining time is honoured for every service distribution
-// See docs/reviews/sprint-99-preemption-plan.md.
 import { describe, expect, it } from "vitest";
 import { buildEngine } from "../../src/engine/index.js";
 

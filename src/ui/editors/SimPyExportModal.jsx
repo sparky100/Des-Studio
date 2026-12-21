@@ -43,7 +43,7 @@ export function SimPyExportModal({ model, onClose }) {
         <div style={{ fontSize:15,fontWeight:700,color:C.text }}>Export SimPy</div>
 
         <div style={{ fontSize:11,color:C.muted,lineHeight:1.6 }}>
-          This generates a standalone Python script you can run outside DES Studio with <code style={{ color:C.accent,fontFamily:FONT }}>pip install simpy</code>. It's a portable starting point for further work in Python — not a validated cross-check against this model's own simulation results, since SimPy's resource model can't reproduce every aspect of the Three-Phase engine used here.
+          This generates a standalone Python script you can run outside Flow with <code style={{ color:C.accent,fontFamily:FONT }}>pip install simpy</code>. It's a portable starting point for further work in Python — not a validated cross-check against this model's own simulation results, since SimPy's resource model can't reproduce every aspect of the Three-Phase engine used here.
         </div>
 
         {/* Completeness card */}

@@ -1,8 +1,7 @@
 // Sprint 95 — COSEIZE quantities: "Type:N" lets one COSEIZE call seize N idle
 // servers of the same type (e.g. "2 Nurses + 1 Doctor" in one atomic seize),
 // and RELEASE_COSEIZED now releases ALL currently-claimed servers of each
-// listed type, not just the first (see docs/reviews/macro-library-ui-coverage-audit.md
-// Group B, "COSEIZE quantities").
+// listed type, not just the first (Group B, "COSEIZE quantities").
 import { describe, test, expect } from 'vitest';
 import { buildEngine } from '../../src/engine/index.js';
 

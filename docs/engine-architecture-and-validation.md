@@ -6,9 +6,8 @@ design choices stack up against standard discrete-event simulation (DES)
 practice as described in Pidd (*Computer Simulation in Management
 Science*), Banks/Carson/Nelson/Nicol (*Discrete-Event System Simulation*),
 and Law (*Simulation Modeling and Analysis*). This consolidates and
-cross-references existing docs (`DES_Studio_Engineering_Spec.md`,
-`engine-api-reference.md`, `performance-envelope.md`,
-`performance-audit.md`) rather than duplicating them — see each section
+cross-references existing docs (`Flow_Engineering_Spec.md`,
+`engine-api-reference.md`, `performance-envelope.md`) rather than duplicating them — see each section
 for pointers to the authoritative source.
 
 **Engine version:** `simmodlr@0.9.0-Beta`, Sprint 99 baseline.
@@ -27,7 +26,7 @@ src/db/       ← Supabase CRUD wrappers
 ```
 
 The engine runs unmodified in the browser main thread, a Web Worker, or
-Node.js (`DES_Studio_Engineering_Spec.md` §1.1). This is itself a
+Node.js (`Flow_Engineering_Spec.md` §1.1). This is itself a
 best-practice property — most textbook DES engines are described as
 "the model + the simulation executive," with no UI coupling, and this
 codebase enforces that separation at the module-dependency level, not just
@@ -54,7 +53,7 @@ approach (`src/engine/phases.js`, `src/engine/index.js`):
   left off. This restart rule is the textbook-mandatory part of the
   Three-Phase Method (it's what distinguishes it from a plain priority
   scan) and is enforced as a non-negotiable invariant in this codebase —
-  `DES_Studio_Engineering_Spec.md` §1.4 lists it explicitly as a rule that
+  `Flow_Engineering_Spec.md` §1.4 lists it explicitly as a rule that
   "any optimisation that skips this restart changes simulation
   semantics," and it is exercised by `tests/engine/` correctness suites.
 
@@ -75,8 +74,8 @@ engine's O(F log F) sort. This was investigated directly during a recent
 performance audit: a binary min-heap was implemented, benchmarked, and
 **rejected** because it measured 25–40% *slower* than the array+sort
 approach at every FEL size this engine's benchmark corpus exercises
-(up to F=1,308 on the largest stress profile) — see
-`docs/performance-audit.md` §3, §8.2 for the full measurement. The
+(up to F=1,308 on the largest stress profile) — measured in the engine
+performance audit. The
 takeaway: the array-based FEL is a deliberate, evidence-based choice for
 this engine's actual scale, not an oversight of the textbook-recommended
 heap structure — re-evaluate only if a future model class needs F
@@ -132,9 +131,7 @@ once (`INIT_RUN`), and each subsequent job carries only
 `{ replicationIndex, seed, entityDetail }` — avoiding a `structuredClone`
 of the full model per replication. `collectTrace: false` is the default
 for batch replications, skipping all per-cycle trace-entry construction.
-Both are real, already-implemented performance mitigations (see
-`docs/performance-audit.md` §1, §4 — confirmed correctly scoped, not
-recommended for change).
+Both are real, already-implemented performance mitigations.
 
 ### 1.7 Warmup, termination, and run admission
 
@@ -195,9 +192,8 @@ tests passed**. The 30 failing files split as:
   `three-phase`, `time-varying` test files, plus a confirmed correctness
   bug in `cschedule-when` (wrong branch selection on `when`-condition
   cSchedules) and two wrong-return-value bugs in `entities.test.js`'s
-  `makeHelpers()` test harness. See `docs/performance-audit.md` Appendix
-  for the full breakdown — these are tracked as known gaps, not silently
-  ignored.
+  `makeHelpers()` test harness. These are tracked as known gaps, not
+  silently ignored.
 
 ### 3.2 Analytical correctness benchmarks (`npm run bench`)
 
@@ -240,8 +236,7 @@ refugee-displacement-corridor stress model (85,081 events, max queue depth
 worst-case profile to ~28,000 events/sec on the best-case — a known,
 measured, 13–40× spread that is *expected* (deep, sustained queue backlog
 inherently costs more per event) rather than a regression. Full numbers
-and the most recent before/after sprint comparison are in
-`docs/performance-audit.md` §2, §8.3.
+are recorded in the engine performance audit.
 
 ### 3.4 Determinism and structural-change parity
 
@@ -277,7 +272,7 @@ when a Conditional Event fires plain `PREEMPT(Type)` without checking
 | FEL structure | Heap / calendar queue for large F | Sorted array, re-sorted per batch | **Deliberate deviation**, measured to be faster at this engine's actual scale (F ≤ ~1,300); would need to revisit if model classes grow much larger |
 | RNG | Long-period generator (MT19937, L'Ecuyer combined MRG) | `mulberry32` (32-bit, much shorter period) | **Below textbook gold standard** — fast and adequate for the run lengths this engine's benchmark corpus exercises, but not validated against a long-run statistical test battery (e.g. PractRand/TestU01) in this repo; a real, currently-unquantified risk for very long single runs |
 | Per-replication independence | Independent streams or proven jump/leap functions | `seed = baseSeed + index` on a single generator | **Simpler than best practice**, but empirically checked: the seeded-reproducibility and M/M/c benchmarks pass, which would likely surface gross correlation, though this isn't a substitute for a formal independence proof |
-| Variance reduction (CRN, antithetic variates) | Recommended for scenario comparison studies | **Absent.** CRN was attempted and reverted after a correctness regression | **Known gap**, explicitly tracked (`docs/performance-audit.md` §5, §6 item 3) — not silently missing |
+| Variance reduction (CRN, antithetic variates) | Recommended for scenario comparison studies | **Absent.** CRN was attempted and reverted after a correctness regression | **Known gap**, explicitly tracked — not silently missing |
 | Warm-up handling | Welch's method or other automated detection preferred over guessing a fixed cutoff | Both fixed truncation (default) and Welch's method (`detectWarmupWelch`) available | **At or above** typical practice |
 | Confidence intervals / multiple comparisons | Between-rep t-CI; ANOVA+Tukey or Bonferroni for >2 groups | All present and correctly chosen as defaults | **Matches** best practice |
 | Distribution fitting | MLE + chi-square/KS goodness-of-fit | Method-of-moments + KS ranking, empirical fallback | **Slightly lighter-weight** than the strictest textbook prescription, but a legitimate and commonly-taught approach |

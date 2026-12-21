@@ -1,5 +1,5 @@
 // ── ASSIGN(Queue, ServerType, PREEMPT[, Criterion][, Policy][, MAX:n][, MINSERVICE:t]) ──
-// Sprint 99 Phase 2 — preempt-and-assign (docs/reviews/sprint-99-preemption-plan.md).
+// Sprint 99 Phase 2 - preempt-and-assign.
 //
 // "Serve the head of Queue with a ServerType, taking one if none is idle":
 //   1. an idle server of the type → exactly ASSIGN(Queue, ServerType);
