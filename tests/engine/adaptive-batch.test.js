@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { runAdaptiveBatch } from '../../src/engine/adaptive-batch.js';
+import { RUN_ADMISSION_TIERS } from '../../src/engine/run-admission.js';
 import { makeMM1Model } from './__helpers__/benchmarkFixtures.js';
 
 // M/M/1: λ=0.9, μ=1.0, ρ=0.9 — E[W] = 9.0
@@ -12,7 +13,7 @@ describe('runAdaptiveBatch', () => {
   test('accumulates results across rounds and reports final CI', async () => {
     const result = await runAdaptiveBatch({
       model: mm1Model,
-      tier: 'standard',  // max 30 reps
+      tier: 'standard',  // max 500 reps
       baseSeed: 42,
       warmupPeriod: 200,
       maxSimTime: 1000,
@@ -20,7 +21,7 @@ describe('runAdaptiveBatch', () => {
     });
 
     expect(result.finalReps).toBeGreaterThanOrEqual(10);
-    expect(result.finalReps).toBeLessThanOrEqual(30);
+    expect(result.finalReps).toBeLessThanOrEqual(RUN_ADMISSION_TIERS.standard.maxReplications);
     expect(result.results.length).toBe(result.finalReps);
     expect(result.roundHistory.length).toBeGreaterThanOrEqual(1);
     expect(result.ci?.n).toBe(result.finalReps);
@@ -30,18 +31,18 @@ describe('runAdaptiveBatch', () => {
   test('respects tier max replications', async () => {
     const result = await runAdaptiveBatch({
       model: mm1Model,
-      tier: 'free',   // max 10 reps
+      tier: 'free',   // max 500 reps
       baseSeed: 100,
       warmupPeriod: 0,
-      maxSimTime: 30,  // very short — high variance, unlikely to converge to 1%
-      targetRelativeCI: 1,  // impossibly tight for 10 reps
+      maxSimTime: 30,  // very short - high variance, unlikely to converge to 1%
+      targetRelativeCI: 1,  // impossibly tight for 500 reps
     });
 
-    expect(result.finalReps).toBeLessThanOrEqual(10);
+    expect(result.finalReps).toBeLessThanOrEqual(RUN_ADMISSION_TIERS.free.maxReplications);
     expect(result.results.length).toBe(result.finalReps);
-    // Either converged (lucky) or hit tier limit — both are valid outcomes
+    // Either converged (lucky) or hit tier limit - both are valid outcomes
     if (!result.converged) {
-      expect(result.finalReps).toBe(10);
+      expect(result.finalReps).toBe(RUN_ADMISSION_TIERS.free.maxReplications);
     }
   }, 60000);
 
@@ -71,11 +72,11 @@ describe('runAdaptiveBatch', () => {
     let checkpointFired = false;
     const result = await runAdaptiveBatch({
       model: mm1Model,
-      tier: 'standard',  // max 30 reps
+      tier: 'standard',  // max 500 reps
       baseSeed: 2,
       warmupPeriod: 0,
-      maxSimTime: 500,
-      targetRelativeCI: 0.001,  // impossible — will not converge, hits tier max
+      maxSimTime: 30,
+      targetRelativeCI: 0.001,  // impossible - will not converge, hits tier max
       checkpointAt: 20,
       onCheckpoint: async () => {
         checkpointFired = true;
@@ -84,18 +85,18 @@ describe('runAdaptiveBatch', () => {
     });
     expect(checkpointFired).toBe(true);
     expect(result.stoppedAtCheckpoint).toBeUndefined();
-    expect(result.finalReps).toBe(30);  // ran to tier max
+    expect(result.finalReps).toBe(RUN_ADMISSION_TIERS.standard.maxReplications);  // ran to tier max
   }, 60000);
 
   test('checkpoint not fired when CI converges before checkpointAt', async () => {
     let checkpointFired = false;
     const result = await runAdaptiveBatch({
       model: mm1Model,
-      tier: 'standard',  // max 30 reps
+      tier: 'standard',  // max 500 reps
       baseSeed: 3,
       warmupPeriod: 200,
       maxSimTime: 1000,
-      targetRelativeCI: 50,  // very loose — will converge quickly
+      targetRelativeCI: 50,  // very loose - will converge quickly
       checkpointAt: 25,
       onCheckpoint: async () => { checkpointFired = true; return true; },
     });
@@ -147,18 +148,18 @@ describe('runAdaptiveBatch', () => {
 
     await runAdaptiveBatch({
       model: mm1Model,
-      tier: 'free',  // max 10 → initial 10 (hits tier cap on first round)
+      tier: 'free',  // max 500 reps
       baseSeed: 0,
       warmupPeriod: 0,
       maxSimTime: 100,
-      targetRelativeCI: 0.001,  // impossible to achieve — forces all rounds to complete
+      targetRelativeCI: 0.001,  // impossible to achieve - forces all rounds to complete
       _createWorker: makeStubWorker,
     });
 
     // All seeds must be unique (no round re-uses a seed from a prior round)
     const uniqueSeeds = new Set(seenSeeds);
     expect(uniqueSeeds.size).toBe(seenSeeds.length);
-    // Tier max is 10 reps, so exactly 10 seeds must have been used
-    expect(seenSeeds.length).toBe(10);
+    // Tier max is 500 reps, so exactly 500 seeds must have been used
+    expect(seenSeeds.length).toBe(RUN_ADMISSION_TIERS.free.maxReplications);
   }, 10000);
 });

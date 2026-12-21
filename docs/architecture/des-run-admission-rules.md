@@ -97,6 +97,8 @@ The product currently has `free` and `pro` in profile data, while admin limits a
 | Standard | 30 | 250,000 | 10,000 | 50,000 | on for small/medium, off for large |
 | Pro | 100 | 1,000,000 | 50,000 | 200,000 | on unless `too_large` |
 
+> Current code defaults (2026-12-21): the replications cap is 500 for every tier (Free, Standard, Pro and Published); the scan, planned-row and max-sim-time limits below are unchanged.
+
 Conservative rationale:
 
 - `docs/performance-envelope.md` only validates bounded scenarios up to modest queue/event sizes

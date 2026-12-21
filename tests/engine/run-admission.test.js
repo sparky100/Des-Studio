@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getRunAdmission } from "../../src/engine/run-admission.js";
+import { RUN_ADMISSION_TIERS, getRunAdmission } from "../../src/engine/run-admission.js";
 
 const baseModel = {
   entityTypes: [],
@@ -47,8 +47,14 @@ function getAdmission(overrides = {}) {
 }
 
 describe("getRunAdmission", () => {
+  it("allows up to 500 replications on every tier", () => {
+    for (const tier of Object.values(RUN_ADMISSION_TIERS)) {
+      expect(tier.maxReplications).toBe(500);
+    }
+  });
+
   it("blocks replication counts above the tier limit", () => {
-    const result = getAdmission({ replications: 31 });
+    const result = getAdmission({ replications: 501 });
 
     expect(result.hardErrors).toEqual(expect.arrayContaining([
       expect.objectContaining({ code: "RA3" }),

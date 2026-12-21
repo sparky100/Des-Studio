@@ -91,7 +91,7 @@ describe("ExecutePanel — run readiness strip", () => {
     render(<ExecutePanel model={validModel} modelId="model-1" userId="user-1" plan="pro" />);
     await waitFor(() => expect(mockFetchModelSchedules).toHaveBeenCalled());
     openSetup();
-    fireEvent.change(screen.getByLabelText(/replication count/i), { target: { value: "31" } });
+    fireEvent.change(screen.getByLabelText(/replication count/i), { target: { value: "501" } });
 
     expect(screen.getByText("RUN READINESS")).toBeInTheDocument();
     expect(screen.getByText(/\[RA3\]/)).toBeInTheDocument();
