@@ -974,7 +974,7 @@ Distinct from §4.4's tick-local `MAX_C_PASSES`, the engine also enforces a **to
 
 Tier-based run limits enforced before any run starts. `getRunAdmission(model, options)` returns an admission decision based on the user's plan tier (Free/Standard/Pro), model complexity (via `estimateRunComplexity()`, `src/engine/complexity-estimator.js`), and estimated event count. Prevents oversized runs from reaching the engine.
 
-Tiers (`RUN_ADMISSION_TIERS`): **Free** (10 reps / 50,000 scans / 2,000 planned rows / 10,000 sim-time units), **Standard** (30 / 250,000 / 10,000 / 50,000), **Pro** (500 / 1,000,000 / 50,000 / 200,000). DB-level overrides (`tierPolicies`) can adjust any field per tier without a code change.
+Tiers (`RUN_ADMISSION_TIERS`): **Free** (500 reps / 50,000 scans / 2,000 planned rows / 10,000 sim-time units), **Standard** (500 / 250,000 / 10,000 / 50,000), **Pro** (500 / 1,000,000 / 50,000 / 200,000). DB-level overrides (`tierPolicies`) can adjust any field per tier without a code change.
 
 `getRunAdmission()` returns `{ hardErrors, warnings, confirmations, effectiveSettings: { allowRun, collectTimeSeries, collectTrace }, tier, tierPolicy, validation, modelCheckIssues, complexityEstimate }`. Decision codes:
 

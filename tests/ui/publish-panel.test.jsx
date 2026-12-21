@@ -219,7 +219,7 @@ describe("PublishPanel — can a visitor run it?", () => {
   });
 
   it("warns before publishing when a visitor could not run the model", async () => {
-    renderPanel({ model: { ...model, experimentDefaults: { replications: 500, maxSimTime: 100 } } });
+    renderPanel({ model: { ...model, experimentDefaults: { replications: 501, maxSimTime: 100 } } });
     const check = await screen.findByTestId("visitor-run-check");
     expect(check.textContent).toMatch(/would not be able to run this model at its default settings/);
     expect(check.textContent).toMatch(/Number of runs exceeds the published tier limit/);

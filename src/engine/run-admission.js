@@ -7,7 +7,7 @@ export const RUN_ADMISSION_TIERS = Object.freeze({
   free: Object.freeze({
     id: "free",
     label: "Free",
-    maxReplications: 10,
+    maxReplications: 500,
     maxScans: 50000,
     maxPlannedRows: 2000,
     maxSimTime: 10000,
@@ -16,7 +16,7 @@ export const RUN_ADMISSION_TIERS = Object.freeze({
   standard: Object.freeze({
     id: "standard",
     label: "Standard",
-    maxReplications: 30,
+    maxReplications: 500,
     maxScans: 250000,
     maxPlannedRows: 10000,
     maxSimTime: 50000,
@@ -30,7 +30,7 @@ export const RUN_ADMISSION_TIERS = Object.freeze({
   published: Object.freeze({
     id: "published",
     label: "Published",
-    maxReplications: 30,
+    maxReplications: 500,
     maxScans: 1000000,
     maxPlannedRows: 50000,
     maxSimTime: 200000,

@@ -81,7 +81,7 @@ describe("ExecutePanel run admission", () => {
     render(<ExecutePanel model={validModel} modelId="model-1" userId="user-1" plan="pro" />);
 
     openSetup();
-    fireEvent.change(screen.getByLabelText(/replication count/i), { target: { value: "31" } });
+    fireEvent.change(screen.getByLabelText(/replication count/i), { target: { value: "501" } });
 
     expect(screen.getAllByRole("button", { name: /blocker/i }).length).toBeGreaterThanOrEqual(1);
     expect(screen.queryByRole("button", { name: /batch run/i })).not.toBeInTheDocument();
