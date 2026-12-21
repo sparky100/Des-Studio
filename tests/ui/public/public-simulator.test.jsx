@@ -180,6 +180,49 @@ describe("public simulation", () => {
     expect(runner.options).toBeNull();
   });
 
+  it("shows the author's recorded baseline immediately and re-runs it on one click", () => {
+    const payload = makePayload();
+    payload.baseline_result = {
+      summary: { numReplications: 2, served: 20, total: 20, avgWait: 2, servedRatio: 1 },
+      aggregateStats: {},
+      _experiment_config: { seed: 5, replications: 2, maxSimTime: 20 },
+    };
+    render(<PublicSimulator payload={payload} />);
+    expect(screen.getAllByText(/Baseline — recorded at publish \(seed 5, 2 runs\)/).length).toBeGreaterThan(0);
+    // Nothing auto-runs on load.
+    expect(runner.options).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Re-run baseline" }));
+    expect(runner.options).not.toBeNull();
+  });
+
+  it("notes when a published baseline came from a different Flow build", () => {
+    const payload = makePayload();
+    payload.engine_version = "an-older-build";
+    payload.baseline_result = { summary: { numReplications: 1, served: 4, total: 4, avgWait: 1, servedRatio: 1 }, aggregateStats: {} };
+    render(<PublicSimulator payload={payload} />);
+    expect(screen.getByRole("note")).toHaveTextContent(/different version of Flow/i);
+  });
+
+  it("hides goal chips when the author chose not to show goals", () => {
+    const payload = makePayload();
+    payload.model.goals = [{ metric: "summary.avgWait", operator: "<", target: 5, label: "Wait under 5" }];
+    payload.show_goals = false;
+    render(<PublicSimulator payload={payload} />);
+    fireEvent.click(screen.getByRole("button", { name: "Run the simulation" }));
+    act(() => runner.options.onComplete([{ result: { summary: { served: 10, total: 10, avgWait: 2 } } }]));
+    expect(screen.queryByText(/Wait under 5/)).not.toBeInTheDocument();
+  });
+
+  it("loads an author-created scenario preset into the settings", () => {
+    const payload = makePayload();
+    payload.published_scenarios = [{ id: "p1", name: "More servers", values: { "entityTypes.et_srv.count": 4 } }];
+    render(<PublicSimulator payload={payload} />);
+    fireEvent.click(screen.getByRole("tab", { name: "Compare scenarios" }));
+    fireEvent.click(screen.getByRole("button", { name: "Use these settings" }));
+    expect(screen.getByLabelText("Servers")).toHaveValue(4);
+    expect(runner.options).toBeNull();
+  });
+
   it("lets a visitor watch one illustrative run and return to the map", async () => {
     render(<PublicSimulator payload={makePayload()} />);
     fireEvent.click(screen.getByRole("button", { name: /watch it run/i }));
