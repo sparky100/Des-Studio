@@ -438,7 +438,7 @@ Each flag includes an actionable suggestion: adding capacity, rebalancing upstre
 
 **Schedule Manager.** **Define → Time & Schedules** lets you create named timetables for time-varying arrival patterns. You can import arrival rows from CSV or Excel files (including multi-event imports) and link timetables to Bound Events.
 
-**Run limits.** Each plan has limits on a single run: the number of runs (replications), the run length and the estimated amount of work (condition checks per replication). Limits come in three tiers. The defaults are: Free, 500 runs and a run length of 10,000; Standard, 500 runs and 50,000; Pro, 500 runs and 200,000. Which tier each plan gets, and the limits themselves, are set by your administrator (out of the box a Pro plan gets the Standard tier, and Enterprise or Pro Plus gets the Pro tier). The run readiness strip explains any limit a run would break before you start. A published model's visitors get their own limit of 500 runs and a run length of 200,000, because their runs use their own computer (§4.11).
+**Run limits.** Each plan has limits on a single run: the number of runs (replications), the run length and the estimated amount of work (condition checks per replication). Limits come in three tiers. The defaults are: Free, 500 runs and a run length of 10,000; Standard, 500 runs and 50,000; Pro, 500 runs and 200,000. Which tier each plan gets, and the limits themselves, are set by your administrator (out of the box a Pro plan gets the Standard tier, and Enterprise or Pro Plus gets the Pro tier). The run readiness strip explains any limit a run would break before you start. A published model's visitors are not gated by plan limits, because their runs use their own computer and save nothing: the public page shows a time estimate instead (§4.11).
 
 **Per-outcome results.** The Results tab shows a Journey Outcomes section that breaks down completed entities by route (COMPLETE, RENEGE, and other terminal outcomes), with average wait time and average time in system reported separately per route.
 
@@ -721,7 +721,7 @@ Full API reference: `docs/architecture/results-api-design.md`.
 2. Under **What the public sees**, fill in the **Title** (required), a **One-line summary** for the gallery card, a **Description** (what the model is for, what it assumes, how to read its results), a **Category**, a **Licence** and an optional **Cover image URL**.
 3. Under **The release**, choose **Which version the public sees**: a saved version from the Versions tab, or **Snapshot the model as it is now** (taken when you publish). Add **Release notes** if you like.
 4. Under **Provenance**, choose whether to **Show the evidence and assumption register on the public page** (§4.12). The panel shows how much of the model is currently evidenced.
-5. **Can a visitor run it?** tells you whether a visitor's run at the model's default settings fits the published-model limits (up to 500 runs and a run length of 200,000), or warns that it is heavy. Visitors run with the model's own experiment defaults: number of runs, run length, warm-up and seed. To change them, change the experiment defaults and save a new version.
+5. **Can a visitor run it?** tells you whether a visitor can run the model at its default settings (a model error or an impossible run length blocks it), or warns that it is heavy. Visitors run with the model's own experiment defaults: number of runs, run length, warm-up and seed — and visitors cannot change them. Public runs have no plan or run limits because they happen in the visitor's own browser and save nothing; the page shows a time estimate instead.
 6. Under **What a visitor can change**, tick the parameters visitors may adjust and give each an optional **Visitor label**, **Minimum** and **Maximum**. These are separate from the Business view settings.
 7. Tick **I understand this model becomes publicly readable** and click **Publish**. **Copy public link** copies the page's address (`…#/published/<model id>`).
 
@@ -739,13 +739,21 @@ Publishing is blocked while the model has errors in Model Health. A warning appe
 
 **Your other published models** lists the rest of your publications with their status, each with a **Withdraw** button.
 
-**What visitors see.** The **Explore published** gallery (Model Library header, or `#/published`) lists every published model with search and a category filter, no account needed. A model's page shows its title, summary, category, author, publication date and release, then:
+**What visitors see.** The **Explore published** gallery (Model Library header, or `#/published`) lists every published model with search and a category filter, no account needed. A model's page shows its title, summary, category, author, publication date and release, and opens on **Explore**, with **About this model** one click away.
 
-- **The model**: a read-only diagram.
-- **Run it**: **Run this model** opens the run panel with the settings you exposed, each with its standard value and your bounds. **Run the simulation** runs the replications in the visitor's browser; nothing is sent to you and nothing changes your model or run history. Afterwards the visitor sees the full Results view (per-section numbers, pathways, queue and resource tables, charts and statistics) and can **Download report** as HTML. Public pages never call an AI service.
+**Explore** is the working surface:
+
+- **The model**: the flow map. **▶ Watch it run** plays one illustrative run on the map — queue lengths, busy servers, next arrivals, container levels and a clock — with pause, step, speed and reset. Click any element, or pick it from **Inspect an element…**, for a plain-English description and (after a run) its own numbers.
+- **Settings you can change**: the settings you exposed, each with its standard value, a slider and a number box within your bounds. Visitors cannot change runs, seed, run length or warm-up — those come from your release.
+- **Run it**: a time estimate appears before running. **Run the simulation** runs the replications in the visitor's browser; nothing is sent to you and nothing changes your model or run history. Each run is kept as a chip — the first is the **Baseline** — so visitors can switch between attempts and **Compare with baseline**.
+- **Results**: plain-English outcome cards, goal pass/fail chips when the model has goals, and **All charts and tables** (per-section numbers, pathways, queue and resource tables, charts and statistics), plus **Download report** as HTML and **Copy link to these settings**. A settings link carries only the exposed parameter values (keyed by parameter) and the Flow version — never results, a grid, the seed or screen state; opening it shows the settings and waits for **Re-run this result**, which re-runs in the visitor's browser.
+- Nothing a visitor runs is saved anywhere. Public pages never call an AI service.
+
+**About this model** holds the documentation:
+
 - **What this model is**: your description.
 - **How it's organised**: the sections and their descriptions, when the model has sections.
-- **Where the numbers come from** and **The register**: the coverage figure and the evidence and assumptions, when you chose to include them.
+- **Where the numbers come from** and **The register**: the coverage figure and the evidence and assumptions, when you chose to include them, plus **This release** notes and **Cite this model** with the licence.
 
 **Open in Flow** in the page header opens the model in the app. A visitor can open it there only if they have access to the model itself (it is Public, or they are a collaborator); otherwise they land in their own library.
 

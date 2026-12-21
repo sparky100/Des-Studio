@@ -14,7 +14,7 @@ import { useTheme } from "./shared/ThemeContext.jsx";
 import { useToast } from "./shared/ToastContext.jsx";
 import { enumerateSweepableParams } from "../engine/sweep-params.js";
 import { coverageSummary } from "../engine/backing-links.js";
-import { checkPublishedRun } from "../engine/published-run-check.js";
+import { checkPublicRun } from "../engine/published-run-check.js";
 import { validateModel } from "../engine/validation.js";
 import { createVersion, fetchModelSchedules, getNextVersion, listVersions } from "../db/models.js";
 import {
@@ -94,7 +94,7 @@ export function PublishPanel({ model, modelId, userId, validation, onClose }) {
   const visitorRun = useMemo(() => {
     if (!releaseModel) return null;
     try {
-      return checkPublishedRun(releaseModel, buildPublishedSchedulesMap(schedules));
+      return checkPublicRun(releaseModel, buildPublishedSchedulesMap(schedules));
     } catch {
       return null;
     }
@@ -450,8 +450,7 @@ export function PublishPanel({ model, modelId, userId, validation, onClose }) {
               A visitor would not be able to run this model at its default settings
               ({visitorRun.settings.replications} runs
               {visitorRun.settings.maxSimTime ? ` of ${visitorRun.settings.maxSimTime} time units` : ""}):
-              {" "}{visitorRun.admission.hardErrors[0].message} Change the run length or the number of runs
-              in the model's experiment defaults, then save a new version.
+              {" "}{visitorRun.admission.hardErrors[0].message} Fix the model or its run defaults, then save a new version.
             </InfoBox>
           ) : visitorRun.admission.warnings.some(w => w.code === "RA8") ? (
             <InfoBox color={C.amber}>

@@ -1,9 +1,13 @@
-// ui/public/PublicModelPage.jsx — a published model's public page (ADR-025).
+// ui/public/PublicModelPage.jsx — a published model's public page (ADR-025,
+// ADR-027).
 //
-// This is the page a stranger opens. It is NOT the app: no editor, no tabs,
-// no run history, no owner's other models. It shows the model as a
-// published work — what it is, what it assumes, where its numbers come from,
-// which release it is, and how to cite it.
+// This is the page a stranger opens. It is NOT the app: no editor, no tabs
+// to edit, no run history, no owner's other models. It shows the model as a
+// published work in two modes:
+//   Explore — the live, inspectable model, the settings the author exposed,
+//             the working simulator and its outcome-first results.
+//   About   — what the model is, what it assumes, where its numbers come
+//             from, which release it is, and how to cite it.
 //
 // The thing that makes it different from every other DES tool's public page
 // is the register: the evidence and assumptions behind the model, and how
@@ -12,11 +16,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { fetchPublishedModel, licenceLabel } from "../../db/published.js";
 import { coverageSummary, recordDisplayName } from "../../engine/backing-links.js";
-import { Btn } from "../shared/components.jsx";
 import { useTheme } from "../shared/ThemeContext.jsx";
 import { PublicNotFound, PublicShell } from "./publicChrome.jsx";
 import { PublicSimulator } from "./PublicSimulator.jsx";
-import { PublicDiagram } from "./PublicDiagram.jsx";
+import { parseResultLink } from "./resultLinks.js";
 
 const SANS = "Inter,'Segoe UI',Arial,sans-serif";
 
@@ -65,10 +68,10 @@ export function summariseSections(model) {
 }
 
 export function PublicModelPage({ modelId, onBack, onOpenInFlow }) {
-  const { C, FONT } = useTheme();
+  const { C } = useTheme();
   const [status, setStatus] = useState("loading");
   const [payload, setPayload] = useState(null);
-  const [simulating, setSimulating] = useState(false);
+  const [mode, setMode] = useState("explore");
 
   const load = useCallback(async () => {
     if (!modelId) { setStatus("missing"); return; }
@@ -92,6 +95,15 @@ export function PublicModelPage({ modelId, onBack, onOpenInFlow }) {
     if (!payload.registers) return null;
     return coverageSummary({ ...payload.model, ...payload.registers }, { schedules: payload.schedules || [] });
   }, [payload]);
+
+  // A result link carries settings only (ADR-027): encoded parameter values
+  // keyed by path, an experiment id and a build fingerprint. The simulator
+  // reconciles them against this release and never auto-runs.
+  const sharedLink = useMemo(() => {
+    if (typeof window === "undefined") return null;
+    const parsed = parseResultLink(window.location.hash);
+    return parsed && parsed.modelId === modelId ? parsed : null;
+  }, [modelId]);
 
   if (status === "loading") {
     return (
@@ -135,9 +147,15 @@ export function PublicModelPage({ modelId, onBack, onOpenInFlow }) {
     background: C.panel, border: `1px solid ${C.border}`, borderRadius: 10, padding: 16,
   };
 
+  const tabStyle = active => ({
+    background: "transparent", border: "none", borderBottom: `2px solid ${active ? C.accent : "transparent"}`,
+    color: active ? C.text : C.muted, fontFamily: SANS, fontSize: 13, fontWeight: active ? 700 : 500,
+    padding: "8px 4px", marginRight: 16, cursor: "pointer",
+  });
+
   return (
     <PublicShell onBack={onBack} onOpenInFlow={onOpenInFlow ? () => onOpenInFlow(modelId) : undefined}>
-      <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
+      <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
 
         {/* Title and identity */}
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
@@ -183,144 +201,66 @@ export function PublicModelPage({ modelId, onBack, onOpenInFlow }) {
           </div>
         </div>
 
-        {/* The model at a glance, then run it */}
-        <div style={panel}>
-          <div style={{ fontSize: 10, color: C.muted, fontFamily: SANS, letterSpacing: 1.2, fontWeight: 700, marginBottom: 8 }}>
-            THE MODEL
-          </div>
-          <PublicDiagram model={p.model} />
+        {/* Modes: Explore (the working surface) and About (the document) */}
+        <div role="tablist" aria-label="Model views" style={{ borderBottom: `1px solid ${C.border}`, display: "flex" }}>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === "explore"}
+            onClick={() => setMode("explore")}
+            style={tabStyle(mode === "explore")}
+          >
+            Explore
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === "about"}
+            onClick={() => setMode("about")}
+            style={tabStyle(mode === "about")}
+          >
+            About this model
+          </button>
         </div>
 
-        {/* Run it */}
-        <div style={panel}>
-          <div style={{ fontSize: 10, color: C.muted, fontFamily: SANS, letterSpacing: 1.2, fontWeight: 700, marginBottom: 8 }}>
-            RUN IT
-          </div>
-          {simulating ? (
-            <PublicSimulator
-              payload={p}
-              onClose={() => setSimulating(false)}
-            />
-          ) : (
-            <>
-              <div style={{ fontSize: 12, color: C.muted, fontFamily: SANS, lineHeight: 1.6, marginBottom: 10 }}>
-                The model runs in your browser — nothing is sent to the publisher, and your changes to the
-                settings below do not affect their copy.
-              </div>
-              <Btn variant="primary" onClick={() => setSimulating(true)}>Run this model</Btn>
-            </>
-          )}
-        </div>
-
-        {/* What this model is */}
-        {p.description && (
-          <div style={panel}>
-            <div style={{ fontSize: 10, color: C.muted, fontFamily: SANS, letterSpacing: 1.2, fontWeight: 700, marginBottom: 8 }}>
-              WHAT THIS MODEL IS
-            </div>
-            <div style={{ fontSize: 13, color: C.text, fontFamily: SANS, lineHeight: 1.75, whiteSpace: "pre-wrap" }}>
-              {p.description}
-            </div>
+        {mode === "explore" && (
+          <div role="tabpanel" aria-label="Explore">
+            <PublicSimulator payload={p} sharedLink={sharedLink} />
           </div>
         )}
 
-        {/* How it's organised */}
-        {sectionSummaries.length > 0 && (
-          <div style={panel}>
-            <div style={{ fontSize: 10, color: C.muted, fontFamily: SANS, letterSpacing: 1.2, fontWeight: 700, marginBottom: 10 }}>
-              HOW IT&apos;S ORGANISED
-            </div>
-            <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-              {sectionSummaries.map(sec => (
-                <div key={sec.id} style={{ borderLeft: `3px solid ${sec.color || C.accent}`, paddingLeft: 10 }}>
-                  <div style={{ fontSize: 13, fontWeight: 700, color: C.text, fontFamily: SANS }}>{sec.name}</div>
-                  {sec.description && (
-                    <div style={{ fontSize: 12, color: C.text, fontFamily: SANS, lineHeight: 1.6, marginTop: 2 }}>
-                      {sec.description}
-                    </div>
-                  )}
-                  {sec.counts && (
-                    <div style={{ fontSize: 11, color: C.muted, fontFamily: SANS, marginTop: 2 }}>{sec.counts}</div>
-                  )}
+        {mode === "about" && (
+          <div role="tabpanel" aria-label="About this model" style={{ display: "flex", flexDirection: "column", gap: 18 }}>
+
+            {/* What this model is */}
+            {p.description && (
+              <div style={panel}>
+                <div style={{ fontSize: 10, color: C.muted, fontFamily: SANS, letterSpacing: 1.2, fontWeight: 700, marginBottom: 8 }}>
+                  WHAT THIS MODEL IS
                 </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* Where the numbers come from — a fact about the model, not its headline */}
-        {coverage && coverage.total > 0 && (evidence.length > 0 || assumptions.length > 0) && (
-          <div style={{ ...panel, display: "flex", flexDirection: "column", gap: 6 }}>
-            <div style={{ fontSize: 10, color: C.muted, fontFamily: SANS, letterSpacing: 1.2, fontWeight: 700 }}>
-              WHERE THE NUMBERS COME FROM
-            </div>
-            <div style={{ fontSize: 13, color: C.text, fontFamily: SANS, lineHeight: 1.6 }}>
-              {coverage.percentEvidenced}% of this model is backed by a source you can check
-              <span style={{ color: C.muted }}>
-                {" "}({coverage.evidenced} evidenced, {coverage.assumed} assumption only, {coverage.unbacked} not backed).
-              </span>
-            </div>
-          </div>
-        )}
-
-        {/* The register */}
-        {registers && (evidence.length > 0 || assumptions.length > 0) && (
-          <div style={panel}>
-            <div style={{ fontSize: 10, color: C.muted, fontFamily: SANS, letterSpacing: 1.2, fontWeight: 700, marginBottom: 10 }}>
-              THE REGISTER
-            </div>
-
-            {evidence.length > 0 && (
-              <div style={{ marginBottom: assumptions.length > 0 ? 16 : 0 }}>
-                <div style={{ fontSize: 12, fontWeight: 700, color: C.text, fontFamily: SANS, marginBottom: 6 }}>
-                  Evidence ({evidence.length})
-                </div>
-                <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                  {evidence.map(ev => (
-                    <div key={ev.id} style={{
-                      borderLeft: `2px solid ${C.green}66`, paddingLeft: 10,
-                    }}>
-                      <div style={{ fontSize: 12, fontWeight: 700, color: C.text, fontFamily: SANS, lineHeight: 1.6 }}>
-                        {recordDisplayName(ev)}
-                      </div>
-                      {ev.description && ev.description !== recordDisplayName(ev) && (
-                        <div style={{ fontSize: 12, color: C.text, fontFamily: SANS, lineHeight: 1.6 }}>
-                          {ev.description}
-                        </div>
-                      )}
-                      <div style={{ fontSize: 11, color: C.muted, fontFamily: SANS, marginTop: 3 }}>
-                        {EVIDENCE_TYPE_LABELS[ev.type] || ev.type}
-                        {ev.source ? ` · ${ev.source}` : ""}
-                        {ev.dateCaptured ? ` · captured ${ev.dateCaptured}` : ""}
-                      </div>
-                    </div>
-                  ))}
+                <div style={{ fontSize: 13, color: C.text, fontFamily: SANS, lineHeight: 1.75, whiteSpace: "pre-wrap" }}>
+                  {p.description}
                 </div>
               </div>
             )}
 
-            {assumptions.length > 0 && (
-              <div>
-                <div style={{ fontSize: 12, fontWeight: 700, color: C.text, fontFamily: SANS, marginBottom: 6 }}>
-                  Assumptions ({assumptions.length})
+            {/* How it's organised */}
+            {sectionSummaries.length > 0 && (
+              <div style={panel}>
+                <div style={{ fontSize: 10, color: C.muted, fontFamily: SANS, letterSpacing: 1.2, fontWeight: 700, marginBottom: 10 }}>
+                  HOW IT&apos;S ORGANISED
                 </div>
-                <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                  {assumptions.map(a => (
-                    <div key={a.id} style={{
-                      borderLeft: `2px solid ${a.contested ? C.amber : C.border}`, paddingLeft: 10,
-                    }}>
-                      <div style={{ fontSize: 12, fontWeight: 700, color: C.text, fontFamily: SANS, lineHeight: 1.6 }}>
-                        {recordDisplayName(a)}
-                      </div>
-                      {a.text && a.text !== recordDisplayName(a) && (
-                        <div style={{ fontSize: 12, color: C.text, fontFamily: SANS, lineHeight: 1.6 }}>
-                          {a.text}
+                <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                  {sectionSummaries.map(sec => (
+                    <div key={sec.id} style={{ borderLeft: `3px solid ${sec.color || C.accent}`, paddingLeft: 10 }}>
+                      <div style={{ fontSize: 13, fontWeight: 700, color: C.text, fontFamily: SANS }}>{sec.name}</div>
+                      {sec.description && (
+                        <div style={{ fontSize: 12, color: C.text, fontFamily: SANS, lineHeight: 1.6, marginTop: 2 }}>
+                          {sec.description}
                         </div>
                       )}
-                      {a.contested && (
-                        <div style={{ fontSize: 11, color: C.amber, fontFamily: SANS, marginTop: 3, fontWeight: 700 }}>
-                          Contested — reasonable people could disagree
-                        </div>
+                      {sec.counts && (
+                        <div style={{ fontSize: 11, color: C.muted, fontFamily: SANS, marginTop: 2 }}>{sec.counts}</div>
                       )}
                     </div>
                   ))}
@@ -328,44 +268,126 @@ export function PublicModelPage({ modelId, onBack, onOpenInFlow }) {
               </div>
             )}
 
-            {contested.length > 0 && (
-              <div style={{ fontSize: 11, color: C.amber, fontFamily: SANS, marginTop: 12, lineHeight: 1.6 }}>
-                This model contains {contested.length} contested assumption{contested.length !== 1 ? "s" : ""}. A
-                disagreement about {contested.length !== 1 ? "them" : "it"} is a disagreement about the results.
+            {/* Where the numbers come from — a fact about the model, not its headline */}
+            {coverage && coverage.total > 0 && (evidence.length > 0 || assumptions.length > 0) && (
+              <div style={{ ...panel, display: "flex", flexDirection: "column", gap: 6 }}>
+                <div style={{ fontSize: 10, color: C.muted, fontFamily: SANS, letterSpacing: 1.2, fontWeight: 700 }}>
+                  WHERE THE NUMBERS COME FROM
+                </div>
+                <div style={{ fontSize: 13, color: C.text, fontFamily: SANS, lineHeight: 1.6 }}>
+                  {coverage.percentEvidenced}% of this model is backed by a source you can check
+                  <span style={{ color: C.muted }}>
+                    {" "}({coverage.evidenced} evidenced, {coverage.assumed} assumption only, {coverage.unbacked} not backed).
+                  </span>
+                </div>
               </div>
             )}
+
+            {/* The register */}
+            {registers && (evidence.length > 0 || assumptions.length > 0) && (
+              <div style={panel}>
+                <div style={{ fontSize: 10, color: C.muted, fontFamily: SANS, letterSpacing: 1.2, fontWeight: 700, marginBottom: 10 }}>
+                  THE REGISTER
+                </div>
+
+                {evidence.length > 0 && (
+                  <div style={{ marginBottom: assumptions.length > 0 ? 16 : 0 }}>
+                    <div style={{ fontSize: 12, fontWeight: 700, color: C.text, fontFamily: SANS, marginBottom: 6 }}>
+                      Evidence ({evidence.length})
+                    </div>
+                    <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                      {evidence.map(ev => (
+                        <div key={ev.id} style={{
+                          borderLeft: `2px solid ${C.green}66`, paddingLeft: 10,
+                        }}>
+                          <div style={{ fontSize: 12, fontWeight: 700, color: C.text, fontFamily: SANS, lineHeight: 1.6 }}>
+                            {recordDisplayName(ev)}
+                          </div>
+                          {ev.description && ev.description !== recordDisplayName(ev) && (
+                            <div style={{ fontSize: 12, color: C.text, fontFamily: SANS, lineHeight: 1.6 }}>
+                              {ev.description}
+                            </div>
+                          )}
+                          <div style={{ fontSize: 11, color: C.muted, fontFamily: SANS, marginTop: 3 }}>
+                            {EVIDENCE_TYPE_LABELS[ev.type] || ev.type}
+                            {ev.source ? ` · ${ev.source}` : ""}
+                            {ev.dateCaptured ? ` · captured ${ev.dateCaptured}` : ""}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {assumptions.length > 0 && (
+                  <div>
+                    <div style={{ fontSize: 12, fontWeight: 700, color: C.text, fontFamily: SANS, marginBottom: 6 }}>
+                      Assumptions ({assumptions.length})
+                    </div>
+                    <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                      {assumptions.map(a => (
+                        <div key={a.id} style={{
+                          borderLeft: `2px solid ${a.contested ? C.amber : C.border}`, paddingLeft: 10,
+                        }}>
+                          <div style={{ fontSize: 12, fontWeight: 700, color: C.text, fontFamily: SANS, lineHeight: 1.6 }}>
+                            {recordDisplayName(a)}
+                          </div>
+                          {a.text && a.text !== recordDisplayName(a) && (
+                            <div style={{ fontSize: 12, color: C.text, fontFamily: SANS, lineHeight: 1.6 }}>
+                              {a.text}
+                            </div>
+                          )}
+                          {a.contested && (
+                            <div style={{ fontSize: 11, color: C.amber, fontFamily: SANS, marginTop: 3, fontWeight: 700 }}>
+                              Contested — reasonable people could disagree
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {contested.length > 0 && (
+                  <div style={{ fontSize: 11, color: C.amber, fontFamily: SANS, marginTop: 12, lineHeight: 1.6 }}>
+                    This model contains {contested.length} contested assumption{contested.length !== 1 ? "s" : ""}. A
+                    disagreement about {contested.length !== 1 ? "them" : "it"} is a disagreement about the results.
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Release notes */}
+            {p.release_notes && (
+              <div style={panel}>
+                <div style={{ fontSize: 10, color: C.muted, fontFamily: SANS, letterSpacing: 1.2, fontWeight: 700, marginBottom: 8 }}>
+                  THIS RELEASE
+                </div>
+                <div style={{ fontSize: 13, color: C.text, fontFamily: SANS, lineHeight: 1.75, whiteSpace: "pre-wrap" }}>
+                  {p.release_notes}
+                </div>
+              </div>
+            )}
+
+            {/* Citation and licence */}
+            <div style={panel}>
+              <div style={{ fontSize: 10, color: C.muted, fontFamily: SANS, letterSpacing: 1.2, fontWeight: 700, marginBottom: 8 }}>
+                CITE THIS MODEL
+              </div>
+              <div style={{
+                fontSize: 12, color: C.text, fontFamily: "'JetBrains Mono','Fira Code',monospace", lineHeight: 1.7,
+                background: C.bg, border: `1px solid ${C.border}`, borderRadius: 6, padding: 10,
+              }}>
+                {citation}
+              </div>
+              <div style={{ fontSize: 11, color: C.muted, fontFamily: SANS, marginTop: 8 }}>
+                {p.licence === "all-rights-reserved"
+                  ? "All rights reserved."
+                  : `Licence: ${licenceLabel(p.licence)}.`}
+              </div>
+            </div>
           </div>
         )}
-
-        {/* Release notes */}
-        {p.release_notes && (
-          <div style={panel}>
-            <div style={{ fontSize: 10, color: C.muted, fontFamily: SANS, letterSpacing: 1.2, fontWeight: 700, marginBottom: 8 }}>
-              THIS RELEASE
-            </div>
-            <div style={{ fontSize: 13, color: C.text, fontFamily: SANS, lineHeight: 1.75, whiteSpace: "pre-wrap" }}>
-              {p.release_notes}
-            </div>
-          </div>
-        )}
-
-        {/* Citation and licence */}
-        <div style={panel}>
-          <div style={{ fontSize: 10, color: C.muted, fontFamily: SANS, letterSpacing: 1.2, fontWeight: 700, marginBottom: 8 }}>
-            CITE THIS MODEL
-          </div>
-          <div style={{
-            fontSize: 12, color: C.text, fontFamily: FONT, lineHeight: 1.7,
-            background: C.bg, border: `1px solid ${C.border}`, borderRadius: 6, padding: 10,
-          }}>
-            {citation}
-          </div>
-          <div style={{ fontSize: 11, color: C.muted, fontFamily: SANS, marginTop: 8 }}>
-            {p.licence === "all-rights-reserved"
-              ? "All rights reserved."
-              : `Licence: ${licenceLabel(p.licence)}.`}
-          </div>
-        </div>
       </div>
     </PublicShell>
   );

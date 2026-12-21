@@ -1336,6 +1336,24 @@ This is why Task 1 of Sprint 1 (removing `new Function()`) is classified as a se
 
 **Rule:** The original public model's run history and metrics MUST NOT be affected by non-owner executions via the fork mechanism.
 
+### 16.6 Published Surface — Public Simulator Rules (ADR-022, ADR-025, ADR-027)
+
+**Rule:** Public runs and published experiments are not gated by plan/tier budgets — they run in the visitor's browser and write nothing to the database. Show a time estimate, progress and cancel; keep only non-termination safety ceilings, worded as safety stops.
+
+**Rule:** Visitor results are never persisted. Result links encode settings only — exposed parameter values keyed by parameter path, experiment id when any, and the release/build fingerprint — never results, sweep grids, seed or tab/UI state. Values are clamped/validated against the release on open; unknown paths are dropped and flagged; opening a link shows the settings and baseline and re-runs only on an explicit click.
+
+**Rule:** Visitor run settings (replications, seed, duration, warmup) are locked to the published release defaults.
+
+**Rule:** The baseline result is computed in the owner's browser at publish time, trimmed (aggregates, CIs, goal outcomes, tables, coarse-grid series; no per-replication/entity detail), and stored only inside the pinned release snapshot in `published_models.public_payload`. It is labelled "recorded at publish" and distinguished from a visitor's live re-run.
+
+**Rule:** Published scenarios, featured experiments, headline metrics and goal visibility are snapshotted with the release, validated server-side in `publish_model()`, and may only reference exposed settings and the fixed experiment menu (Test a range, Which setting matters most, Compare scenarios, Two-setting map). No free-text or scripted experiment definitions.
+
+**Rule:** Adding a field to `public_payload` is a deliberate whitelist change (ADR-025/ADR-027) requiring server-side validation, the payload contract test update (`tests/db/published-models.test.js` / `MODEL_JSON_FIELDS`) and DB round-trip tests. The public page renders payload additions defensively.
+
+**Rule:** The public page stays a visitor bench (Explore / About), not a read-only copy of the app.
+
+**Tracking:** Implementation plan with progress status lives at `docs/plans/published-simulator-workbench-plan.md`.
+
 ---
 
 ## 17. Architectural Decision Records (ADRs)
@@ -1436,6 +1454,7 @@ This prevents silent architectural drift — the most common way AI-assisted pro
 | ADR-015 | Model versioning as explicit milestones | Accepted | Sprint 68 | §21, §23 |
 | ADR-016 | Separate timetable schedule data from core model JSON | Accepted | Sprint 73 | §15, §7.4 |
 | ADR-026 | Four-tier end-to-end testing strategy | Accepted | Sprint 100 | §2, §12.3, §12.9, §13 |
+| ADR-027 | Published simulator as an experiment bench (payload, baseline, experiments, links) | Accepted | Sprint 101 (planned) | §15, §16.6 |
 
 ---
 

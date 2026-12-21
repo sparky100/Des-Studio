@@ -29,6 +29,20 @@ page, execute the DES simulation locally and download a report. Draft settings
 do not alter an existing public release; republishing replaces it explicitly.
 Deployment requires the publication migrations and live security acceptance.
 
+The published page follows ADR-027 (first phase shipped): it opens on an
+**Explore** surface — a live, inspectable map ("Watch it run" for one
+illustrative run, plain-English element details and post-run element numbers),
+slider/number controls bounded by the author's ranges, a time estimate before
+running, the first run kept as a baseline with later attempts kept as chips and
+comparable, plain-English outcome cards with goal pass/fail chips, and a
+settings-only result link (parameter values by path plus Flow version; opening
+it shows the settings and re-runs only on click). **About this model** holds the
+description, organisation, evidence register, release notes and citation.
+Visitors cannot change runs, seed, run length or warm-up; visitor runs are never
+persisted, and public runs are not gated by plan/tier budgets (time is the only
+cost). Sweeps, sensitivity, scenario comparison and author-curated experiment
+snapshots follow in later ADR-027 phases.
+
 **Version:** 7.8.0  
 **Date:** 2026-10-29  
 **Sprint baseline:** Sprint 99 (preemption, PR #571), plus the 2026-08 expert-review remediation work and published-model releases (PR #613)  

@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { TEMPLATES } from "../../../src/engine/templates.js";
 
@@ -88,5 +88,95 @@ describe("public simulation", () => {
     expect(screen.getByRole("button", { name: "Cancel" })).toBeInTheDocument();
     view.unmount();
     expect(runner.cancel).toHaveBeenCalledOnce();
+  });
+
+  it("keeps the first run as a baseline and compares a later attempt against it", () => {
+    render(<PublicSimulator payload={makePayload()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Run the simulation" }));
+    act(() => runner.options.onComplete([{ result: { summary: { served: 10, total: 10, avgWait: 4, servedRatio: 1 } } }]));
+    expect(screen.getByRole("button", { name: /show results: baseline/i })).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Servers"), { target: { value: "2" } });
+    fireEvent.blur(screen.getByLabelText("Servers"));
+    fireEvent.click(screen.getByRole("button", { name: "Run again" }));
+    act(() => runner.options.onComplete([{ result: { summary: { served: 7, total: 7, avgWait: 6, servedRatio: 1 } } }]));
+
+    // Both attempts stay; the active one replaces the display.
+    expect(screen.getByRole("button", { name: /show results: baseline/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /show results: run 1/i })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /compare with baseline/i }));
+    const table = screen.getByRole("table", { name: /comparison with baseline/i });
+    expect(table).toHaveTextContent(/People served/);
+    expect(table).toHaveTextContent(/-3/);
+    expect(table).toHaveTextContent(/\+2\.0/);
+  });
+
+  it("shows goal outcomes as plain pass/fail chips", () => {
+    const payload = makePayload();
+    payload.model.goals = [{ metric: "summary.avgWait", operator: "<", target: 5, label: "Wait under 5" }];
+    render(<PublicSimulator payload={payload} />);
+    fireEvent.click(screen.getByRole("button", { name: "Run the simulation" }));
+    act(() => runner.options.onComplete([{ result: { summary: { served: 10, total: 10, avgWait: 2 } } }]));
+    expect(screen.getByText(/Met: Wait under 5/)).toBeInTheDocument();
+  });
+
+  it("applies shared link values, flags unknown ones and waits for a click to re-run", () => {
+    const payload = makePayload();
+    payload.model_id = "m1";
+    render(<PublicSimulator
+      payload={payload}
+      sharedLink={{ values: { "entityTypes.et_srv.count": 4, "ghost.path": 2 }, fingerprint: "old-build" }}
+    />);
+    const shared = screen.getByRole("region", { name: /shared settings/i });
+    expect(shared).toHaveTextContent(/Servers:\s*4/);
+    expect(shared).toHaveTextContent(/standard 1/);
+    expect(screen.getByText(/no longer exist/i)).toBeInTheDocument();
+    expect(screen.getByText(/different version of Flow/i)).toBeInTheDocument();
+    // Opening a link never auto-runs.
+    expect(runner.options).toBeNull();
+    expect(screen.getByLabelText("Servers")).toHaveValue(4);
+    fireEvent.click(screen.getByRole("button", { name: /re-run this result/i }));
+    expect(runner.options).not.toBeNull();
+  });
+
+  it("clamps shared link values to the release's bounds", () => {
+    const payload = makePayload();
+    payload.model_id = "m1";
+    render(<PublicSimulator payload={payload} sharedLink={{ values: { "entityTypes.et_srv.count": 99 } }} />);
+    expect(screen.getByLabelText("Servers")).toHaveValue(5);
+  });
+
+  it("offers a slider bounded by the release's range and keeps it in step with the number input", () => {
+    render(<PublicSimulator payload={makePayload()} />);
+    const slider = screen.getByRole("slider", { name: /servers slider/i });
+    expect(slider).toHaveAttribute("min", "1");
+    expect(slider).toHaveAttribute("max", "5");
+    fireEvent.change(slider, { target: { value: "3" } });
+    expect(screen.getByLabelText("Servers")).toHaveValue(3);
+  });
+
+  it("copies a link to the current settings keyed by parameter path", async () => {
+    const writeText = vi.fn().mockResolvedValue();
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    const payload = makePayload();
+    payload.model_id = "m1";
+    render(<PublicSimulator payload={payload} />);
+    fireEvent.change(screen.getByLabelText("Servers"), { target: { value: "2" } });
+    fireEvent.blur(screen.getByLabelText("Servers"));
+    fireEvent.click(screen.getByRole("button", { name: /copy link to these settings/i }));
+    await waitFor(() => expect(writeText).toHaveBeenCalled());
+    const url = writeText.mock.calls[0][0];
+    expect(url).toContain("#/published/m1?");
+    expect(decodeURIComponent(url)).toContain("entityTypes.et_srv.count");
+    expect(screen.getByRole("button", { name: /link copied/i })).toBeInTheDocument();
+  });
+
+  it("lets a visitor watch one illustrative run and return to the map", async () => {
+    render(<PublicSimulator payload={makePayload()} />);
+    fireEvent.click(screen.getByRole("button", { name: /watch it run/i }));
+    expect(await screen.findByRole("button", { name: /back to the map/i })).toBeInTheDocument();
+    expect(screen.getByText(/Watching one illustrative run/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /back to the map/i }));
+    expect(screen.getByRole("button", { name: /watch it run/i })).toBeInTheDocument();
   });
 });
