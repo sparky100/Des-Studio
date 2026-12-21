@@ -61,6 +61,22 @@ describe('EntityTypeEditor — shift schedules (F7.6)', () => {
     expect(screen.queryByText(/resource · pool \d/i)).not.toBeInTheDocument();
   });
 
+  it('offers a Painter run icon and selects it', () => {
+    const handleChange = vi.fn();
+    render(
+      <EntityTypeEditor
+        types={[{ ...serverType, name: 'Painter' }]}
+        onChange={handleChange}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Expand/i }));
+    const painterButton = screen.getByRole('button', { name: /Painter icon for Painter/i });
+    fireEvent.click(painterButton);
+
+    expect(handleChange.mock.calls[0][0][0].icon).toBe('painter');
+  });
+
   it('renders existing shift rows and locks the first start time', () => {
     const { container } = render(
       <EntityTypeEditor
