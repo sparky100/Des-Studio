@@ -23,10 +23,23 @@ export const BASELINE_SIZE_CAP = 256 * 1024;
 
 const KEPT_FIELDS = [
   "summary", "aggregateStats", "runtimeMetrics", "goalOutcomes",
-  "timeSeries", "waitDist", "sojournDist", "waitByArrival", "perQueue",
+  "timeSeries", "perQueue",
   "phaseCTruncated", "truncatedReplicationCount", "cycleLimitReached",
   "scanLimitReached", "scanLimitReplicationCount",
 ];
+
+// waitDist / sojournDist carry every raw observation in `values` — per-entity
+// detail that does not belong in the published baseline and dominates its
+// size (a simple M/M/1 template's waitDist alone was ~28 KB, waitByArrival
+// ~159 KB). Keep the summary shape (n, mean and percentiles) only.
+function stripDistributionValues(dist) {
+  if (!dist || typeof dist !== "object" || Array.isArray(dist)) return dist;
+  if (Array.isArray(dist.values)) {
+    const { values, ...rest } = dist;
+    return rest;
+  }
+  return Object.fromEntries(Object.entries(dist).map(([key, value]) => [key, stripDistributionValues(value)]));
+}
 
 /** UTF-8 byte length without assuming Buffer (public code runs in browsers). */
 export function baselineByteLength(value) {
@@ -36,7 +49,10 @@ export function baselineByteLength(value) {
 }
 
 /**
- * Keep only the public baseline fields; drop chart series when over the cap.
+ * Keep only the public baseline fields. Drops per-observation detail
+ * (`waitByArrival`, raw `values` arrays in the distributions); if still over
+ * the cap, drops chart series first, then the wait/sojourn distribution
+ * summaries. The caller checks the final size again and refuses over it.
  * @param {Record<string, any>} batch
  * @param {string} engineVersion
  */
@@ -45,10 +61,16 @@ export function trimBaselineBatch(batch, engineVersion = BUILD_FINGERPRINT) {
   for (const field of KEPT_FIELDS) {
     if (batch?.[field] !== undefined) trimmed[field] = batch[field];
   }
+  if (batch?.waitDist !== undefined) trimmed.waitDist = stripDistributionValues(batch.waitDist);
+  if (batch?.sojournDist !== undefined) trimmed.sojournDist = stripDistributionValues(batch.sojournDist);
   trimmed._experiment_config = batch?._experiment_config;
   trimmed.engine_version = engineVersion;
   if (baselineByteLength(trimmed) > BASELINE_SIZE_CAP && trimmed.timeSeries !== undefined) {
     delete trimmed.timeSeries;
+  }
+  if (baselineByteLength(trimmed) > BASELINE_SIZE_CAP) {
+    delete trimmed.waitDist;
+    delete trimmed.sojournDist;
   }
   return trimmed;
 }
