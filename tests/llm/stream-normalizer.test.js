@@ -4,6 +4,11 @@ import {
   normaliseJsonPayload,
   normaliseProviderStream,
 } from "../../supabase/functions/llm-proxy/streamNormalizer.ts";
+import {
+  JSON_PAYLOAD_FIXTURES,
+  PROVIDER_STREAM_FIXTURES,
+  canonicalSse,
+} from "../fixtures/provider-streams/fixtures.js";
 
 function byteStream(text, sizes = [1, 2, 4, 7, 3]) {
   const bytes = new TextEncoder().encode(text);
@@ -135,5 +140,29 @@ describe("llm-proxy stream normalisation", () => {
     expect(extractProviderResponseText({ delta: "Hi" })).toBe("Hi");
     expect(extractProviderResponseText({ delta: { text: "Hi" } })).toBe("Hi");
     expect(extractProviderResponseText({ candidates: [{ content: { parts: [{ text: "Hi" }] } }] })).toBe("Hi");
+  });
+
+  it.each(PROVIDER_STREAM_FIXTURES)("shared provider fixture $id is stable across chunk boundaries", async (fixture) => {
+    const expected = canonicalSse(fixture.expected);
+    const bytes = new TextEncoder().encode(fixture.raw);
+    expect(await collect(normaliseProviderStream(byteStream(fixture.raw, [1]))), `${fixture.id}: 1-byte chunks`).toBe(expected);
+    expect(await collect(normaliseProviderStream(byteStream(fixture.raw, [bytes.length]))), `${fixture.id}: whole payload`).toBe(expected);
+    for (let split = 1; split < bytes.length; split += 1) {
+      const stream = new ReadableStream({
+        start(controller) {
+          controller.enqueue(bytes.slice(0, split));
+          controller.enqueue(bytes.slice(split));
+          controller.close();
+        },
+      });
+      expect(
+        await collect(normaliseProviderStream(stream)),
+        `${fixture.id}: split at byte ${split}`,
+      ).toBe(expected);
+    }
+  });
+
+  it.each(JSON_PAYLOAD_FIXTURES)("shared non-SSE JSON fixture $id normalises consistently", (fixture) => {
+    expect(normaliseJsonPayload(fixture.payload)).toEqual(fixture.expected);
   });
 });

@@ -88,7 +88,7 @@ test.describe("Study and Experiment persistence", () => {
 
     // Full browser reload, reopen, load the saved Study back, and re-run it.
     await page.reload();
-    await page.getByText("Model Library").waitFor({ timeout: 20_000 });
+    await page.getByRole("heading", { name: "Model Library" }).waitFor({ timeout: 20_000 });
     await openSavedModel(page, "M/M/1 Queue");
     await goToSection(page, "Run");
     await page.getByRole("button", { name: "Studies", exact: true }).click();
@@ -169,7 +169,7 @@ test.describe("Study and Experiment persistence", () => {
 
     // Reload, reopen, Load the experiment, and run it.
     await page.reload();
-    await page.getByText("Model Library").waitFor({ timeout: 20_000 });
+    await page.getByRole("heading", { name: "Model Library" }).waitFor({ timeout: 20_000 });
     await openSavedModel(page, "M/M/1 Queue");
     await goToSection(page, "Run");
     await page.getByRole("button", { name: "Experiments", exact: true }).click();

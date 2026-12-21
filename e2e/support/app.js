@@ -32,7 +32,7 @@ export async function signIn(page, account) {
   await page.getByPlaceholder("Email").fill(account.email);
   await page.getByPlaceholder("Password").fill(account.password);
   await page.getByRole("button", { name: "Sign In", exact: true }).last().click();
-  await page.getByText("Model Library").waitFor({ timeout: 20_000 });
+  await page.getByRole("heading", { name: "Model Library" }).waitFor({ timeout: 20_000 });
   await dismissWelcome(page);
 }
 

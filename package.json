@@ -29,7 +29,10 @@
     "bench:timing:stress": "node tests/engine/perf_timing.js --stress",
     "e2e:build": "vite build",
     "e2e:serve": "vite preview --port 4173 --strictPort",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:e2e:visual": "playwright test --config playwright.visual.config.js",
+    "test:e2e:visual:update": "playwright test --config playwright.visual.config.js --update-snapshots",
+    "test:staging": "node scripts/staging-smoke.mjs"
   },
   "dependencies": {
     "@dagrejs/dagre": "^3.0.0",
