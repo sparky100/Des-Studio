@@ -1,4 +1,4 @@
-import { render } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { SweepChart } from "../../../src/ui/execute/SweepViews.jsx";
 
@@ -24,6 +24,14 @@ describe("SweepChart y-axis clamping", () => {
     for (const label of tickLabels) {
       expect(label.startsWith("-")).toBe(false);
     }
+  });
+
+  it("labels the shaded band as a 95% CI half-width with the replication count", () => {
+    render(
+      <SweepChart results={negativeLowerBoundResults} metric="summary.avgWait" paramLabel="Servers" />
+    );
+
+    expect(screen.getByText(/Shaded band = 95% CI half-width \(n = 5 replications per point\)/i)).toBeInTheDocument();
   });
 
   it("does not clamp a metric that can legitimately go negative (totalCost)", () => {

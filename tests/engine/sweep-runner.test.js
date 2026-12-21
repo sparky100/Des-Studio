@@ -155,7 +155,7 @@ describe("runSweep", () => {
     expect(results[0].value).toBe(2);
   });
 
-  test("assigns unique seeds per sweep point", async () => {
+  test("reuses the same seed block for every sweep point (common random numbers)", async () => {
     const results = await new Promise((resolve, reject) => {
       runSweep({
         model, paramConfig, min: 1, max: 3, step: 1, replications: 2, baseSeed: 42,
@@ -163,9 +163,10 @@ describe("runSweep", () => {
       });
     });
 
-    expect(results[0].seed).toBe(42);
-    expect(results[1].seed).toBe(10042);
-    expect(results[2].seed).toBe(20042);
+    expect(results.map((r) => r.seed)).toEqual([42, 42, 42]);
+    for (const pt of results) {
+      expect(pt.replications.map((r) => r.seed)).toEqual([42, 43]);
+    }
   });
 
   test("pointResult does not include pointModel", async () => {
@@ -213,7 +214,7 @@ describe("run2DSweep", () => {
     }
   });
 
-  test("assigns unique seeds per grid point (baseSeed + pointIndex * 10000)", async () => {
+  test("reuses the same seed block for every grid point (common random numbers)", async () => {
     const points = [];
     await new Promise((resolve, reject) => {
       run2DSweep({
@@ -223,7 +224,7 @@ describe("run2DSweep", () => {
           { min: 1, max: 2, step: 1 },
           { min: 10, max: 20, step: 10 },
         ],
-        replications: 1,
+        replications: 2,
         baseSeed: 7,
         onPointComplete: (pt) => points.push(pt),
         onError: reject,
@@ -231,11 +232,10 @@ describe("run2DSweep", () => {
       });
     });
 
-    const seeds = points.map(p => p.seed).sort((a, b) => a - b);
-    expect(seeds[0]).toBe(7);          // pointIndex 0
-    expect(seeds[1]).toBe(10007);      // pointIndex 1
-    expect(seeds[2]).toBe(20007);      // pointIndex 2
-    expect(seeds[3]).toBe(30007);      // pointIndex 3
+    expect(points.map((p) => p.seed)).toEqual([7, 7, 7, 7]);
+    for (const pt of points) {
+      expect(pt.replications.map((r) => r.seed)).toEqual([7, 8]);
+    }
   });
 
   test("calls onPointComplete for each grid point", async () => {
@@ -334,16 +334,18 @@ describe("runSampledStudy", () => {
     }
   });
 
-  test("assigns unique seeds per point (baseSeed + pointIndex * 10000)", async () => {
+  test("reuses the same seed block for every sampled point (common random numbers)", async () => {
     const results = await new Promise((resolve, reject) => {
       runSampledStudy({
-        model, parameters, points: 3, replications: 1, baseSeed: 5,
+        model, parameters, points: 3, replications: 2, baseSeed: 5,
         onError: reject, onComplete: resolve,
       });
     });
 
-    const seeds = results.map(r => r.seed).sort((a, b) => a - b);
-    expect(seeds).toEqual([5, 10005, 20005]);
+    expect(results.map((r) => r.seed)).toEqual([5, 5, 5]);
+    for (const pt of results) {
+      expect(pt.replications.map((r) => r.seed)).toEqual([5, 6]);
+    }
   });
 
   test("calls onPointComplete for each sampled point", async () => {

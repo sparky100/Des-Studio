@@ -522,6 +522,8 @@ This gives 6 staff day shift, 4 staff night shift (6 × 0.67 = 4.02 → 4).
 
 Each study has a **Study name**, an **Objective** KPI and a **Direction** (minimise or maximise). Two points can be compared as scenarios (**Scenario comparison**, Cell A vs Cell B in 2D). On Sampled and Sequential results, **Promote to Experiment** turns a point into a saved Experiment. The Simulation Assistant can propose a study; it loads here with **AI proposal loaded** and its rationale.
 
+**Same seeds at every point (common random numbers):** every point runs the same seed block (`baseSeed`, `baseSeed + 1`, ... for the chosen number of replications), so point-to-point differences come from the parameter change rather than a different random stream. On sweep results, the ± figure under each 2D cell and the shaded band on a 1D chart are the 95% CI half-width; the caption reports the number of replications per point.
+
 ### Experiments
 
 **Access:** Run → **Experiments** ("Saved run configurations to replay or compare"). **+ New Experiment** takes a **Name**, **Description**, run settings and **Parameter overrides**; it pre-fills any current **🎛 Adjust parameters** changes. Each saved experiment has **Load** (apply its run settings and overrides to the Run view, discarding stale ad-hoc adjustments), **Run**, **Edit** (shows the experiment's own saved settings and overrides) and **Clone**. **Save as Experiment…** in **🎛 Adjust parameters** seeds a new one from the current ad-hoc changes. Requires sign-in.
