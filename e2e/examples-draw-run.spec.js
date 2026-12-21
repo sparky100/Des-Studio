@@ -34,10 +34,10 @@ test.describe("Examples: Draw cards and Run", () => {
 
     await expect(page.getByText("Child waits for Elf", { exact: true })).toBeVisible();
     await expect(page.getByText("Child waits for Photographer", { exact: true })).toBeVisible();
-    await expect(page.getByText("Exp(mean=2)", { exact: true })).toBeVisible();
-    await expect(page.getByText("gives up after Tri(8, 15, 25)", { exact: true })).toBeVisible();
-    await expect(page.getByText("Tri(1.5, 2, 2.5)", { exact: true })).toBeVisible();
-    await expect(page.getByText("Tri(1.2, 1.8, 2.4)", { exact: true })).toBeVisible();
+    await expect(page.getByText("arrives every ~2 min on average", { exact: true })).toBeVisible();
+    await expect(page.getByText("gives up after 8\u201325 min, usually 15", { exact: true })).toBeVisible();
+    await expect(page.getByText("takes 1.5\u20132.5 min, usually 2", { exact: true })).toBeVisible();
+    await expect(page.getByText("takes 1.2\u20132.4 min, usually 1.8", { exact: true })).toBeVisible();
     await expect(page.getByText("Child exits", { exact: true })).toBeVisible();
 
     const visitElfNodes = page.locator(".react-flow__node").filter({ hasText: "Visit Elf" });
@@ -75,8 +75,8 @@ test.describe("Examples: Draw cards and Run", () => {
     await expect(page.getByText("Gift waits for Toy Maker", { exact: true })).toBeVisible();
     await expect(page.getByText("Gift waits for Painter", { exact: true })).toBeVisible();
     await expect(page.getByText("Adds Gift to Build Queue", { exact: true })).toBeVisible();
-    await expect(page.getByText("Exp(mean=3)", { exact: true })).toBeVisible();
-    await expect(page.getByText("Tri(2, 3, 4)", { exact: true })).toBeVisible();
+    await expect(page.getByText("arrives every ~3 min on average", { exact: true })).toBeVisible();
+    await expect(page.getByText("takes 2\u20134 min, usually 3", { exact: true })).toBeVisible();
     await expect(page.getByText("2 routes", { exact: true })).toBeVisible();
   });
 });

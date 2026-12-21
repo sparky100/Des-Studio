@@ -4,7 +4,7 @@
 // showed `Exp` (unstamped mean) and `σ=undefined` before #630.
 import { describe, expect, it } from "vitest";
 import { DISTRIBUTIONS } from "../../src/engine/distributions.js";
-import { formatDistributionDescription, formatDistributionLabel } from "../../src/model/distributionFormat.js";
+import { formatDistributionDescription, formatDistributionLabel, formatDistributionSummary } from "../../src/model/distributionFormat.js";
 
 // A distinct value per registry parameter key. All values are strings, as
 // model_json stores distribution parameters.
@@ -101,6 +101,21 @@ describe("distribution registry contract", () => {
       const schedules = [{ dist: type, distParams: params }];
       expect(formatDistributionLabel(schedules), `${type} label`).toBe(label);
       expect(formatDistributionDescription(schedules), `${type} description`).toMatch(description);
+    }
+  });
+
+  it("gives every registry distribution a plain-English card summary in every mode", () => {
+    const schedulesFor = (type) => {
+      if (NO_PARAM_CASES[type]) return [{ dist: type, distParams: NO_PARAM_CASES[type].params }];
+      const params = Object.fromEntries(DISTRIBUTIONS[type].params.map(param => [param, SAMPLE_VALUES[param]]));
+      return [{ dist: type, distParams: params }];
+    };
+    for (const type of registryTypes) {
+      for (const mode of ["arrival", "duration", "patience"]) {
+        const summary = formatDistributionSummary(schedulesFor(type), { mode, timeUnit: "minutes" });
+        expect(summary, `${type} ${mode} summary`).toBeTruthy();
+        expect(summary, `${type} ${mode} summary must not show undefined`).not.toContain("undefined");
+      }
     }
   });
 

@@ -107,22 +107,22 @@ describe("examples smoke suite", () => {
     });
     expect(nodeByTypeLabel(graph, "queue", "Photo Queue")).toMatchObject({
       sublabel: "Child waits for Photographer",
-      detail: "gives up after Tri(8, 15, 25)",
+      detail: "gives up after 8\u201325 min, usually 15",
       badges: ["PRIORITY", "reneges"],
     });
     expect(nodeByTypeLabel(graph, "source", "Child Arrives")).toMatchObject({
       sublabel: "Adds Child to Grotto Queue",
-      detail: "Exp(mean=2)",
+      detail: "arrives every ~2 min on average",
       badges: [],
     });
     expect(nodeByTypeLabel(graph, "activity", "Visit Elf")).toMatchObject({
       sublabel: "Elf",
-      detail: "Tri(1.5, 2, 2.5)",
+      detail: "takes 1.5\u20132.5 min, usually 2",
       badges: [],
     });
     expect(nodeByTypeLabel(graph, "activity", "Take Photo")).toMatchObject({
       sublabel: "Photographer",
-      detail: "Tri(1.2, 1.8, 2.4)",
+      detail: "takes 1.2\u20132.4 min, usually 1.8",
       badges: [],
     });
     expect(nodeByTypeLabel(graph, "sink", "Photo Done").sublabel).toBe("Child exits");
@@ -149,17 +149,17 @@ describe("examples smoke suite", () => {
     expect(nodeByTypeLabel(graph, "queue", "Paint Queue").sublabel).toBe("Gift waits for Painter");
     expect(nodeByTypeLabel(graph, "source", "Gift Arrives")).toMatchObject({
       sublabel: "Adds Gift to Build Queue",
-      detail: "Exp(mean=3)",
+      detail: "arrives every ~3 min on average",
       badges: [],
     });
     expect(nodeByTypeLabel(graph, "activity", "Build Gift")).toMatchObject({
       sublabel: "Toy Maker",
-      detail: "Tri(2, 3, 4)",
+      detail: "takes 2\u20134 min, usually 3",
       badges: [],
     });
     expect(nodeByTypeLabel(graph, "activity", "Paint Gift")).toMatchObject({
       sublabel: "Painter",
-      detail: "Tri(1.5, 2, 2.5)",
+      detail: "takes 1.5\u20132.5 min, usually 2",
       badges: ["2 routes"],
     });
     expect(nodeByTypeLabel(graph, "sink", "Paint Done").sublabel).toBe("Gift exits directly");
