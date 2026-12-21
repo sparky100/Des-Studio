@@ -48,6 +48,9 @@ describe("trimBaselineBatch", () => {
       aggregateStats: { "summary.served": { mean: 4.3 } },
       goalOutcomes: [{ label: "Wait", status: "met" }],
       timeSeries: [{ t: 0, wip: 0 }],
+      waitDist: { "Waiting Room": { n: 2, mean: 1.5, p50: 1, p90: 2, values: [1, 2] } },
+      sojournDist: { n: 2, mean: 1.5, values: [1, 2] },
+      waitByArrival: [{ t: 0, wait: 1 }, { t: 1, wait: 2 }],
       _model_snapshot: { huge: true },
       replications: [{ raw: "must not travel" }],
       aggregate: "drop",
@@ -58,6 +61,26 @@ describe("trimBaselineBatch", () => {
     expect(trimmed).not.toHaveProperty("_model_snapshot");
     expect(trimmed).not.toHaveProperty("replications");
     expect(trimmed).not.toHaveProperty("aggregate");
+    // Per-observation detail never travels: no per-arrival points, no raw value arrays.
+    expect(trimmed).not.toHaveProperty("waitByArrival");
+    expect(trimmed.waitDist["Waiting Room"]).toEqual({ n: 2, mean: 1.5, p50: 1, p90: 2 });
+    expect(trimmed.sojournDist).toEqual({ n: 2, mean: 1.5 });
+  });
+
+  it("is not pushed over the cap by per-arrival observations from a normal template-sized run", () => {
+    const waitByArrival = Array.from({ length: 12000 }, (_, i) => ({ t: i, totalWait: i, queue: "Waiting Room" }));
+    const trimmed = trimBaselineBatch({
+      summary: { served: 1000, total: 1000, avgWait: 2 },
+      aggregateStats: { "summary.avgWait": { mean: 2, halfWidth: 0.1 } },
+      runtimeMetrics: { replications: 10 },
+      waitByArrival,
+      waitDist: { "Waiting Room": { n: 1000, mean: 2, p50: 2, values: Array.from({ length: 1000 }, () => 2) } },
+      timeSeries: [{ t: 0, wip: 0 }],
+      _experiment_config: { seed: 1, replications: 10 },
+    }, "dev");
+    expect(baselineByteLength(trimmed)).toBeLessThanOrEqual(BASELINE_SIZE_CAP);
+    expect(trimmed).not.toHaveProperty("waitByArrival");
+    expect(trimmed.timeSeries).toBeDefined();
   });
 
   it("drops chart series first when the snapshot would exceed the 256 KB cap", () => {
