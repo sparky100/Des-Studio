@@ -11,11 +11,14 @@ const SCANS_PER_SECOND = 150000;
  */
 export function estimatePublicRun(complexityEstimate, replications = 1) {
   const runs = Math.max(1, Number(replications) || 1);
-  const totalScans = Number(complexityEstimate?.totalEstimatedScans);
   const perRepScans = Number(complexityEstimate?.estimatedCEventScans);
-  const scans = Number.isFinite(totalScans) && totalScans > 0
-    ? totalScans
-    : (Number.isFinite(perRepScans) && perRepScans > 0 ? perRepScans * runs : 0);
+  const totalScans = Number(complexityEstimate?.totalEstimatedScans);
+  // Prefer scans per replication × the runs being estimated, so an experiment
+  // with more points/replications than the release defaults is costed
+  // correctly; fall back to the estimator's whole-run total.
+  const scans = Number.isFinite(perRepScans) && perRepScans > 0
+    ? perRepScans * runs
+    : (Number.isFinite(totalScans) && totalScans > 0 ? totalScans : 0);
   const seconds = scans > 0 ? Math.max(0.2, scans / SCANS_PER_SECOND) : 0;
   return { runs, seconds, long: seconds >= 10 };
 }

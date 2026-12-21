@@ -158,6 +158,44 @@ export function buildComparisonRows(baseline, active, baselineReps = 1, activeRe
 }
 
 /**
+ * Multi-column comparison for the "Compare scenarios" experiment: the
+ * baseline plus each named scenario (ADRs: visitor-saved attempts now, author
+ * presets in Phase 3). Each column carries the value and its signed change
+ * from the baseline.
+ * @param {Record<string, any>} baseline
+ * @param {Array<{ name: string, batch: Record<string, any>, reps?: number }>} scenarios
+ * @param {number} [baselineReps]
+ */
+export function buildScenarioComparison(baseline, scenarios = [], baselineReps = 1) {
+  const rows = [];
+  for (const row of COMPARE_ROWS) {
+    const base = metricValue(baseline, row.key, baselineReps);
+    const anyPresent = Number.isFinite(Number(base)) && Number(base) !== 0
+      || scenarios.some(scenario => {
+        const value = metricValue(scenario.batch, row.key, scenario.reps || 1);
+        return Number.isFinite(Number(value)) && Number(value) !== 0;
+      });
+    if (row.optional && !anyPresent) continue;
+    const columns = scenarios.map(scenario => {
+      const value = metricValue(scenario.batch, row.key, scenario.reps || 1);
+      const hasDelta = Number.isFinite(Number(base)) && Number.isFinite(Number(value));
+      return {
+        valueText: Number.isFinite(Number(value)) ? row.format(Number(value)) : "—",
+        deltaText: hasDelta ? row.deltaFormat(Number(value) - Number(base)) : "—",
+      };
+    });
+    if (row.optional && !columns.some(column => column.valueText !== "—") && base === 0) continue;
+    rows.push({
+      key: row.key,
+      label: row.label,
+      baselineText: Number.isFinite(Number(base)) ? row.format(Number(base)) : "—",
+      columns,
+    });
+  }
+  return rows;
+}
+
+/**
  * Goal pass/fail chips from a completed attempt's stored outcomes.
  * @param {Record<string, any>|null|undefined} batch
  */

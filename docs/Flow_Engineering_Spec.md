@@ -46,6 +46,21 @@ respects reduced-motion by starting paused. Element inspection lives in
 `PublicElementInspector.jsx`; outcome cards, baseline-vs-attempt comparison
 and goal chips in `publicOutcomes.js`; kept attempts are in-memory only.
 
+Phase 2 adds the fixed experiment menu. `src/engine/published-experiments.js`
+(pure) derives a sweep range/bounds from an exposed parameter (author min/max,
+or derived around the current value; integer settings are rounded and capacity
+floors respected), ranks one-at-a-time sensitivity rows, counts experiment runs,
+formats experiment-link ids (`range:<path>`, `map:<pathA>|<pathB>`,
+`sensitivity`, `scenarios`) and builds the range CSV. `PublicExperiments.jsx`
+drives the existing `runSweep` / `run2DSweep` runners with the release's locked
+run settings and `collectTimeSeries: false`; each experiment shows a time
+estimate (`estimatePublicRun`, per-replication scans × runs), supports cancel
+and keeps partial results (`onPointComplete`). Scenarios are visitor-saved
+references to recorded attempts in session state — nothing persisted. Links
+carry the experiment id only; the grid is re-derived from the release on open,
+and opening never auto-runs. `buildScenarioComparison()` in `publicOutcomes.js`
+builds the multi-column scenario table.
+
 **Version:** 7.6.0  
 **Date:** 2026-10-29  
 **Note:** package.json version is 0.9.0-Beta; this document uses an internal engineering version number.  
