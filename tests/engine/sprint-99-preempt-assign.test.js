@@ -1,5 +1,5 @@
 // Sprint 99 Phase 2 — ASSIGN(Queue, ServerType, PREEMPT[, Criterion][, Policy][, MAX:n][, MINSERVICE:t]).
-// See docs/reviews/sprint-99-preemption-plan.md and src/engine/preemptAssign.js.
+// See src/engine/preemptAssign.js.
 import { describe, expect, it } from "vitest";
 import { buildEngine } from "../../src/engine/index.js";
 import { parsePreemptOptions, preemptRankAttrs } from "../../src/engine/preemptAssign.js";

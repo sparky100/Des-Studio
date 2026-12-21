@@ -14,9 +14,6 @@
   - benchmark-style templates include `mm1`, `port-berth`, `data-center`, `fast-food`, `surgical-suite`
 - Existing performance docs found:
   - `docs/performance-envelope.md`
-  - `docs/analysis/des-run-complexity-estimator.md`
-  - `docs/reviews/sprint-72-performance-optimisation-plan.md`
-  - `docs/reviews/sprint-72-performance-optimisation-closure.md`
 - Existing runtime metrics found:
   - engine runtime counters in `src/engine/index.js`
   - saved `runtimeMetrics` in run records via `src/ui/execute/index.jsx` and `src/db/models.js`

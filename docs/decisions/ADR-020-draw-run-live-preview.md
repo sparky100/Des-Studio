@@ -8,7 +8,7 @@
 
 ## Context
 
-The 2026-08 UX review (`docs/reviews/expert-review-2026-08-ux.md`) rated the app 7.5/10 and, in follow-up discussion with the product owner, identified a fundamental — not incremental — gap: **building and executing a model are three separate rooms.** A modeller edits in Design (Draw canvas or the twelve form tabs), then walks to Run to find out whether the model behaves as intended, then to Results to see what happened. Feedback is batch, not continuous.
+The 2026-08 UX review rated the app 7.5/10 and, in follow-up discussion with the product owner, identified a fundamental — not incremental — gap: **building and executing a model are three separate rooms.** A modeller edits in Design (Draw canvas or the twelve form tabs), then walks to Run to find out whether the model behaves as intended, then to Results to see what happened. Feedback is batch, not continuous.
 
 The engine, uniquely for a project this size, already has the raw capability to close that loop: it is fast (7–33ms for a `maxSimTime≈50` run — see Benchmarks below), stateless/pure (`buildEngine()` has zero side effects — no Supabase calls, no persistence), and already drives a genuinely live per-tick feed (`ExecutePanel`'s Auto Run: `setInterval(doStep, 40–400ms)` → `engine.step()` → `snap` → `ExecuteCanvas`). The gap is not engine capability; it is that nothing wires an edit on the Draw canvas to a running preview.
 

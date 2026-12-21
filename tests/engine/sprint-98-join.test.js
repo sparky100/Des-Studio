@@ -1,7 +1,6 @@
 // Sprint 98 — JOIN(Queue, TargetQueue): fork/join rendezvous for SPLIT
-// families, closing the last correctness-level Group B gap from
-// docs/reviews/macro-library-ui-coverage-audit.md ("SPLIT has no JOIN
-// counterpart"). Every scenario here exercises the full
+// families, closing the last correctness-level Group B gap ("SPLIT has no
+// JOIN counterpart"). Every scenario here exercises the full
 // SPLIT → parallel branches → JOIN round trip through the real engine —
 // the lineage JOIN consumes is always produced by an actual SPLIT firing
 // in the same run, never hand-constructed on fixture entities.

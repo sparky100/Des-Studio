@@ -1,5 +1,5 @@
 -- Proposed migration only — not applied by this task.
--- Purpose: improve run-history and share-link lookup paths for DES Studio.
+-- Purpose: improve run-history and share-link lookup paths for Flow.
 
 begin;
 

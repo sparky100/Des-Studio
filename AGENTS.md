@@ -1,15 +1,14 @@
 # simmodlr — AGENTS.md
 *Architectural contract for all Codex sessions. Read this file in full before writing any code.*
-*Last updated: 2026-12-21 | Reflects: ADR-026 four-tier end-to-end testing strategy (unit · in-process integration · Playwright browser E2E · live-service contracts) and Sprint 100 completion (Phases 0–4; closure report `docs/reviews/sprint-100-e2e-confidence-closure-report.md`). Sprint 99 complete — preemption correctness and preempt-and-assign `ASSIGN(Queue, ServerType, PREEMPT, …)` (PR #571). Sprint 89 (inline probabilistic-branch editing) and Sprint 86 (calendar scheduling — ADR-018) also shipped.*
+*Last updated: 2026-12-21 | Reflects: ADR-026 four-tier end-to-end testing strategy (unit · in-process integration · Playwright browser E2E · live-service contracts) and Sprint 100 completion (Phases 0–4). Sprint 99 complete — preemption correctness and preempt-and-assign `ASSIGN(Queue, ServerType, PREEMPT, …)` (PR #571). Sprint 89 (inline probabilistic-branch editing) and Sprint 86 (calendar scheduling — ADR-018) also shipped.*
 
 **Agent routing:** See `opencode.json` for agent profiles (build, plan, explore, code-reviewer, test-runner, ui-polish, db-migrate, security-audit, docs) and `.opencode/skills/` for reusable workflows. Use `@<agent-name>` to invoke a subagent.
 
 **Current sprint tracking:**
-- Latest completed sprint plan: `docs/reviews/sprint-100-e2e-confidence-plan.md` — End-to-End Confidence: four-tier testing strategy, live DB/RLS integration, Playwright browser E2E, streaming contracts and staging smoke (ADR-026; Phases 0–4 complete; closure report `docs/reviews/sprint-100-e2e-confidence-closure-report.md`)
-- Previous sprint plan: `docs/reviews/sprint-99-preemption-plan.md` — Preemption correctness and preempt-and-assign `ASSIGN(Queue, ServerType, PREEMPT, …)` (shipped; PR #571)
-- Older sprint plan: `docs/reviews/sprint-89-probabilistic-routing-canvas-edit-plan.md` — Visual Designer inline probabilistic-branch editing (shipped)
-- Active work queue: `docs/reviews/expert-review-2026-08-remediation-register.md` — consolidated, prioritised remediation items from the 2026-08 expert reviews (ux / functionality / code)
-- Build plan / Roadmap: `docs/DES_Studio_Build_Plan.md`
+- Latest completed sprint: Sprint 100 — End-to-End Confidence: four-tier testing strategy, live DB/RLS integration, Playwright browser E2E, streaming contracts and staging smoke (ADR-026; Phases 0–4 complete)
+- Previous sprint: Sprint 99 — Preemption correctness and preempt-and-assign `ASSIGN(Queue, ServerType, PREEMPT, …)` (shipped; PR #571)
+- Older sprint: Sprint 89 — Visual Designer inline probabilistic-branch editing (shipped)
+- Sprint plans, closure reports, expert reviews and the build plan are maintained privately outside this public repository.
 
 ---
 
@@ -709,7 +708,7 @@ The following invariants are non-negotiable and must be maintained across all en
 
 ### 10.1 Audit Tracker
 
-Historical record of the original audit findings — all rows below are now resolved (✓). For current open work, use `docs/reviews/expert-review-2026-08-remediation-register.md`.
+Historical record of the original audit findings — all rows below are now resolved (✓).
 
 | # | Severity | File | Issue | Sprint |
 |---|---|---|---|---|
@@ -1233,7 +1232,7 @@ npm run build                        # Production build — must pass before spr
 npm run preview                      # Preview production build locally
 ```
 
-**Dev tooling, not wired into any script or CI job:** `fallow` (devDependency) is a clone-detection tool, invoked ad hoc via `npx fallow dupes` or `npx fallow health` when auditing for duplicated code (see `docs/reviews/sprint-81-deduplication-plan.md` for the last run's findings). It isn't part of `npm test`/`lint`/`build` — run it manually if you want a fresh duplication report.
+**Dev tooling, not wired into any script or CI job:** `fallow` (devDependency) is a clone-detection tool, invoked ad hoc via `npx fallow dupes` or `npx fallow health` when auditing for duplicated code. It isn't part of `npm test`/`lint`/`build` — run it manually if you want a fresh duplication report.
 
 ---
 
@@ -1540,16 +1539,13 @@ UI / UX
 | Platform roles and user settings, with SaaS/LLM follow-ons | `docs/decisions/ADR-008-platform-roles-saas-llm-configuration.md` | Before adding admin features, user settings, tenancy/workspace logic, or LLM provider configuration |
 | Incremental TypeScript adoption | `docs/decisions/ADR-009-typescript-reassessment.md` | Before adding TypeScript tooling or beginning schema-heavy/domain-boundary refactors |
 | Schedule data separation | `docs/decisions/ADR-016-schedule-data-separation.md` | Before touching `model_schedules`, `resolveInlineSchedules`, or `buildEngine` schedule options |
-| Build plan with sprint features and prompts | `docs/DES_Studio_Build_Plan.md` | Start of every sprint — read current sprint section |
 | Results API design spec | `docs/architecture/results-api-design.md` | Before implementing `supabase/functions/results-api/` or any endpoint that reads `simulation_runs` or `sweeps` |
-| Sprint 82 plan | `docs/reviews/sprint-82-plan.md` | Before implementing Results API or LLM Export Bundle |
-| Full codebase audit findings | `docs/AUDIT.md` | When investigating a known issue — check audit ref before changing |
 
 ---
 
 ## 20. Sprint History
 
-See `docs/DES_Studio_Build_Plan.md` for the full sprint-by-sprint roadmap. Latest completed sprint details below.
+Latest completed sprint details below.
 
 | Sprint | Status | Completed | Description |
 |---|---|---|---|
@@ -1618,7 +1614,7 @@ See `docs/DES_Studio_Build_Plan.md` for the full sprint-by-sprint roadmap. Lates
 
 **Latest completed — Sprint 99 (Preemption, PR #571):** Phase 1 correctness for all interruptions (PREEMPT, FAIL, MTBF/MTTR, shift close) — stale completions never fire, stage records gain `serviceSegments`/`interruptions`, remaining time honoured for every distribution, preemptive-priority analytic benchmark. Phase 2: `ASSIGN(Queue, ServerType, PREEMPT, …)` preempt-and-assign, V81, ASSIGN composer option, Priority ED template rewritten.
 
-**Active work — October 2026 roadmap:** Publish Models, then Collapsible Sub-models, with a separate Run-panel layout fix in parallel. Audit and incremental acceptance tracked in `docs/reviews/des-roadmap-publishing.md`. See `docs/DES_Studio_Build_Plan.md`.
+**Active work — October 2026 roadmap:** Publish Models, then Collapsible Sub-models, with a separate Run-panel layout fix in parallel.
 
 **Status:** 🔄 In progress (roadmap items) | Sprint 99 shipped.
 
@@ -1706,7 +1702,7 @@ See `docs/DES_Studio_Build_Plan.md` for the full sprint-by-sprint roadmap. Lates
 | F23.7 Tablet layout refinements | ✅ Complete | Workflow shell, chart grids, history summary, and Model Health use wrapping/flexible layouts for tablet widths. |
 | F23.8 Mobile read/run/results view | ✅ Complete | Phone-width ModelDetail switches to Summary, Validate, Run, Results, and History instead of the full authoring workflow. |
 | F23.9 UI warning cleanup | ✅ Complete | ExecutePanel async test warnings are addressed by controlling async history/settings mocks; table whitespace warnings remain clean in focused tests. |
-| F23.10 Sprint documentation and regression coverage | ✅ Complete | `AGENTS.md` and `docs/DES_Studio_Build_Plan.md` updated; focused UI tests and production build passed. |
+| F23.10 Sprint documentation and regression coverage | ✅ Complete | `AGENTS.md` updated; focused UI tests and production build passed. |
 
 **Sprint 23 exit gate:**
 - Focused tests for Model Health, navigation, Results, run history, Execute, and accessibility pass.
@@ -1818,14 +1814,13 @@ At the end of every sprint, the following documents MUST be reviewed and updated
 
 | Document | What to update |
 |----------|---------------|
-| `AGENTS.md` | Sprint tracking block (current sprint plan/closure/capability guide links), any new architectural rules, any new file paths |
-| `docs/DES_Studio_Build_Plan.md` | Mark completed sprints ✅, update the roadmap diagram, add new sprint entries |
+| `AGENTS.md` | Sprint tracking block (current sprint/capability guide links), any new architectural rules, any new file paths |
 | `docs/capability-gap-analysis.md` | Update the scoring matrix for any gaps closed, add version history entry |
-| `docs/DES_Studio_User_Guide.md` | Add any new user-facing features; update version history table |
-| `docs/DES_Studio_Specification.md` | Update functional specification sections affected by the sprint |
+| `docs/Flow_User_Guide.md` | Add any new user-facing features; update version history table |
+| `docs/Flow_Specification.md` | Update functional specification sections affected by the sprint |
 | `docs/Template Models Guide.md` | Add or update templates if the sprint added modelling capabilities that templates should demonstrate |
-| Sprint plan: `docs/reviews/sprint-NN-plan.md` | Must exist before sprint starts |
-| Sprint closure: `docs/reviews/sprint-NN-closure-report.md` | Must exist before sprint is marked complete |
+| Sprint plan (internal record) | Must exist before sprint starts |
+| Sprint closure (internal record) | Must exist before sprint is marked complete |
 | Sprint capability guide: `docs/sprint-NN-[topic]-guide.md` | Required for any sprint that adds user-facing features |
 
 Failure to complete this checklist means the sprint is not closed.
@@ -2041,9 +2036,9 @@ After any change that affects behaviour, schema, UI, or API, review each of the 
 
 |Document|Update trigger|
 |---|---|
-|`DES_Studio_User_Guide.md`|Any change visible to the end user: new features, renamed controls, changed workflows, new error messages|
-|`DES_Studio_Product_Spec.md`|Any change to product-level capability, scope, or roadmap|
-|`DES_Studio_Engineering_Spec.md`|Any change to engine behaviour, macro signatures, schema, API contracts, or architectural decisions|
+|`Flow_User_Guide.md`|Any change visible to the end user: new features, renamed controls, changed workflows, new error messages|
+|`Flow_Product_Spec.md`|Any change to product-level capability, scope, or roadmap|
+|`Flow_Engineering_Spec.md`|Any change to engine behaviour, macro signatures, schema, API contracts, or architectural decisions|
 |`model-schema-for-llm.md`|Any change to `model_json` structure, validation rules, macro syntax, or LLM-facing schema|
 |In-app help content|Any change to a feature that has corresponding in-app guidance or tooltip text|
 

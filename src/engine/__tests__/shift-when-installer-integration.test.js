@@ -3,7 +3,7 @@
 // expands as more trainees become qualified.
 //
 // No existing heat-pump/installer fixture was found in this repo (searched
-// docs/addition1_entity_model.md, docs/simmodlr_Build_Plan.md, tests/, and
+// docs/addition1_entity_model.md, tests/, and
 // tests/benchmarks/ for "heat pump"/"installer"/"et_installer" — none exist),
 // so this test builds a minimal inline model per the spec's fallback instruction.
 import { describe, expect, test } from 'vitest';

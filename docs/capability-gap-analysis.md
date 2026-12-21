@@ -8,7 +8,6 @@
 > - **26 templates** in `src/engine/templates.js` — not 20.
 > - **There is no `WebSocketAdapter` class.** WebSocket transport lives inside `ActualsStreamAdapter` (`src/engine/adapters/ActualsStreamAdapter.js`); references below to a separate WebSocketAdapter describe that capability, not a distinct file.
 > - The **Distance distribution** (`src/engine/distributions.js`) and **`DistanceRegistryEditor`** (`src/ui/editors/DistanceRegistryEditor.jsx`) partially mitigate the network-flows gap discussed below.
-> - For the verified, current capability inventory see `docs/reviews/expert-review-2026-08-functionality.md`.
 
 **Date:** 2026-05-21 (updated post Sprint 68)
 **Scope:** simmodlr vs SimPy 4.x, AnyLogic 8.x (Process Modelling Library), JaamSim 2024

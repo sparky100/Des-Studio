@@ -1,8 +1,7 @@
 // Sprint 97 — PREEMPT/FINISH victim selection: an optional criterion argument
 // (PRIORITY(attrName), LONGEST, SHORTEST) lets these macros target a specific
 // in-service entity instead of always acting on the first busy server of a
-// type, closing another Group B gap from
-// docs/reviews/macro-library-ui-coverage-audit.md. Omitting the criterion
+// type, closing another Group B gap. Omitting the criterion
 // keeps today's "first busy server" behavior unchanged.
 import { describe, test, expect } from 'vitest';
 import { buildEngine } from '../../src/engine/index.js';

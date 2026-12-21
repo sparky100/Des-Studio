@@ -82,8 +82,7 @@ function CommitField({ label, value, onChange, disabled, transform, placeholder,
 
 // DefinePointer — the canvas's "point to Define" convention for a field Draw
 // intentionally doesn't edit (the Inspector is a deliberate quick-edit
-// subset, not full parity with the Define tabs — see
-// docs/reviews/visual-designer-inspector-review.md). Was previously
+// subset, not full parity with the Define tabs). Was previously
 // duplicated ad hoc per field (delay/advanced-effect/shift-schedule/failure-
 // model boxes); consolidated here so every gap — including balking,
 // reneging, description, and the Source/Sink effect/routing fields — renders

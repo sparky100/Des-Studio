@@ -17,7 +17,7 @@ The last week of fixes shows the pattern:
 | #625 saved Study/Experiment round-trip | Persisted UI state rehydration | Panels mock `src/db/models.js`; save payload and load hydration were never exercised together |
 | #627 weighted Categorical for numeric attributes | Editor capability matrix | Editor tests covered string attributes only; engine support for numeric Categorical was tested separately |
 | #628 AI narrative streaming | Network framing / provider variants | Mocked fetch returned well-formed chunks; `supabase/functions/llm-proxy/index.test.ts` exists but is never run in CI |
-| #629 Explore responsive two-pane | Layout | jsdom has no layout engine: `tests/setup-jsdom.js` stubs `ResizeObserver` and fakes `offsetParent`. `docs/DES_Studio_Product_Spec.md` records "Automated end-to-end tests — Not started" |
+| #629 Explore responsive two-pane | Layout | jsdom has no layout engine: `tests/setup-jsdom.js` stubs `ResizeObserver` and fakes `offsetParent`. `docs/Flow_Product_Spec.md` records "Automated end-to-end tests — Not started" |
 | #630 Draw canvas card info | UI ↔ engine contract drift | `tests/model/distribution-format.test.js` asserted the formatter's stale parameter names (`rate`, `stdDev`) rather than the engine registry's (`mean`, `stddev`) |
 | #626 source schedule wording | Copy drift between surfaces | Each surface tested in isolation |
 
@@ -119,5 +119,5 @@ Every `*.test.*` file must belong to exactly one runner. `scripts/check-test-inv
 
 - Exact date browser E2E becomes a required branch-protection check (after two clean weeks).
 - Dedicated non-production credentials/budget for the nightly staging smoke.
-- Whether to fix the known editor-role RLS write failure (`docs/DES_Studio_Product_Spec.md` §7) within Phase 2 or a follow-up product change.
+- Whether to fix the known editor-role RLS write failure (`docs/Flow_Product_Spec.md` §7) within Phase 2 or a follow-up product change.
 - Whether the scaling benchmark ratio belongs in `soak` under CPU contention or should move to a dedicated benchmark runner / trend archive.
