@@ -220,6 +220,31 @@ describe('ExecutePanel — 2D Parametric Sweep', () => {
     expect(screen.getAllByText('3.1').length).toBeGreaterThanOrEqual(1);
   }, 15000);
 
+  it('labels the cell ± value as a 95% CI half-width with the replication count', async () => {
+    const results = [
+      {
+        valueA: 1, valueB: 10,
+        aggregateStats: {
+          'summary.avgWait': { mean: 5.5, lower: 4.3, upper: 6.7, halfWidth: 1.2, n: 10 },
+        },
+      },
+    ];
+    mockGenerate2DSweepValues.mockReturnValue([{ valueA: 1, valueB: 10 }]);
+    mock2DSweepRunner(results);
+
+    setup2DPanel();
+    await selectParam(0, /server\.count/i);
+    await selectParam(0, /waiting\.capacity/i, 'waiting');
+
+    fireEvent.click(screen.getByRole('button', { name: /run sweep/i }));
+
+    await waitFor(() => expect(screen.getByText('±1.2')).toBeInTheDocument());
+    expect(screen.getByText(/95% CI half-width.*n = 10 replications per point/i)).toBeInTheDocument();
+    const cell = screen.getByText('5.5').parentElement;
+    expect(cell.getAttribute('title')).toContain('95% CI, n=10 replications');
+    expect(cell.getAttribute('title')).toContain('± 1.2');
+  });
+
   it('clicking a cell shows aggregate stats sidebar', async () => {
     const results = [
       { valueA: 1, valueB: 10, aggregateStats: { 'summary.avgWait': { mean: 5.2, n: 3 }, 'summary.avgSvc': { mean: 2.1, n: 3 } } },
