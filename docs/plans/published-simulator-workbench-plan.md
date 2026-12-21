@@ -2,7 +2,7 @@
 
 **ADR:** [ADR-027](../decisions/ADR-027-published-simulator-experiment-bench.md) (amends ADR-025; builds on ADR-022)
 **Created:** 2026-12-21
-**Status:** Phase 1 in progress — 8 of 10 done (P1-9 UI/unit tests done, new Playwright Explore journey still to add/verify; P1-10 docs done)
+**Status:** Phase 1 — 9/10 done (P1-9 UI/unit tests done, new Playwright Explore journey still to add/verify); Phase 2 — 7/8 done (P2-7 engine parity + UI tests done, Playwright sweep journey open)
 
 This plan turns the agreed published-simulator proposal into trackable items. Each item has a status cell; update it as work lands.
 
@@ -29,7 +29,7 @@ This plan turns the agreed published-simulator proposal into trackable items. Ea
 | Phase | Items | Done | Status |
 |---|---|---|---|
 | Phase 1 — Explore, alive, inspectable, links (no schema change) | 10 | 9 | 🔄 P1-9 E2E journey open |
-| Phase 2 — Experiments over exposed settings (no schema change) | 8 | 0 | ⬜ |
+| Phase 2 — Experiments over exposed settings (no schema change) | 8 | 7 | 🔄 P2-7 E2E journey open |
 | Phase 3 — Curated publishing, baseline snapshot, payload amendment | 11 | 0 | ⬜ |
 | Cross-cutting (a11y, performance, optional measurement) | 3 | 0 | ⬜ |
 
@@ -62,14 +62,14 @@ No schema change yet: experiments run on the release's exposed settings with the
 
 | ID | Deliverable | Gate / acceptance | Status | Notes |
 |---|---|---|---|---|
-| P2-1 | **"Test a range" (1-D sweep).** Pick an exposed setting and an outcome, sweep a few points, chart outcome vs setting with confidence bands, data table, CSV export. | Uses `runSweep`/`generateSweepValues`; chart + table + CSV; estimate shown, progress, cancel. | ⬜ | Reuse sweep runner + simple chart; lazy-load experiment UI. |
-| P2-2 | **"Which setting matters most" (sensitivity tornado).** One-at-a-time low/high over a capped subset of exposed settings; ranked bars with outcome axis. | Participating settings capped (default 8) and selectable; estimate reflects run count; handles discrete/integer settings correctly. | ⬜ | No new engine logic. |
-| P2-3 | **"Compare scenarios".** Save an attempt's settings as a named scenario in the visit; side-by-side table with deltas + CIs against baseline. | Works with visitor-saved scenarios now and author presets in Phase 3; in memory only. | ⬜ | Shares comparison view with P1-5. |
-| P2-4 | **"Two-setting map" (2-D sweep).** Two exposed settings on a grid, coloured by chosen outcome; click cell for detail; integer step for capacities; grid capped by time estimate. | Uses `run2DSweep`/`generate2DSweepValues`; grid cap by estimate; cancel + partial results. | ⬜ | |
-| P2-5 | **Experiment timing & partial results.** One consistent pre-run estimate ("total runs, rough time"), warning for long runs, cancel mid-way keeps completed points. | Every experiment kind shows estimate and supports cancel; partial results render without crashing. | ⬜ | Shared experiment runner wrapper. |
-| P2-6 | **Experiment links.** Link encodes experiment id + sender's values + build fingerprint (grid derived from release/experiment definition, never encoded). | Opening an experiment link shows the experiment settings + baseline + "Re-run this result"; no grid data in URL. | ⬜ | Extends P1-8 codec. |
-| P2-7 | **Phase 2 tests.** Integration test proving public sweep output equals in-app sweep output for same model/settings/seed; UI tests for each experiment; Playwright sweep journey. | Parity test + UI tests + journey pass. | ⬜ | |
-| P2-8 | **Phase 2 docs.** User guide + engineering spec experiment sections. | Updated with the feature PRs. | ⬜ | |
+| P2-1 | **"Test a range" (1-D sweep).** Pick an exposed setting and an outcome, sweep a few points, chart outcome vs setting with confidence bands, data table, CSV export. | Uses `runSweep`/`generateSweepValues`; chart + table + CSV; estimate shown, progress, cancel. | ✅ | `PublicExperiments.jsx` + `published-experiments.js` (plan/CSV helpers); `RangeChart`. |
+| P2-2 | **"Which setting matters most" (sensitivity tornado).** One-at-a-time low/high over a capped subset of exposed settings; ranked bars with outcome axis. | Participating settings capped (default 8) and selectable; estimate reflects run count; handles discrete/integer settings correctly. | ✅ | Sequential `runSweep` low/high per selected setting; `buildSensitivityRows` ranked + bars/table. |
+| P2-3 | **"Compare scenarios".** Save an attempt's settings as a named scenario in the visit; side-by-side table with deltas + CIs against baseline. | Works with visitor-saved scenarios now and author presets in Phase 3; in memory only. | ✅ | Save-as-scenario button + scenario chips (rename/remove) in session state; `buildScenarioComparison`. |
+| P2-4 | **"Two-setting map" (2-D sweep).** Two exposed settings on a grid, coloured by chosen outcome; click cell for detail; integer step for capacities; grid capped by time estimate. | Uses `run2DSweep`/`generate2DSweepValues`; grid cap by estimate; cancel + partial results. | ✅ | `run2DSweep`; heat grid + cell detail; values per axis 3/4/5 with time estimate. |
+| P2-5 | **Experiment timing & partial results.** One consistent pre-run estimate ("total runs, rough time"), warning for long runs, cancel mid-way keeps completed points. | Every experiment kind shows estimate and supports cancel; partial results render without crashing. | ✅ | `experimentRunCounts` + `estimatePublicRun` (per-rep scans × runs); `onPointComplete` partial results; cancel notes. |
+| P2-6 | **Experiment links.** Link encodes experiment id + sender's values + build fingerprint (grid derived from release/experiment definition, never encoded). | Opening an experiment link shows the experiment settings + baseline + "Re-run this result"; no grid data in URL. | ✅ | `formatExperimentId`/`parseExperimentId`; `PublicSimulator` passes `sharedLink.experimentId`; opening never auto-runs. |
+| P2-7 | **Phase 2 tests.** Integration test proving public sweep output equals in-app sweep output for same model/settings/seed; UI tests for each experiment; Playwright sweep journey. | Parity test + UI tests + journey pass. | 🔄 | Engine parity test (`tests/engine/published-experiments.test.js` — sweep point matches direct runReplications) + UI tests (`tests/ui/public/public-experiments.test.jsx`) pass. Playwright sweep journey still to add and run against local Supabase. |
+| P2-8 | **Phase 2 docs.** User guide + engineering spec experiment sections. | Updated with the feature PRs. | ✅ | Flow_User_Guide §4.11 Experiments, Flow_Product_Spec, Flow_Engineering_Spec updated. |
 
 **Phase 2 exit gate:** all four experiment kinds run from the public page with estimates, cancel and partial results; experiment links re-run on one click; parity with in-app results proven.
 
@@ -123,3 +123,4 @@ Append a dated line whenever a phase gate is met or a scope decision changes.
 
 - 2026-12-21 — Plan created; all items ⬜ Not started.
 - 2026-12-21 — Phase 1 implemented: P1-1…P1-8 and P1-10 ✅ (Explore/About, live watch + inspector, sliders, kept baseline/attempts + compare, outcome cards + goal chips, time estimate/cancel with no tier gating, settings-only result links). P1-9 🔄 — UI/unit tests added and existing publish-public E2E updated for tabs; the new Playwright Explore journey still needs adding and running against local Supabase. Plan docs updated (User Guide, Product Spec, Engineering Spec).
+- 2026-12-21 — Phase 2 implemented: P2-1…P2-6 and P2-8 ✅ (fixed experiment menu — Test a range with chart/table/CSV, Which setting matters most (cap 8), Compare scenarios with visitor-saved named scenarios, Two-setting map with clickable cells; shared estimate/cancel/partial-results; experiment links carrying experiment id + values + fingerprint, grid never encoded). P2-7 🔄 — engine parity test (public sweep point equals direct runReplications) and UI tests pass; Playwright sweep journey still to add and run against local Supabase. Docs and plan updated.

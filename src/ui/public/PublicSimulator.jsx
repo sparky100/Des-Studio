@@ -41,6 +41,7 @@ import { estimatePublicRun, formatRunEstimate } from "./publicRunEstimate.js";
 import { buildComparisonRows, buildGoalChips, buildHeadlineCards } from "./publicOutcomes.js";
 import { PublicDiagram } from "./PublicDiagram.jsx";
 import { PublicElementInspector } from "./PublicElementInspector.jsx";
+import { PublicExperiments } from "./PublicExperiments.jsx";
 
 const PublicLiveRun = lazy(() => import("./PublicLiveRun.jsx").then(m => ({ default: m.PublicLiveRun })));
 
@@ -138,6 +139,8 @@ export function PublicSimulator({ payload, onClose, sharedLink = null }) {
   });
   const [activeAttemptId, setActiveAttemptId] = useState(() => (payload?.baseline_result?.summary ? "published-baseline" : null));
   const [comparing, setComparing] = useState(false);
+  const [experimentRunning, setExperimentRunning] = useState(false);
+  const [scenarios, setScenarios] = useState([]);
   const [watching, setWatching] = useState(false);
   const [selectedNode, setSelectedNode] = useState(null);
   const [copied, setCopied] = useState(false);
@@ -145,6 +148,7 @@ export function PublicSimulator({ payload, onClose, sharedLink = null }) {
   const cancelRef = useRef(null);
   const runIdRef = useRef(0);
   const attemptIdRef = useRef(0);
+  const scenarioCounterRef = useRef(0);
 
   const attemptsRef = useRef(attempts);
   attemptsRef.current = attempts;
@@ -197,7 +201,7 @@ export function PublicSimulator({ payload, onClose, sharedLink = null }) {
     : 1;
 
   const handleRun = () => {
-    if (running || blocked || schedulesMissing) return;
+    if (running || experimentRunning || blocked || schedulesMissing) return;
     setRunError(null);
     setProgress(null);
     setRunning(true);
@@ -288,15 +292,29 @@ export function PublicSimulator({ payload, onClose, sharedLink = null }) {
     }
   };
 
-  const copyShareLink = async () => {
+  const copyLink = async (experimentId = null) => {
     try {
-      const link = encodeResultLink({ modelId: payload?.model_id || "", values, fingerprint: BUILD_FINGERPRINT });
+      const link = encodeResultLink({
+        modelId: payload?.model_id || "",
+        values,
+        experimentId,
+        fingerprint: BUILD_FINGERPRINT,
+      });
       const url = `${window.location.origin}${window.location.pathname}${link}`;
       await copyText(url);
       setCopied(true);
     } catch {
       setRunError("Could not copy a link to these settings.");
     }
+  };
+  const copyShareLink = () => copyLink(null);
+
+  const saveScenario = () => {
+    if (!activeAttempt || activeAttempt.recorded) return;
+    if (scenarios.some(scenario => scenario.attemptId === activeAttempt.id)) return;
+    const n = scenarioCounterRef.current + 1;
+    scenarioCounterRef.current = n;
+    setScenarios(prev => [...prev, { id: `scenario-${n}`, name: `Scenario ${n}`, attemptId: activeAttempt.id }]);
   };
 
   const downloadReport = async () => {
@@ -505,7 +523,7 @@ export function PublicSimulator({ payload, onClose, sharedLink = null }) {
 
       <div style={panel}>
         <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-          <Btn variant="primary" onClick={handleRun} disabled={running || blocked || schedulesMissing}>
+          <Btn variant="primary" onClick={handleRun} disabled={running || experimentRunning || blocked || schedulesMissing}>
             {running ? "Running…" : activeAttempt && !activeAttempt.recorded ? "Run again" : "Run the simulation"}
           </Btn>
           {running && <Btn small variant="ghost" onClick={() => cancelRef.current?.cancel?.()}>Cancel</Btn>}
@@ -576,7 +594,10 @@ export function PublicSimulator({ payload, onClose, sharedLink = null }) {
             <div style={{ fontSize: 11, color: C.muted, fontFamily: SANS }}>
               {activeAttempt.label}
             </div>
-            <span style={{ marginLeft: "auto" }}>
+            <span style={{ marginLeft: "auto", display: "flex", gap: 6, flexWrap: "wrap" }}>
+              {!activeAttempt.recorded && !scenarios.some(scenario => scenario.attemptId === activeAttempt.id) && (
+                <Btn small variant="ghost" onClick={saveScenario}>Save as scenario</Btn>
+              )}
               <Btn small variant="ghost" onClick={downloadReport} disabled={reporting}>
                 {reporting ? "Preparing report…" : "Download report"}
               </Btn>
@@ -666,6 +687,33 @@ export function PublicSimulator({ payload, onClose, sharedLink = null }) {
             </div>
           </details>
         </div>
+      )}
+
+      {!blocked && !schedulesMissing && (
+        <PublicExperiments
+          model={patched}
+          resolved={resolved}
+          runSettings={{
+            replications: desiredReplications,
+            seed,
+            warmupPeriod,
+            maxSimTime,
+            terminationCondition,
+            complexityEstimate,
+          }}
+          schedulesMap={schedulesMap}
+          attempts={attempts}
+          baselineAttempt={baselineAttempt}
+          activeAttempt={activeAttempt}
+          scenarios={scenarios}
+          onSaveScenario={saveScenario}
+          onRenameScenario={(id, name) => setScenarios(prev => prev.map(scenario => scenario.id === id ? { ...scenario, name } : scenario))}
+          onRemoveScenario={id => setScenarios(prev => prev.filter(scenario => scenario.id !== id))}
+          onCopyExperimentLink={copyLink}
+          initialExperimentId={sharedLink?.experimentId || null}
+          mainRunning={running}
+          onBusyChange={setExperimentRunning}
+        />
       )}
     </div>
   );
