@@ -218,10 +218,16 @@ describe("PublishPanel — can a visitor run it?", () => {
     expect(check.textContent).toMatch(/Visitors can run this model at its default settings/);
   });
 
-  it("warns before publishing when a visitor could not run the model", async () => {
-    renderPanel({ model: { ...model, experimentDefaults: { replications: 501, maxSimTime: 100 } } });
+  it("warns before publishing when a visitor could not run the model at all", async () => {
+    renderPanel({ model: { ...model, experimentDefaults: { replications: 10, maxSimTime: 0 } } });
     const check = await screen.findByTestId("visitor-run-check");
     expect(check.textContent).toMatch(/would not be able to run this model at its default settings/);
-    expect(check.textContent).toMatch(/Number of runs exceeds the published tier limit/);
+    expect(check.textContent).toMatch(/Fix the model or its run defaults/);
+  });
+
+  it("does not block on a plan budget (ADR-027: public runs have no tier limits)", async () => {
+    renderPanel({ model: { ...model, experimentDefaults: { replications: 501, maxSimTime: 100 } } });
+    const check = await screen.findByTestId("visitor-run-check");
+    expect(check.textContent).toMatch(/Visitors can run this model at its default settings/);
   });
 });

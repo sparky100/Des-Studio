@@ -1,9 +1,10 @@
-// The public surfaces (ADR-025) — a published model's page and the gallery.
+// The public surfaces (ADR-025, ADR-027) — a published model's page and the
+// gallery.
 //
 // These are the surfaces a SIGNED-OUT visitor sees, so the tests care about
-// three things above all: that a published model is reachable, that its
-// provenance is shown (the thing no competitor publishes), and that an
-// unavailable model gives no clue whether it exists.
+// three things above all: that a published model is reachable, that it opens
+// on the working Explore surface with its provenance one click away in About,
+// and that an unavailable model gives no clue whether it exists.
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -29,8 +30,16 @@ const modelJson = {
   ],
   stateVariables: [],
   queues: [{ id: 'q1', name: 'Waiting Room', customerType: 'Patient', discipline: 'FIFO' }],
-  bEvents: [{ id: 'b1', name: 'Patient Arrives', effect: ['ARRIVE(Patient, Waiting Room)'], schedules: [] }],
-  cEvents: [],
+  bEvents: [
+    { id: 'b1', name: 'Patient Arrives', scheduledTime: '0', effect: ['ARRIVE(Patient, Waiting Room)'], schedules: [{ eventId: 'b1', dist: 'Exponential', distParams: { mean: '5' } }] },
+    { id: 'b2', name: 'Consultation ends', scheduledTime: '9999', effect: ['COMPLETE()'], schedules: [] },
+  ],
+  cEvents: [{
+    id: 'c1', name: 'Start consultation', priority: 1,
+    condition: 'queue(Waiting Room).length > 0 AND idle(Consultant).count > 0',
+    effect: ['ASSIGN(Waiting Room, Consultant)'],
+    cSchedules: [{ eventId: 'b2', dist: 'Exponential', distParams: { mean: '5' }, useEntityCtx: true }],
+  }],
   containerTypes: [],
   distances: [],
   skills: [],
@@ -73,8 +82,11 @@ const payload = {
   },
 };
 
+const openAbout = () => fireEvent.click(screen.getByRole('tab', { name: /about this model/i }));
+
 beforeEach(() => {
   vi.clearAllMocks();
+  window.history.replaceState(null, '', window.location.pathname);
   published.fetchPublishedModel.mockResolvedValue(payload);
   published.fetchPublishedModelList.mockResolvedValue([]);
   published.buildPublishedSchedulesMap.mockReturnValue({});
@@ -88,21 +100,29 @@ describe('PublicModelPage', () => {
     expect(screen.getAllByText(/by A Consultant/).length).toBeGreaterThan(0);
   });
 
-  it('says where the numbers come from, without making the score the headline', async () => {
+  it('opens on Explore with the working simulator before the documentation', async () => {
     render(<PublicModelPage modelId="m1" onBack={vi.fn()} />);
-    await waitFor(() => expect(screen.getByText(/where the numbers come from/i)).toBeInTheDocument());
-    expect(screen.getByText(/backed by a source you can check/i)).toBeInTheDocument();
+    const explore = await screen.findByRole('tab', { name: /^explore$/i });
+    const about = screen.getByRole('tab', { name: /about this model/i });
+    expect(explore).toHaveAttribute('aria-selected', 'true');
+    expect(about).toHaveAttribute('aria-selected', 'false');
+    expect(screen.getByText('THE MODEL')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /run the simulation/i })).toBeEnabled();
+    // Documentation lives in About — not stacked below the model.
+    expect(screen.queryByText(/what this model is/i)).not.toBeInTheDocument();
   });
 
-  it('shows the model and lets a visitor run it before it explains anything', async () => {
+  it('moves the documentation to the About view, one click away', async () => {
     render(<PublicModelPage modelId="m1" onBack={vi.fn()} />);
-    await screen.findByRole('button', { name: /run this model/i }, { timeout: 5000 });
-    const text = document.body.textContent;
-    const at = label => text.indexOf(label);
-    expect(at('THE MODEL')).toBeGreaterThan(-1);
-    expect(at('THE MODEL')).toBeLessThan(at('RUN IT'));
-    expect(at('RUN IT')).toBeLessThan(at('WHAT THIS MODEL IS'));
-    expect(at('WHAT THIS MODEL IS')).toBeLessThan(at('WHERE THE NUMBERS COME FROM'));
+    await screen.findByRole('tab', { name: /^explore$/i });
+    openAbout();
+    expect(screen.getByRole('tab', { name: /about this model/i })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByText('WHAT THIS MODEL IS')).toBeInTheDocument();
+    expect(screen.getByText(/Models the arrival of patients/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /run the simulation/i })).not.toBeInTheDocument();
+    const exploreAgain = screen.getByRole('tab', { name: /^explore$/i });
+    fireEvent.click(exploreAgain);
+    expect(screen.getByRole('button', { name: /run the simulation/i })).toBeEnabled();
   });
 
   it('draws the model as a diagram a visitor can read', async () => {
@@ -114,17 +134,37 @@ describe('PublicModelPage', () => {
     expect(diagram.getAttribute('aria-label')).not.toMatch(/activitys|1 arrivals/);
   });
 
+  it('lets a visitor inspect an element of the model in plain English', async () => {
+    render(<PublicModelPage modelId="m1" onBack={vi.fn()} />);
+    const picker = await screen.findByLabelText(/inspect a model element/i);
+    fireEvent.change(picker, { target: { value: 'queue:q1' } });
+    const details = screen.getByRole('region', { name: /queue details: waiting room/i });
+    expect(details).toHaveTextContent(/First in, first out/i);
+    expect(details).toHaveTextContent(/It serves Patient/i);
+  });
+
+  it('says where the numbers come from in About, without making the score the headline', async () => {
+    render(<PublicModelPage modelId="m1" onBack={vi.fn()} />);
+    await screen.findByRole('tab', { name: /^explore$/i });
+    openAbout();
+    expect(screen.getByText(/where the numbers come from/i)).toBeInTheDocument();
+    expect(screen.getByText(/backed by a source you can check/i)).toBeInTheDocument();
+  });
+
   it('does not show a 0% score when no sources have been recorded', async () => {
     published.fetchPublishedModel.mockResolvedValue({ ...payload, registers: { evidence: [], assumptions: [], backingLinks: [] } });
     render(<PublicModelPage modelId="m1" onBack={vi.fn()} />);
-    await waitFor(() => expect(screen.getByText('A&E department, 24 hours')).toBeInTheDocument());
+    await screen.findByRole('tab', { name: /^explore$/i });
+    openAbout();
     expect(screen.queryByText(/backed by a source you can check/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/0%/)).not.toBeInTheDocument();
   });
 
   it('shows the licence by name, once', async () => {
     render(<PublicModelPage modelId="m1" onBack={vi.fn()} />);
-    await waitFor(() => expect(screen.getByText(/cite this model/i)).toBeInTheDocument());
+    await screen.findByRole('tab', { name: /^explore$/i });
+    openAbout();
+    expect(screen.getByText(/cite this model/i)).toBeInTheDocument();
     expect(screen.queryByText(/cc-by-4\.0/)).not.toBeInTheDocument();
     expect(screen.getAllByText(/Creative Commons Attribution 4\.0/)).toHaveLength(1);
   });
@@ -135,19 +175,24 @@ describe('PublicModelPage', () => {
       model: { ...modelJson, sections: [{ id: 's1', name: 'Arrival and waiting', color: '#4A90D9', description: 'Where patients arrive and wait.', memberIds: ['q1', 'b1'] }] },
     });
     render(<PublicModelPage modelId="m1" onBack={vi.fn()} />);
-    await waitFor(() => expect(screen.getByText(/how it.s organised/i)).toBeInTheDocument());
+    await screen.findByRole('tab', { name: /^explore$/i });
+    openAbout();
+    expect(screen.getByText(/how it.s organised/i)).toBeInTheDocument();
     expect(screen.getByText('Where patients arrive and wait.')).toBeInTheDocument();
     expect(screen.getByText('1 queue · 1 arrival or event')).toBeInTheDocument();
   });
 
   it('leaves out the organisation panel when the model has no sections', async () => {
     render(<PublicModelPage modelId="m1" onBack={vi.fn()} />);
-    await waitFor(() => expect(screen.getByText('A&E department, 24 hours')).toBeInTheDocument());
+    await screen.findByRole('tab', { name: /^explore$/i });
+    openAbout();
     expect(screen.queryByText(/how it.s organised/i)).not.toBeInTheDocument();
   });
 
-  it('shows the evidence and assumption register', async () => {
+  it('shows the evidence and assumption register in About', async () => {
     render(<PublicModelPage modelId="m1" onBack={vi.fn()} />);
+    await screen.findByRole('tab', { name: /^explore$/i });
+    openAbout();
     await waitFor(() => expect(screen.getByText(/the register/i)).toBeInTheDocument());
     expect(screen.getByText(/Observed triage-to-consultant intervals/)).toBeInTheDocument();
     expect(screen.getByText(/Weekend arrivals run at 40%/)).toBeInTheDocument();
@@ -158,12 +203,15 @@ describe('PublicModelPage', () => {
   it('hides the register when the owner kept it private', async () => {
     published.fetchPublishedModel.mockResolvedValue({ ...payload, registers: null });
     render(<PublicModelPage modelId="m1" onBack={vi.fn()} />);
-    await waitFor(() => expect(screen.getByText('A&E department, 24 hours')).toBeInTheDocument());
+    await screen.findByRole('tab', { name: /^explore$/i });
+    openAbout();
     expect(screen.queryByText(/the register/i)).not.toBeInTheDocument();
   });
 
   it('gives a citable reference', async () => {
     render(<PublicModelPage modelId="m1" onBack={vi.fn()} />);
+    await screen.findByRole('tab', { name: /^explore$/i });
+    openAbout();
     await waitFor(() => expect(screen.getByText(/cite this model/i)).toBeInTheDocument());
     expect(screen.getByText(/A&E department, 24 hours, release v3/)).toBeInTheDocument();
     expect(screen.getByText(/Published by A Consultant/)).toBeInTheDocument();
@@ -180,9 +228,18 @@ describe('PublicModelPage', () => {
     expect(screen.queryByText(/no longer be published/i)).not.toBeInTheDocument();
   });
 
-  it('offers to run the model', async () => {
+  it('offers to run the model on Explore', async () => {
     render(<PublicModelPage modelId="m1" onBack={vi.fn()} />);
-    expect(await screen.findByRole('button', { name: /run this model/i }, { timeout: 5000 })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /run the simulation/i }, { timeout: 5000 })).toBeInTheDocument();
+  });
+
+  it('opens a shared settings link with its values, without auto-running', async () => {
+    window.history.replaceState(null, '', `${window.location.pathname}#/published/m1?p=${encodeURIComponent(JSON.stringify([['entityTypes.et_srv.count', 5]]))}`);
+    render(<PublicModelPage modelId="m1" onBack={vi.fn()} />);
+    const shared = await screen.findByRole('region', { name: /shared settings/i });
+    expect(shared).toHaveTextContent(/5/);
+    expect(shared).toHaveTextContent(/standard 3/);
+    expect(screen.getByRole('button', { name: /re-run this result/i })).toBeInTheDocument();
   });
 });
 
