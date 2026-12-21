@@ -34,7 +34,7 @@ storage and does not mean unsaved model edits have been saved.
 **Baseline:** everything merged up to PR #613 — published models, the Evidence tab, sections in Draw and Run, the docked Run inspector, Auto Run "Pause when…" conditions and the Flow MCP 0.6 for desktop AI apps  
 **Audience:** Simulation practitioners, operations analysts, engineering students
 
-Flow is the discrete-event simulation app in the simmodlr family. Older documents call it DES Studio or simmodlr.
+Flow is the discrete-event simulation app in the simmodlr family.
 
 ---
 

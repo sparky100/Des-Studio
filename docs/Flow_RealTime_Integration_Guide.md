@@ -356,4 +356,4 @@ Response:
 
 ---
 
-*For technical questions about the adapter layer, see `src/engine/adapters/` and the Sprint 57 plan at `docs/reviews/sprint-57-plan.md`.*
+*For technical questions about the adapter layer, see `src/engine/adapters/`.*

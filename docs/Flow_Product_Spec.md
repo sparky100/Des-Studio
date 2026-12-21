@@ -28,7 +28,6 @@ parameters and timetable snapshot. Anonymous visitors can discover the public
 page, execute the DES simulation locally and download a report. Draft settings
 do not alter an existing public release; republishing replaces it explicitly.
 Deployment requires the publication migrations and live security acceptance.
-See `docs/reviews/des-roadmap-publishing.md` for audit scope and verification limits.
 
 **Version:** 7.8.0  
 **Date:** 2026-10-29  
