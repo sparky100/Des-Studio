@@ -2,7 +2,7 @@
 
 **ADR:** [ADR-027](../decisions/ADR-027-published-simulator-experiment-bench.md) (amends ADR-025; builds on ADR-022)
 **Created:** 2026-12-21
-**Status:** Planned — not started
+**Status:** Phase 1 in progress — 8 of 10 done (P1-9 UI/unit tests done, new Playwright Explore journey still to add/verify; P1-10 docs done)
 
 This plan turns the agreed published-simulator proposal into trackable items. Each item has a status cell; update it as work lands.
 
@@ -28,7 +28,7 @@ This plan turns the agreed published-simulator proposal into trackable items. Ea
 
 | Phase | Items | Done | Status |
 |---|---|---|---|
-| Phase 1 — Explore, alive, inspectable, links (no schema change) | 10 | 0 | ⬜ |
+| Phase 1 — Explore, alive, inspectable, links (no schema change) | 10 | 9 | 🔄 P1-9 E2E journey open |
 | Phase 2 — Experiments over exposed settings (no schema change) | 8 | 0 | ⬜ |
 | Phase 3 — Curated publishing, baseline snapshot, payload amendment | 11 | 0 | ⬜ |
 | Cross-cutting (a11y, performance, optional measurement) | 3 | 0 | ⬜ |
@@ -41,16 +41,16 @@ No database or payload change. Uses the existing release payload (`exposed_param
 
 | ID | Deliverable | Gate / acceptance | Status | Notes |
 |---|---|---|---|---|
-| P1-1 | **Explore / About page structure.** Explore first (model, baseline, controls, results); About holds description, organisation, evidence register, release notes, citation. | Explore visible before any click; register one click from top; mobile/tablet usable; existing public tests updated. | ⬜ | Touches `PublicModelPage.jsx`, `publicChrome.jsx`. |
-| P1-2 | **Live "Watch it run" view.** Animated execution on the public page — queue depths, busy servers, entity motion, clock; pause/speed/step; reduced-motion honoured; lazy-loaded. | Visitor can watch a run animate without leaving the public page; no editor imports; reduced-motion shows a static/step view. | ⬜ | Reuse the `StakeholderRunCanvas` / `ExecuteCanvas` pattern, not the editor. |
-| P1-3 | **Clickable model map + element inspector.** Plain-English description per node (what the queue/activity/source/sink is); post-run stats per element. | Clicking a node shows description pre-run and its own stats after a run; keyboard reachable. | ⬜ | Builds on `PublicDiagram.jsx`. |
-| P1-4 | **Exposed settings as real controls.** Slider + numeric input bounded by release min/max, baseline marker, reset; "unlimited"/capacity min rules respected. | Visitor can adjust each exposed setting within its range and reset it; values re-clamped on change. | ⬜ | Uses `resolveExposedParams` / `clampExposedValue`. |
-| P1-5 | **Kept baseline and attempts.** Baseline retained; each run/attempt kept as a chip with its settings; select two to compare (Δ + CIs); in memory only. | Running again never destroys the baseline; comparison shows deltas with confidence intervals; nothing persisted. | ⬜ | Before Phase 3 the "baseline" is the first release-default run of the visit. |
-| P1-6 | **Outcome-first results.** Headline outcome cards, goal pass/fail chips (`buildGoalOutcomes`), charts; full results detail collapsed behind a secondary expander. | Results lead with plain-English outcomes; goals shown when the release has them; density reduced vs current layout. | ⬜ | Reuse `SummaryCardGrid`/`ResultsWorkspace` where possible. |
-| P1-7 | **Time estimate, progress and cancel; remove tier gating on the public path.** `estimateRunComplexity` used to show "N runs, ~X s"; published-tier blocking removed; single-run and safety ceilings kept and worded as safety stops. | No "tier limit" message on the public page; heavy runs show estimate, can be cancelled; safety stop wording verified. | ⬜ | `run-admission.js`, `published-run-check.js`, `PublicSimulator.jsx`. |
-| P1-8 | **Result links (codec + open behaviour).** Encode parameter values by path + experiment id (when any) + build fingerprint; clamp values, drop/flag unknown paths; opening shows "Shared settings" summary + baseline + **Re-run this result** (no auto-run, no tab state, lands on Explore). | Unit tests for encode/decode/clamp/unknown paths; opening a link never auto-runs; mismatched build shows older-run notice; withdrawn release dead-ends as today. | ⬜ | New helper (e.g. `src/ui/public/resultLinks.js`). |
-| P1-9 | **Phase 1 tests.** Public UI tests (baseline kept, slider bounds, goal chips, link open); one Playwright journey (published page → run → change setting → compare). | `npm test` green; Playwright journey passes against production build + local Supabase. | ⬜ | ADR-026 tiers. |
-| P1-10 | **Phase 1 docs.** Flow_User_Guide public-page section; Flow_Product_Spec / Flow_Engineering_Spec updates for Explore/About and links. | Docs updated in the same PRs that change behaviour. | ⬜ | |
+| P1-1 | **Explore / About page structure.** Explore first (model, baseline, controls, results); About holds description, organisation, evidence register, release notes, citation. | Explore visible before any click; register one click from top; mobile/tablet usable; existing public tests updated. | ✅ | `PublicModelPage.jsx`; public-surfaces tests updated. |
+| P1-2 | **Live "Watch it run" view.** Animated execution on the public page — queue depths, busy servers, entity motion, clock; pause/speed/step; reduced-motion honoured; lazy-loaded. | Visitor can watch a run animate without leaving the public page; no editor imports; reduced-motion shows a static/step view. | ✅ | `PublicLiveRun.jsx` drives `PublicDiagram` live overlay; starts paused under reduced motion. |
+| P1-3 | **Clickable model map + element inspector.** Plain-English description per node (what the queue/activity/source/sink is); post-run stats per element. | Clicking a node shows description pre-run and its own stats after a run; keyboard reachable. | ✅ | `PublicDiagram.jsx` clickable + select picker; `PublicElementInspector.jsx`. |
+| P1-4 | **Exposed settings as real controls.** Slider + numeric input bounded by release min/max, baseline marker, reset; "unlimited"/capacity min rules respected. | Visitor can adjust each exposed setting within its range and reset it; values re-clamped on change. | ✅ | Range slider added alongside numeric input when min/max allow. |
+| P1-5 | **Kept baseline and attempts.** Baseline retained; each run/attempt kept as a chip with its settings; select two to compare (Δ + CIs); in memory only. | Running again never destroys the baseline; comparison shows deltas with confidence intervals; nothing persisted. | ✅ | Attempt chips + `Compare with baseline` table (`publicOutcomes.js`); baked baseline accepted when present. |
+| P1-6 | **Outcome-first results.** Headline outcome cards, goal pass/fail chips (`buildGoalOutcomes`), charts; full results detail collapsed behind a secondary expander. | Results lead with plain-English outcomes; goals shown when the release has them; density reduced vs current layout. | ✅ | Headline cards + goal chips + collapsed `All charts and tables`. |
+| P1-7 | **Time estimate, progress and cancel; remove tier gating on the public path.** `estimateRunComplexity` used to show "N runs, ~X s"; published-tier blocking removed; single-run and safety ceilings kept and worded as safety stops. | No "tier limit" message on the public page; heavy runs show estimate, can be cancelled; safety stop wording verified. | ✅ | `checkPublicRun` in `published-run-check.js` (no plan/tier budgets; safety scan ceiling kept); `publicRunEstimate.js`; PublishPanel updated. |
+| P1-8 | **Result links (codec + open behaviour).** Encode parameter values by path + experiment id (when any) + build fingerprint; clamp values, drop/flag unknown paths; opening shows "Shared settings" summary + baseline + **Re-run this result** (no auto-run, no tab state, lands on Explore). | Unit tests for encode/decode/clamp/unknown paths; opening a link never auto-runs; mismatched build shows older-run notice; withdrawn release dead-ends as today. | ✅ | `resultLinks.js`; `App.jsx` published route accepts query; copy-link button in simulator. |
+| P1-9 | **Phase 1 tests.** Public UI tests (baseline kept, slider bounds, goal chips, link open); one Playwright journey (published page → run → change setting → compare). | `npm test` green; Playwright journey passes against production build + local Supabase. | 🔄 | UI/unit tests added (public-simulator, public-surfaces, result-links, public-outcomes); `e2e/publish-public.spec.js` updated for Explore/About. New Playwright Explore journey still to add and run against local Supabase. |
+| P1-10 | **Phase 1 docs.** Flow_User_Guide public-page section; Flow_Product_Spec / Flow_Engineering_Spec updates for Explore/About and links. | Docs updated in the same PRs that change behaviour. | ✅ | Flow_User_Guide §4.11/§ run limits, Flow_Product_Spec roadmap, Flow_Engineering_Spec published releases. |
 
 **Phase 1 exit gate:** visitor can watch, inspect, adjust settings within range, keep and compare attempts, read outcome-first results, and share a settings link that re-runs on one click — all with no schema change.
 
@@ -122,3 +122,4 @@ This phase changes the public payload contract (ADR-025 amendment recorded in AD
 Append a dated line whenever a phase gate is met or a scope decision changes.
 
 - 2026-12-21 — Plan created; all items ⬜ Not started.
+- 2026-12-21 — Phase 1 implemented: P1-1…P1-8 and P1-10 ✅ (Explore/About, live watch + inspector, sliders, kept baseline/attempts + compare, outcome cards + goal chips, time estimate/cancel with no tier gating, settings-only result links). P1-9 🔄 — UI/unit tests added and existing publish-public E2E updated for tabs; the new Playwright Explore journey still needs adding and running against local Supabase. Plan docs updated (User Guide, Product Spec, Engineering Spec).

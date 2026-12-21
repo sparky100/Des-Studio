@@ -24,10 +24,27 @@ that snapshot while the row is published. They do not fall back to live data.
 Both migrations and deployment checks are documented in `supabase/migrations/README.md`.
 
 The anonymous simulator reuses parameter resolution, sweep-value application,
-run admission, the replication worker, batch summaries and report generation.
-Admission and complexity estimation use the visitor's actual patched model.
-Closing the simulator cancels its worker. Public report generation sets
-`includeAi: false`; other report callers retain the existing default.
+the replication worker, batch summaries and report generation. It runs on
+`checkPublicRun()` (ADR-027): no plan/tier budget gates a public run — only
+model errors and an impossible run length block it, a fixed runtime scan ceiling
+is kept as a safety stop, and the page shows a time estimate from
+`estimatePublicRun()` instead. Complexity estimation uses the visitor's actual
+patched model. Closing the simulator cancels its worker. Public report
+generation sets `includeAi: false`; other report callers retain the existing
+default. `published_models.public_payload` is still assembled only from the
+explicit field list (ADR-025); Phase 1 needs no payload change.
+
+Results links (`src/ui/public/resultLinks.js`) carry settings only: exposed
+parameter values keyed by parameter path, an experiment id when present, and the
+build fingerprint (`VITE_APP_VERSION`). They never carry results, a grid, the
+seed or UI state. On open, values are clamped to the release's bounds and
+unknown paths are dropped and reported; opening never auto-runs. `App.jsx`
+accepts a query on the `#/published/<id>` route for this. The public page has
+two modes (Explore and About); "Watch it run" (`PublicLiveRun.jsx`) drives the
+existing engine with `collectTrace: false`, one illustrative replication, and
+respects reduced-motion by starting paused. Element inspection lives in
+`PublicElementInspector.jsx`; outcome cards, baseline-vs-attempt comparison
+and goal chips in `publicOutcomes.js`; kept attempts are in-memory only.
 
 **Version:** 7.6.0  
 **Date:** 2026-10-29  

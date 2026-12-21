@@ -1,4 +1,4 @@
-// ui/public/PublicDiagram.jsx — a read-only picture of a published model.
+// ui/public/PublicDiagram.jsx — the map of a published model.
 //
 // A visitor opens the page to understand a model, and a model is easiest to
 // understand as its flow. This draws the same graph the Draw canvas derives
@@ -6,6 +6,9 @@
 // bundle on a public page, nothing to click that edits.
 //
 // It fits the page width first; zoom is for reading labels on a large model.
+// Since ADR-027 it is also the live map: given an engine snapshot (`snap`) it
+// overlays queue lengths, busy servers, next arrivals and container levels,
+// and it is inspectable — selecting a node reports it to the visitor surface.
 import { useMemo, useState } from "react";
 import { Btn } from "../shared/components.jsx";
 import { useTheme } from "../shared/ThemeContext.jsx";
@@ -33,10 +36,79 @@ function clip(text) {
   return t.length > MAX_LABEL ? `${t.slice(0, MAX_LABEL - 1)}…` : t;
 }
 
+/** Server entity type names seized by a C-event's effect (ASSIGN / COSEIZE). */
+export function serverTypesForActivity(cEvent, model) {
+  const effect = Array.isArray(cEvent?.effect) ? cEvent.effect.join(";") : String(cEvent?.effect || "");
+  const names = [];
+  for (const match of effect.matchAll(/\b(ASSIGN|COSEIZE)\s*\(([^)]*)\)/g)) {
+    const args = String(match[2] || "").split(",").map(part => part.trim()).filter(Boolean);
+    const servers = match[1].toUpperCase() === "ASSIGN" ? [args[1]] : args.slice(1);
+    for (const name of servers) if (name) names.push(name);
+  }
+  const entityTypes = model?.entityTypes || [];
+  return names
+    .map(name => entityTypes.find(type => type.role === "server" && String(type.name || "").trim().toLowerCase() === name.toLowerCase()))
+    .filter(Boolean);
+}
+
 /**
- * @param {{ model: Record<string, any> }} props
+ * The short live value shown on a node for an engine snapshot, or null when
+ * the snapshot has nothing to say about that element.
+ * @param {any} node
+ * @param {Record<string, any>} model
+ * @param {Record<string, any>|null|undefined} snap
  */
-export function PublicDiagram({ model }) {
+export function liveTextForNode(node, model, snap) {
+  if (!snap) return null;
+  if (node.type === "queue") {
+    const queue = (model?.queues || []).find(q => q.id === node.refId);
+    if (!queue) return null;
+    const live = snap.byQueue?.[queue.name];
+    if (!live) return null;
+    const waiting = Number(live.waiting) || 0;
+    return `${waiting} waiting`;
+  }
+  if (node.type === "activity") {
+    const cEvent = (model?.cEvents || []).find(c => c.id === node.refId);
+    const servers = serverTypesForActivity(cEvent, model);
+    if (!servers.length) return null;
+    let busy = 0;
+    let total = 0;
+    for (const type of servers) {
+      const live = snap.byType?.[type.name];
+      if (!live) continue;
+      busy += Number(live.busy) || 0;
+      total += Number(live.busy) + Number(live.idle) + Number(live.failed) || 0;
+    }
+    if (!total) return null;
+    return `${busy}/${total} busy`;
+  }
+  if (node.type === "source") {
+    const nextTime = snap.nextArrivals?.[node.refId];
+    if (Number.isFinite(Number(nextTime))) return `next at t=${Number(nextTime).toFixed(1)}`;
+    const fired = snap.eventCounts?.[node.refId];
+    return Number.isFinite(Number(fired)) ? `${Number(fired)} arrival${Number(fired) === 1 ? "" : "s"}` : null;
+  }
+  if (node.type === "sink") {
+    const bEvent = (model?.bEvents || []).find(event => event.id === node.refId);
+    const effect = Array.isArray(bEvent?.effect) ? bEvent.effect.join(";") : String(bEvent?.effect || "");
+    const reneging = /\bRENEGE(_OLDEST)?\s*\(/.test(effect);
+    return reneging ? `${Math.round(Number(snap.reneged) || 0)} left` : `${Math.round(Number(snap.served) || 0)} served`;
+  }
+  if (node.type === "container") {
+    const live = snap.containers?.[node.refId];
+    if (!live) return null;
+    const level = Number(live.level) || 0;
+    const cap = Number(live.capacity);
+    return Number.isFinite(cap) ? `${level}/${cap}` : `${level} inside`;
+  }
+  return null;
+}
+
+/**
+ * @param {{ model: Record<string, any>, snap?: Record<string, any>|null, onSelectNode?: (node: any) => void, selectedNodeId?: string|null }} props
+ */
+export function PublicDiagram({ model, snap = null, onSelectNode, selectedNodeId = null }) {
   const { C } = useTheme();
   const [zoom, setZoom] = useState(1);
 
@@ -73,10 +145,31 @@ export function PublicDiagram({ model }) {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
       <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
-        <span style={{ fontSize: 11, color: C.muted, fontFamily: SANS, marginRight: "auto" }}>{summary}</span>
-        <Btn small variant="ghost" onClick={() => setZoom(z => Math.max(1, z / 1.5))} disabled={zoom <= 1} ariaLabel="Zoom out">−</Btn>
-        <Btn small variant="ghost" onClick={() => setZoom(1)} disabled={zoom === 1}>Fit</Btn>
-        <Btn small variant="ghost" onClick={() => setZoom(z => Math.min(6, z * 1.5))} disabled={zoom >= 6} ariaLabel="Zoom in">+</Btn>
+        <span style={{ fontSize: 11, color: C.muted, fontFamily: SANS }}>{summary}</span>
+        {onSelectNode && (
+          <select
+            aria-label="Inspect a model element"
+            value={selectedNodeId || ""}
+            onChange={event => {
+              const node = nodes.find(n => n.id === event.target.value);
+              if (node) onSelectNode(node);
+            }}
+            style={{
+              background: C.panel, border: `1px solid ${C.border}`, borderRadius: 6, color: C.text,
+              fontFamily: SANS, fontSize: 12, padding: "5px 8px", maxWidth: 240,
+            }}
+          >
+            <option value="">Inspect an element…</option>
+            {nodes.map(node => (
+              <option key={node.id} value={node.id}>{`${TYPE_NAMES[node.type] || node.type}: ${node.label}`}</option>
+            ))}
+          </select>
+        )}
+        <span style={{ marginLeft: "auto", display: "flex", gap: 6, alignItems: "center" }}>
+          <Btn small variant="ghost" onClick={() => setZoom(z => Math.max(1, z / 1.5))} disabled={zoom <= 1} ariaLabel="Zoom out">−</Btn>
+          <Btn small variant="ghost" onClick={() => setZoom(1)} disabled={zoom === 1}>Fit</Btn>
+          <Btn small variant="ghost" onClick={() => setZoom(z => Math.min(6, z * 1.5))} disabled={zoom >= 6} ariaLabel="Zoom in">+</Btn>
+        </span>
       </div>
       <div style={{
         overflow: "auto", maxHeight: 440, background: C.bg,
@@ -117,17 +210,23 @@ export function PublicDiagram({ model }) {
           })}
           {nodes.map(node => {
             const color = nodeColor(node.type, C);
+            const live = liveTextForNode(node, model, snap);
+            const selected = selectedNodeId === node.id;
             return (
-              <g key={node.id}>
+              <g
+                key={node.id}
+                style={onSelectNode ? { cursor: "pointer" } : undefined}
+                onClick={onSelectNode ? () => onSelectNode(node) : undefined}
+              >
                 <title>{`${TYPE_NAMES[node.type] || node.type}: ${node.label}`}</title>
                 <rect x={node.x} y={node.y} width={NODE_WIDTH} height={BOX_H} rx={8}
-                  fill={C.panel} stroke={color} strokeWidth={2} />
+                  fill={C.panel} stroke={color} strokeWidth={selected ? 3.5 : 2} />
                 <rect x={node.x} y={node.y} width={6} height={BOX_H} rx={3} fill={color} />
                 <text x={node.x + 16} y={node.y + 21} fontSize={13} fontWeight={600} fill={C.text} fontFamily={SANS}>
                   {clip(node.label)}
                 </text>
-                <text x={node.x + 16} y={node.y + 40} fontSize={11} fill={C.muted} fontFamily={SANS}>
-                  {TYPE_NAMES[node.type] || node.type}
+                <text x={node.x + 16} y={node.y + 40} fontSize={11} fill={live ? color : C.muted} fontFamily={SANS} fontWeight={live ? 600 : 400}>
+                  {live || TYPE_NAMES[node.type] || node.type}
                 </text>
               </g>
             );

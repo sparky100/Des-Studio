@@ -226,7 +226,9 @@ export default function App({ onThemeChange }){
       // form. `#/published/<id>` is a published model's public page;
       // `#/published` is the gallery. `#model/<id>` is deliberately a
       // DIFFERENT route — it opens the model in the app and needs an account.
-      const p=window.location.hash.match(/^#\/published(?:\/([^/?]+))?\/?$/)
+      // A published model route may carry a result link's settings query
+      // (ADR-027): `#/published/<id>?p=…&v=…` — parsed by the public page.
+      const p=window.location.hash.match(/^#\/published(?:\/([^/?]+))?(?:\?[^#]*)?\/?$/)
       setPublicRoute(p?{kind:p[1]?'model':'gallery',modelId:p[1]||null}:null)
       // A `#model/<id>` deep link pasted into an already-open tab should
       // open the model, not do nothing.
