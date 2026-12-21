@@ -25,11 +25,15 @@ describe("ExecuteSourceNode", () => {
   });
 
   test("shows the running arrival total, mirroring ExecuteSinkNode's served count", () => {
-    render(
+    const { container } = render(
       <ExecuteSourceNode data={{ label: "Hire Arrival", liveData: { clock: 10, nextArrivalTime: 15, interArrivalLabel: "Exp(mean=15)", arrivalKey: 3, arrived: 52 } }} />
     );
     expect(screen.getByText("52")).toBeInTheDocument();
     expect(screen.getByText("arrived")).toBeInTheDocument();
+    // Card text uses the shared SANS UI font; numeric counters use the
+    // shared monospace FONT token in both canvases.
+    expect(container.firstChild.style.fontFamily).toContain("Inter");
+    expect(screen.getByText("52").style.fontFamily).toContain("JetBrains Mono");
   });
 
   test("shows 0 arrived rather than blank when liveData is present but arrived is unset", () => {

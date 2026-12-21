@@ -10,6 +10,7 @@
 // whatever the actual level, over an arbitrary, unlabelled stretch of time.
 import { useEffect, useRef, useState } from "react";
 import { useTheme } from "../shared/ThemeContext.jsx";
+import { FONT, SANS } from "../shared/tokens.js";
 import { formatReadout } from "../shared/utils.js";
 import { EXEC_CARD_HEIGHT } from "./executeLayout.js";
 
@@ -36,7 +37,7 @@ function fmtSpan(span, unit) {
 }
 
 function LevelBadge({ level, capacity, color }) {
-  const { C, FONT } = useTheme();
+  const { C } = useTheme();
   const hasCapacity = Number.isFinite(capacity) && capacity > 0;
   return (
     <div style={{ display: "flex", alignItems: "baseline", gap: 5 }}>
@@ -55,7 +56,7 @@ function LevelBadge({ level, capacity, color }) {
       }}>
         {hasCapacity ? `${level.toFixed(0)}/${capacity.toFixed(0)}` : level.toFixed(0)}
       </div>
-      <span style={{ fontSize: 9, color: C.muted, fontFamily: FONT }}>
+      <span style={{ fontSize: 9, color: C.muted, fontFamily: SANS }}>
         {hasCapacity ? "capacity" : "level"}
       </span>
     </div>
@@ -64,7 +65,7 @@ function LevelBadge({ level, capacity, color }) {
 
 /** Fill gauge: how full the container is now. */
 function FillGauge({ level, capacity, color }) {
-  const { C, FONT } = useTheme();
+  const { C } = useTheme();
   const pct = Math.max(0, Math.min(1, level / capacity));
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
@@ -91,7 +92,7 @@ function FillGauge({ level, capacity, color }) {
  * level seen) for a container without a capacity.
  */
 function LevelTrend({ samples, scaleMax, color, caption }) {
-  const { C, FONT } = useTheme();
+  const { C } = useTheme();
   const t0 = samples[0].clock;
   const span = Math.max(samples[samples.length - 1].clock - t0, 1e-9);
   const y = v => TREND_H - 1 - (Math.max(0, Math.min(scaleMax, v)) / scaleMax) * (TREND_H - 2);
@@ -114,7 +115,7 @@ function LevelTrend({ samples, scaleMax, color, caption }) {
 }
 
 export function ExecuteContainerNode({ data }) {
-  const { C, FONT } = useTheme();
+  const { C } = useTheme();
   const CONTAINER_COLOR = C.amber;
   const live = data.liveData;
   const [history, setHistory] = useState(/** @type {{ clock: number, level: number }[]} */ ([]));
@@ -169,7 +170,7 @@ export function ExecuteContainerNode({ data }) {
       flexDirection: "column",
       gap: 5,
       padding: "9px 10px",
-      fontFamily: FONT,
+      fontFamily: SANS,
       fontSize: 11,
       position: "relative",
     }}>

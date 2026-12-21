@@ -18,6 +18,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Handle, Position } from "../shared/xyflow.js";
 import { useTheme } from "../shared/ThemeContext.jsx";
+import { FONT, SANS } from "../shared/tokens.js";
 import { EXEC_CARD_HEIGHT } from "./executeLayout.js";
 import { EntityIcon } from "../shared/entityIcons.jsx";
 
@@ -70,7 +71,7 @@ function DotGrid({ capacity, activityBusyCount, totalBusyCount, failedCount, ico
 }
 
 function PoolText({ activityBusyCount, busyCount, failedCount, capacity }) {
-  const { C, FONT } = useTheme();
+  const { C } = useTheme();
   return (
     <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
       <span style={{ fontFamily: FONT, fontSize: 12, fontWeight: 700, color: activityBusyCount > 0 ? C.cEvent : C.muted }}>
@@ -92,7 +93,7 @@ function PoolText({ activityBusyCount, busyCount, failedCount, capacity }) {
 // doesn't have to count squares — DotGrid's boxes stay, this just makes the
 // count explicit, mirroring the wording PoolText already uses for large pools.
 function ActiveCount({ activityBusyCount }) {
-  const { C, FONT } = useTheme();
+  const { C } = useTheme();
   return (
     <span style={{ fontFamily: FONT, fontSize: 11, fontWeight: 700, color: activityBusyCount > 0 ? C.cEvent : C.muted }}>
       {activityBusyCount} active
@@ -106,7 +107,7 @@ function ActiveCount({ activityBusyCount }) {
 // than always shown the way ActiveCount is. Font size matches ActiveCount's
 // so the two read at the same visual weight when both are shown together.
 function InterruptedNote({ count }) {
-  const { C, FONT } = useTheme();
+  const { C } = useTheme();
   if (!count) return null;
   return (
     <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 1 }}>
@@ -120,7 +121,7 @@ function InterruptedNote({ count }) {
 // A service activity using ASSIGN(Q, Server, PREEMPT, …): how many times it
 // took a server from lower-ranked work. Supplementary, hidden at zero.
 function PreemptTakesNote({ count }) {
-  const { C, FONT } = useTheme();
+  const { C } = useTheme();
   if (!count) return null;
   return (
     <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 1 }}>
@@ -138,19 +139,19 @@ function PreemptTakesNote({ count }) {
 // headline stat (large, light-weight number + small label) since it's this
 // card's one and only metric, not a supplementary line.
 function PreemptCount({ count }) {
-  const { C, FONT } = useTheme();
+  const { C } = useTheme();
   return (
     <div style={{ display: "flex", alignItems: "baseline", gap: 6, marginTop: 2 }}>
       <div style={{ fontFamily: FONT, fontSize: 28, fontWeight: 300, color: C.amber, lineHeight: 1 }}>
         {count}
       </div>
-      <span style={{ fontSize: 9, color: C.muted, fontFamily: FONT }}>preempted</span>
+      <span style={{ fontSize: 9, color: C.muted, fontFamily: SANS }}>preempted</span>
     </div>
   );
 }
 
 function SkillBadges({ skillBreakdown }) {
-  const { C, FONT } = useTheme();
+  const { C } = useTheme();
   if (!skillBreakdown) return null;
   const skills = Object.entries(skillBreakdown);
   if (!skills.length) return null;
@@ -176,14 +177,14 @@ function SkillBadges({ skillBreakdown }) {
 // e.g. "hormuzOpen OFF". Green when ON, muted when OFF, accent for a numeric
 // value. Makes the decision point visible right where the diversion happens.
 function SwitchBadges({ switchBadges }) {
-  const { C, FONT } = useTheme();
+  const { C } = useTheme();
   if (!switchBadges?.length) return null;
   return (
     <div style={{ display: "flex", flexWrap: "wrap", gap: 3, marginTop: 2 }}>
       {switchBadges.map(b => (
         <span key={b.name} style={{
           fontSize: 8,
-          fontFamily: FONT,
+          fontFamily: SANS,
           fontWeight: 700,
           color: b.on === true ? C.green : b.on === false ? C.muted : C.accent,
           background: `${C.border}30`,
@@ -198,7 +199,7 @@ function SwitchBadges({ switchBadges }) {
 }
 
 function ResourceRow({ serverName, icon, capacity, busyCount, activityBusyCount, failedCount, skillBreakdown }) {
-  const { C, FONT } = useTheme();
+  const { C } = useTheme();
   const useText     = capacity > MAX_DOTS;
   const hasFailures = failedCount > 0;
   return (
@@ -229,7 +230,7 @@ function ResourceRow({ serverName, icon, capacity, busyCount, activityBusyCount,
 }
 
 export function ExecuteActivityNode({ data }) {
-  const { C, FONT } = useTheme();
+  const { C } = useTheme();
   const ACTIVITY_COLOR = C.purple;
   const live = data.liveData;
 
@@ -317,7 +318,7 @@ export function ExecuteActivityNode({ data }) {
       flexDirection: "column",
       gap: 5,
       padding: "9px 10px",
-      fontFamily: FONT,
+      fontFamily: SANS,
       fontSize: 11,
       position: "relative",
       transition: `border-color ${FLASH_MS}ms ease-out, box-shadow ${FLASH_MS}ms ease-out`,
@@ -340,7 +341,7 @@ export function ExecuteActivityNode({ data }) {
           background: pulseColor, color: C.bg,
           borderRadius: 4, padding: "1px 6px",
           fontSize: 9, fontWeight: 700, letterSpacing: 0.5, textTransform: "uppercase",
-          fontFamily: FONT,
+          fontFamily: SANS,
         }}>
           {pulseLabel}
         </div>

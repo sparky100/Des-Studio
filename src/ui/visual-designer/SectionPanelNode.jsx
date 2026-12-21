@@ -1,4 +1,4 @@
-import { useTheme } from "../shared/ThemeContext.jsx";
+import { SANS } from "../shared/tokens.js";
 
 // Semi-transparent bounding-box panel rendered behind section member nodes.
 // The background is pointer-events:none so pan/select is unaffected;
@@ -28,7 +28,6 @@ export function SectionPanelNode({ data }) {
 // above every section box and member node, so another section's box or a node that
 // overlaps this one can never cover them (see FlowDiagramReactFlow).
 export function SectionPanelControls({ data, standalone = false }) {
-  const { FONT } = useTheme();
   const isFocused = !!data.isFocused;
   return (
     <div style={{ ...(standalone ? {} : { position: "absolute", top: 5, left: 8 }), display: "flex", alignItems: "center", gap: 4, pointerEvents: standalone ? "auto" : "none" }}>
@@ -43,7 +42,7 @@ export function SectionPanelControls({ data, standalone = false }) {
             borderRadius: 4,
             color: data.color,
             cursor: "pointer",
-            fontFamily: FONT,
+            fontFamily: SANS,
             fontSize: 10,
             lineHeight: 1,
             padding: "3px 5px",
@@ -63,7 +62,7 @@ export function SectionPanelControls({ data, standalone = false }) {
             borderRadius: 4,
             color: data.color,
             cursor: "pointer",
-            fontFamily: FONT,
+            fontFamily: SANS,
             fontSize: 10,
             fontWeight: 700,
             letterSpacing: 1,

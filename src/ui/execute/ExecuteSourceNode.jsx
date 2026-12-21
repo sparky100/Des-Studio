@@ -7,12 +7,13 @@
 import { useEffect, useRef, useState } from "react";
 import { Handle, Position } from "../shared/xyflow.js";
 import { useTheme } from "../shared/ThemeContext.jsx";
+import { FONT, SANS } from "../shared/tokens.js";
 import { EXEC_CARD_HEIGHT } from "./executeLayout.js";
 
 const PULSE_DURATION_MS = 500;
 
 export function ExecuteSourceNode({ data }) {
-  const { C, FONT } = useTheme();
+  const { C } = useTheme();
   const live = data.liveData;
   const [pulsing, setPulsing] = useState(false);
   const prevKeyRef = useRef(null);
@@ -53,7 +54,7 @@ export function ExecuteSourceNode({ data }) {
       flexDirection: "column",
       gap: 5,
       padding: "9px 10px",
-      fontFamily: FONT,
+      fontFamily: SANS,
       fontSize: 11,
       position: "relative",
       transition: `border-color ${PULSE_DURATION_MS}ms ease-out, box-shadow ${PULSE_DURATION_MS}ms ease-out`,
@@ -89,7 +90,7 @@ export function ExecuteSourceNode({ data }) {
           <div style={{ fontFamily: FONT, fontSize: 28, fontWeight: 300, color: C.green, lineHeight: 1 }}>
             {live.arrived ?? 0}
           </div>
-          <span style={{ fontSize: 9, color: C.muted, fontFamily: FONT }}>arrived</span>
+          <span style={{ fontSize: 9, color: C.muted, fontFamily: SANS }}>arrived</span>
         </div>
       )}
 
