@@ -47,6 +47,7 @@ export function buildHeadlineCards(batch, replicationsFallback = 1) {
   const served = countMean(batch, "summary.served", summary.served, reps);
   cards.push({
     key: "served",
+    metric: "summary.served",
     label: "People served (per run)",
     display: Number.isFinite(served) ? Math.round(served).toLocaleString() : "—",
     ci: ciFor(batch, "summary.served")?.halfWidth ?? null,
@@ -55,6 +56,7 @@ export function buildHeadlineCards(batch, replicationsFallback = 1) {
   const avgWait = meanOf(batch, "avgWait", "summary.avgWait");
   cards.push({
     key: "avgWait",
+    metric: "summary.avgWait",
     label: "Average wait",
     display: fmt(avgWait),
     ci: ciFor(batch, "summary.avgWait")?.halfWidth ?? null,
@@ -64,6 +66,7 @@ export function buildHeadlineCards(batch, replicationsFallback = 1) {
   if (timeInSystem != null) {
     cards.push({
       key: "avgTimeInSystem",
+      metric: "summary.avgTimeInSystem",
       label: "Average time in system",
       display: fmt(timeInSystem),
       ci: ciFor(batch, "summary.avgTimeInSystem")?.halfWidth ?? null,
@@ -73,6 +76,7 @@ export function buildHeadlineCards(batch, replicationsFallback = 1) {
   const completion = Number.isFinite(Number(summary.servedRatio)) ? Number(summary.servedRatio) * 100 : null;
   cards.push({
     key: "completionRate",
+    metric: "summary.servedRatio",
     label: "Completion rate",
     display: completion != null ? `${Math.round(completion)}%` : "—",
     ci: null,
@@ -82,6 +86,7 @@ export function buildHeadlineCards(batch, replicationsFallback = 1) {
   if (leftTotal > 0) {
     cards.push({
       key: "left",
+      metric: null,
       label: "Left without being served (per run)",
       display: Math.round(leftTotal / reps).toLocaleString(),
       ci: null,
@@ -92,6 +97,7 @@ export function buildHeadlineCards(batch, replicationsFallback = 1) {
   if (Number.isFinite(totalCost) && totalCost > 0) {
     cards.push({
       key: "totalCost",
+      metric: "summary.totalCost",
       label: "Total cost (per run)",
       display: fmt(totalCost, 1),
       ci: ciFor(batch, "summary.totalCost")?.halfWidth ?? null,
@@ -99,6 +105,24 @@ export function buildHeadlineCards(batch, replicationsFallback = 1) {
   }
 
   return cards;
+}
+
+/**
+ * Order outcome cards so the author's chosen headline metrics lead (ADR-027
+ * Phase 3). Cards not named in the preference list keep their relative order
+ * after the preferred ones.
+ * @param {Array<{ metric?: string|null }>} cards
+ * @param {string[]} preferredMetrics
+ */
+export function orderHeadlineCards(cards = [], preferredMetrics = []) {
+  if (!Array.isArray(preferredMetrics) || preferredMetrics.length === 0) return cards;
+  const rank = new Map(preferredMetrics.map((key, index) => [key, index]));
+  return [...cards].sort((a, b) => {
+    const ra = a?.metric && rank.has(a.metric) ? rank.get(a.metric) : Infinity;
+    const rb = b?.metric && rank.has(b.metric) ? rank.get(b.metric) : Infinity;
+    if (ra === rb) return 0;
+    return ra - rb;
+  });
 }
 
 function metricValue(batch, key, reps) {
@@ -152,6 +176,44 @@ export function buildComparisonRows(baseline, active, baselineReps = 1, activeRe
       activeText: Number.isFinite(Number(next)) ? row.format(Number(next)) : "—",
       deltaText: hasDelta ? row.deltaFormat(Number(next) - Number(base)) : "—",
       delta: hasDelta ? Number(next) - Number(base) : null,
+    });
+  }
+  return rows;
+}
+
+/**
+ * Multi-column comparison for the "Compare scenarios" experiment: the
+ * baseline plus each named scenario (ADRs: visitor-saved attempts now, author
+ * presets in Phase 3). Each column carries the value and its signed change
+ * from the baseline.
+ * @param {Record<string, any>} baseline
+ * @param {Array<{ name: string, batch: Record<string, any>, reps?: number }>} scenarios
+ * @param {number} [baselineReps]
+ */
+export function buildScenarioComparison(baseline, scenarios = [], baselineReps = 1) {
+  const rows = [];
+  for (const row of COMPARE_ROWS) {
+    const base = metricValue(baseline, row.key, baselineReps);
+    const anyPresent = Number.isFinite(Number(base)) && Number(base) !== 0
+      || scenarios.some(scenario => {
+        const value = metricValue(scenario.batch, row.key, scenario.reps || 1);
+        return Number.isFinite(Number(value)) && Number(value) !== 0;
+      });
+    if (row.optional && !anyPresent) continue;
+    const columns = scenarios.map(scenario => {
+      const value = metricValue(scenario.batch, row.key, scenario.reps || 1);
+      const hasDelta = Number.isFinite(Number(base)) && Number.isFinite(Number(value));
+      return {
+        valueText: Number.isFinite(Number(value)) ? row.format(Number(value)) : "—",
+        deltaText: hasDelta ? row.deltaFormat(Number(value) - Number(base)) : "—",
+      };
+    });
+    if (row.optional && !columns.some(column => column.valueText !== "—") && base === 0) continue;
+    rows.push({
+      key: row.key,
+      label: row.label,
+      baselineText: Number.isFinite(Number(base)) ? row.format(Number(base)) : "—",
+      columns,
     });
   }
   return rows;

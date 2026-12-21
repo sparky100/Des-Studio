@@ -1,7 +1,7 @@
 // Outcome-first results for the public simulator (ADR-027): plain-English
 // cards, baseline-vs-attempt comparison, and goal chips.
 import { describe, expect, it } from "vitest";
-import { buildComparisonRows, buildGoalChips, buildHeadlineCards } from "../../../src/ui/public/publicOutcomes.js";
+import { buildComparisonRows, buildGoalChips, buildHeadlineCards, buildScenarioComparison, orderHeadlineCards } from "../../../src/ui/public/publicOutcomes.js";
 import { estimatePublicRun, formatRunEstimate } from "../../../src/ui/public/publicRunEstimate.js";
 
 const batch = (summary, aggregateStats = {}) => ({
@@ -54,6 +54,35 @@ describe("buildComparisonRows", () => {
     );
     expect(rows.some(row => row.key === "left")).toBe(false);
     expect(rows.some(row => row.key === "totalCost")).toBe(false);
+  });
+});
+
+describe("orderHeadlineCards", () => {
+  it("puts the author's chosen outcome cards first and leaves the rest in order", () => {
+    const cards = buildHeadlineCards(batch({ served: 10, total: 10, avgWait: 4, avgTimeInSystem: 9, servedRatio: 1 }), 1);
+    const ordered = orderHeadlineCards(cards, ["summary.avgWait", "summary.served"]);
+    expect(ordered.map(card => card.metric)).toEqual([
+      "summary.avgWait", "summary.served", "summary.avgTimeInSystem", "summary.servedRatio",
+    ]);
+    expect(orderHeadlineCards(cards, [])).toBe(cards);
+  });
+});
+
+describe("buildScenarioComparison", () => {
+  it("compares several scenarios against the baseline in columns", () => {
+    const baseline = batch({ served: 10, total: 10, avgWait: 4, servedRatio: 1 });
+    const more = batch({ served: 12, total: 12, avgWait: 3, servedRatio: 1 });
+    const fewer = batch({ served: 8, total: 10, avgWait: 6, servedRatio: 0.8 });
+    const rows = buildScenarioComparison(baseline, [
+      { name: "More servers", batch: more, reps: 1 },
+      { name: "Fewer servers", batch: fewer, reps: 1 },
+    ]);
+    const served = rows.find(row => row.key === "served");
+    expect(served.baselineText).toBe("10");
+    expect(served.columns.map(column => column.valueText)).toEqual(["12", "8"]);
+    expect(served.columns.map(column => column.deltaText)).toEqual(["+2", "-2"]);
+    const wait = rows.find(row => row.key === "avgWait");
+    expect(wait.columns.map(column => column.deltaText)).toEqual(["-1.0", "+2.0"]);
   });
 });
 

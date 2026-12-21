@@ -61,3 +61,58 @@ describe("published release snapshots", () => {
     expect(migration).toContain("jsonb_build_object('dataSources', '[]'::jsonb)");
   });
 });
+
+describe("published workbench curation round-trip (ADR-027 Phase 3)", () => {
+  it("round-trips curated scenarios, experiments, headline metrics and goal visibility", async () => {
+    const settings = {
+      title: "Supplier",
+      publishedScenarios: [{ id: "s1", name: "More staff", values: { "entityTypes.et_srv.count": 4 } }],
+      publishedExperiments: [{ id: "e1", kind: "range", title: "Staffing", path: "entityTypes.et_srv.count", metric: "summary.avgWait" }],
+      headlineMetrics: ["summary.avgWait"],
+      showGoals: false,
+    };
+    supabase.from("published_models").single.mockImplementationOnce(async () => ({
+      data: { ...supabase.from("published_models").upsert.mock.calls.at(-1)[0], status: "draft" },
+      error: null,
+    }));
+    const saved = await savePublishedSettings("model-1", "owner-1", settings);
+    expect(saved).toMatchObject(settings);
+    expect(saved.showGoals).toBe(false);
+    expect(saved.publishedScenarios).toEqual(settings.publishedScenarios);
+    const payload = supabase.from("published_models").upsert.mock.calls.at(-1)[0];
+    expect(payload).toMatchObject({
+      published_scenarios: settings.publishedScenarios,
+      published_experiments: settings.publishedExperiments,
+      headline_metrics: settings.headlineMetrics,
+      show_goals: false,
+    });
+    expect(normalizePublished({ ...payload, status: "draft" })).toMatchObject({
+      publishedScenarios: settings.publishedScenarios,
+      publishedExperiments: settings.publishedExperiments,
+      headlineMetrics: settings.headlineMetrics,
+      showGoals: false,
+    });
+  });
+
+  it("defaults the new curation fields safely for older rows", () => {
+    const p = normalizePublished({ id: "pm1", model_id: "m1", owner_id: "u1", title: "Old row" });
+    expect(p.publishedScenarios).toEqual([]);
+    expect(p.publishedExperiments).toEqual([]);
+    expect(p.headlineMetrics).toEqual([]);
+    expect(p.showGoals).toBe(true);
+  });
+
+  it("sends the browser-computed baseline to publish_model only when provided", async () => {
+    const baseRow = { id: "pm1", model_id: "m1", owner_id: "u1", title: "T", status: "published" };
+    supabase.rpc.mockResolvedValue({ data: baseRow, error: null });
+    await publishModel("m1", "u1", { baseline: { summary: { served: 1 }, engine_version: "7.0.0" } });
+    expect(supabase.rpc).toHaveBeenCalledWith("publish_model", {
+      p_model_id: "m1",
+      p_baseline: { summary: { served: 1 }, engine_version: "7.0.0" },
+    });
+    supabase.rpc.mockClear();
+    supabase.rpc.mockResolvedValue({ data: baseRow, error: null });
+    await publishModel("m1", "u1");
+    expect(supabase.rpc).toHaveBeenCalledWith("publish_model", { p_model_id: "m1" });
+  });
+});

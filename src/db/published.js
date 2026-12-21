@@ -88,6 +88,10 @@ export function normalizePublished(row) {
     releaseNotes: row.release_notes || "",
     showEvidenceRegister: row.show_evidence_register !== false,
     exposedParams: Array.isArray(row.exposed_params) ? row.exposed_params : [],
+    publishedScenarios: Array.isArray(row.published_scenarios) ? row.published_scenarios : [],
+    publishedExperiments: Array.isArray(row.published_experiments) ? row.published_experiments : [],
+    headlineMetrics: Array.isArray(row.headline_metrics) ? row.headline_metrics : [],
+    showGoals: row.show_goals !== false,
     releasedSchedules: Array.isArray(row.released_schedules) ? row.released_schedules : [],
     status: row.status || PUBLISH_STATUS.DRAFT,
     publishedAt: row.published_at || null,
@@ -140,6 +144,10 @@ export async function savePublishedSettings(modelId, userId, settings = {}) {
     release_notes: settings.releaseNotes || "",
     show_evidence_register: settings.showEvidenceRegister !== false,
     exposed_params: Array.isArray(settings.exposedParams) ? settings.exposedParams : [],
+    published_scenarios: Array.isArray(settings.publishedScenarios) ? settings.publishedScenarios : [],
+    published_experiments: Array.isArray(settings.publishedExperiments) ? settings.publishedExperiments : [],
+    headline_metrics: Array.isArray(settings.headlineMetrics) ? settings.headlineMetrics : [],
+    show_goals: settings.showGoals !== false,
   };
   const { data, error } = await supabase
     .from(TABLE)
@@ -165,9 +173,19 @@ function requireRow(data, error, what) {
   return normalizePublished(data);
 }
 
-export async function publishModel(modelId, userId) {
+/**
+ * @param {string} modelId
+ * @param {string} userId
+ * @param {{ baseline?: Record<string, any>|null }} [options] Browser-computed
+ *   baseline result snapshot (ADR-027) sent at publish time; omitted when none.
+ */
+export async function publishModel(modelId, userId, options = {}) {
   if (!modelId || !userId) throw new Error("A model and its owner are required.");
-  const { data, error } = await supabase.rpc("publish_model", { p_model_id: modelId });
+  const args = { p_model_id: modelId };
+  if (options && options.baseline && typeof options.baseline === "object") {
+    args.p_baseline = options.baseline;
+  }
+  const { data, error } = await supabase.rpc("publish_model", args);
   return requireRow(data, error, "publish it");
 }
 

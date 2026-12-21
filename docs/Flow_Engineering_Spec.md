@@ -46,6 +46,48 @@ respects reduced-motion by starting paused. Element inspection lives in
 `PublicElementInspector.jsx`; outcome cards, baseline-vs-attempt comparison
 and goal chips in `publicOutcomes.js`; kept attempts are in-memory only.
 
+Phase 2 adds the fixed experiment menu. `src/engine/published-experiments.js`
+(pure) derives a sweep range/bounds from an exposed parameter (author min/max,
+or derived around the current value; integer settings are rounded and capacity
+floors respected), ranks one-at-a-time sensitivity rows, counts experiment runs,
+formats experiment-link ids (`range:<path>`, `map:<pathA>|<pathB>`,
+`sensitivity`, `scenarios`) and builds the range CSV. `PublicExperiments.jsx`
+drives the existing `runSweep` / `run2DSweep` runners with the release's locked
+run settings and `collectTimeSeries: false`; each experiment shows a time
+estimate (`estimatePublicRun`, per-replication scans × runs), supports cancel
+and keeps partial results (`onPointComplete`). Scenarios are visitor-saved
+references to recorded attempts in session state — nothing persisted. Links
+carry the experiment id only; the grid is re-derived from the release on open,
+and opening never auto-runs. `buildScenarioComparison()` in `publicOutcomes.js`
+builds the multi-column scenario table.
+
+Phase 3 adds the authored release snapshot
+(`supabase/migrations/20261221090000_published_workbench_snapshot.sql`):
+`published_models` gains owner-editable `published_scenarios`,
+`published_experiments`, `headline_metrics` and `show_goals` columns, and
+`publish_model(uuid, jsonb default null)` takes the browser-computed baseline
+as `p_baseline`. The function validates every curated field server-side —
+allowlisted experiment kinds and outcome metrics, paths restricted to the
+exposed settings, scenario values inside exposed min/max, count and text-length
+caps, baseline shape, 256 KB baseline cap and 1 MB payload cap — strips
+`engine_version` out of `baseline_result`, and adds these fields to the
+explicit payload list. `src/db/published.js` round-trips the curation settings
+and passes `p_baseline` only when a baseline is supplied. The baseline itself
+is computed in the owner's browser by `src/ui/public/publishBaseline.js`
+(`runReplications` with the release defaults, trimmed to summary aggregates,
+CIs, goals, tables and 150-grid series; chart series dropped first; error above
+the cap), driven from `PublishPanel` with progress/cancel before
+`savePublishedSettings`/`publishModel`. The public page (`PublicSimulator`,
+`PublicExperiments`) reads `baseline_result` as a recorded baseline attempt
+("Re-run baseline"), notes an `engine_version` mismatch, orders outcome cards
+by `headline_metrics`, hides goals when `show_goals` is false, renders
+`published_experiments` as the featured experiment tabs in author order with
+guidance and chosen settings, and lists `published_scenarios` as presets in
+Compare scenarios whose "Use these settings" fills the visitor's settings
+(`applyAuthorPreset`). Copying a published model (`App.jsx` `confirmCopy`)
+takes the whitelisted model and schedules only — never the baseline,
+experiments or presets.
+
 **Version:** 7.6.0  
 **Date:** 2026-10-29  
 **Note:** package.json version is 0.9.0-Beta; this document uses an internal engineering version number.  

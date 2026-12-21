@@ -38,9 +38,10 @@ import { useTheme } from "../shared/ThemeContext.jsx";
 import { downloadTextFile } from "../shared/utils.js";
 import { BUILD_FINGERPRINT, encodeResultLink, isLinkBuildMismatch, resolveSharedValues } from "./resultLinks.js";
 import { estimatePublicRun, formatRunEstimate } from "./publicRunEstimate.js";
-import { buildComparisonRows, buildGoalChips, buildHeadlineCards } from "./publicOutcomes.js";
+import { buildComparisonRows, buildGoalChips, buildHeadlineCards, orderHeadlineCards } from "./publicOutcomes.js";
 import { PublicDiagram } from "./PublicDiagram.jsx";
 import { PublicElementInspector } from "./PublicElementInspector.jsx";
+import { PublicExperiments } from "./PublicExperiments.jsx";
 
 const PublicLiveRun = lazy(() => import("./PublicLiveRun.jsx").then(m => ({ default: m.PublicLiveRun })));
 
@@ -123,11 +124,15 @@ export function PublicSimulator({ payload, onClose, sharedLink = null }) {
     // present, it is the baseline shown before any visitor action.
     const baked = payload?.baseline_result;
     if (baked && baked.summary) {
+      const config = baked._experiment_config || {};
+      const detail = Number.isFinite(Number(config.replications)) && config.replications > 0
+        ? ` (seed ${config.seed ?? 0}, ${config.replications} run${Number(config.replications) === 1 ? "" : "s"})`
+        : "";
       return [{
         id: "published-baseline",
         kind: "baseline",
         recorded: true,
-        label: "Baseline — recorded at publish",
+        label: `Baseline — recorded at publish${detail}`,
         values: {},
         batch: baked,
         reps: [],
@@ -138,6 +143,8 @@ export function PublicSimulator({ payload, onClose, sharedLink = null }) {
   });
   const [activeAttemptId, setActiveAttemptId] = useState(() => (payload?.baseline_result?.summary ? "published-baseline" : null));
   const [comparing, setComparing] = useState(false);
+  const [experimentRunning, setExperimentRunning] = useState(false);
+  const [scenarios, setScenarios] = useState([]);
   const [watching, setWatching] = useState(false);
   const [selectedNode, setSelectedNode] = useState(null);
   const [copied, setCopied] = useState(false);
@@ -145,6 +152,7 @@ export function PublicSimulator({ payload, onClose, sharedLink = null }) {
   const cancelRef = useRef(null);
   const runIdRef = useRef(0);
   const attemptIdRef = useRef(0);
+  const scenarioCounterRef = useRef(0);
 
   const attemptsRef = useRef(attempts);
   attemptsRef.current = attempts;
@@ -197,7 +205,7 @@ export function PublicSimulator({ payload, onClose, sharedLink = null }) {
     : 1;
 
   const handleRun = () => {
-    if (running || blocked || schedulesMissing) return;
+    if (running || experimentRunning || blocked || schedulesMissing) return;
     setRunError(null);
     setProgress(null);
     setRunning(true);
@@ -288,15 +296,29 @@ export function PublicSimulator({ payload, onClose, sharedLink = null }) {
     }
   };
 
-  const copyShareLink = async () => {
+  const copyLink = async (experimentId = null) => {
     try {
-      const link = encodeResultLink({ modelId: payload?.model_id || "", values, fingerprint: BUILD_FINGERPRINT });
+      const link = encodeResultLink({
+        modelId: payload?.model_id || "",
+        values,
+        experimentId,
+        fingerprint: BUILD_FINGERPRINT,
+      });
       const url = `${window.location.origin}${window.location.pathname}${link}`;
       await copyText(url);
       setCopied(true);
     } catch {
       setRunError("Could not copy a link to these settings.");
     }
+  };
+  const copyShareLink = () => copyLink(null);
+
+  const saveScenario = () => {
+    if (!activeAttempt || activeAttempt.recorded) return;
+    if (scenarios.some(scenario => scenario.attemptId === activeAttempt.id)) return;
+    const n = scenarioCounterRef.current + 1;
+    scenarioCounterRef.current = n;
+    setScenarios(prev => [...prev, { id: `scenario-${n}`, name: `Scenario ${n}`, attemptId: activeAttempt.id }]);
   };
 
   const downloadReport = async () => {
@@ -321,8 +343,27 @@ export function PublicSimulator({ payload, onClose, sharedLink = null }) {
   };
 
   const panel = { background: C.panel, border: `1px solid ${C.border}`, borderRadius: 8, padding: 12 };
-  const headlineCards = activeBatch ? buildHeadlineCards(activeBatch, activeReplications) : [];
-  const goalChips = activeBatch ? buildGoalChips(activeBatch) : [];
+  const headlineCards = activeBatch
+    ? orderHeadlineCards(
+        buildHeadlineCards(activeBatch, activeReplications),
+        Array.isArray(payload?.headline_metrics) ? payload.headline_metrics : []
+      )
+    : [];
+  const goalChips = activeBatch && payload?.show_goals !== false ? buildGoalChips(activeBatch) : [];
+  const baselineBuildMismatch = Boolean(payload?.engine_version) && payload.engine_version !== BUILD_FINGERPRINT;
+
+  const applyAuthorPreset = presetValues => {
+    setValues(prev => {
+      const next = { ...prev };
+      for (const param of resolved) {
+        if (!presetValues || !Object.prototype.hasOwnProperty.call(presetValues, param.path)) continue;
+        const clamped = clampExposedValue(param, Number(presetValues[param.path]));
+        if (Number.isFinite(clamped)) next[param.path] = String(clamped);
+      }
+      return next;
+    });
+    setCopied(false);
+  };
   const comparisonRows = comparing && canCompare
     ? buildComparisonRows(
         baselineAttempt.batch,
@@ -505,8 +546,14 @@ export function PublicSimulator({ payload, onClose, sharedLink = null }) {
 
       <div style={panel}>
         <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-          <Btn variant="primary" onClick={handleRun} disabled={running || blocked || schedulesMissing}>
-            {running ? "Running…" : activeAttempt && !activeAttempt.recorded ? "Run again" : "Run the simulation"}
+          <Btn variant="primary" onClick={handleRun} disabled={running || experimentRunning || blocked || schedulesMissing}>
+            {running
+              ? "Running…"
+              : activeAttempt?.recorded
+                ? "Re-run baseline"
+                : activeAttempt
+                  ? "Run again"
+                  : "Run the simulation"}
           </Btn>
           {running && <Btn small variant="ghost" onClick={() => cancelRef.current?.cancel?.()}>Cancel</Btn>}
           {onClose && <Btn small variant="ghost" onClick={onClose}>Close</Btn>}
@@ -576,7 +623,10 @@ export function PublicSimulator({ payload, onClose, sharedLink = null }) {
             <div style={{ fontSize: 11, color: C.muted, fontFamily: SANS }}>
               {activeAttempt.label}
             </div>
-            <span style={{ marginLeft: "auto" }}>
+            <span style={{ marginLeft: "auto", display: "flex", gap: 6, flexWrap: "wrap" }}>
+              {!activeAttempt.recorded && !scenarios.some(scenario => scenario.attemptId === activeAttempt.id) && (
+                <Btn small variant="ghost" onClick={saveScenario}>Save as scenario</Btn>
+              )}
               <Btn small variant="ghost" onClick={downloadReport} disabled={reporting}>
                 {reporting ? "Preparing report…" : "Download report"}
               </Btn>
@@ -586,6 +636,11 @@ export function PublicSimulator({ payload, onClose, sharedLink = null }) {
           {(activeBatch?.cycleLimitReached || activeBatch?.scanLimitReached || activeBatch?.phaseCTruncated) && (
             <div role="alert" style={{ color: C.amber, fontFamily: SANS, fontSize: 12, lineHeight: 1.6, marginBottom: 8 }}>
               Some runs stopped at a safety limit or could not finish all events. Treat these results as incomplete.
+            </div>
+          )}
+          {baselineBuildMismatch && activeAttempt.recorded && (
+            <div role="note" style={{ color: C.amber, fontFamily: SANS, fontSize: 11, lineHeight: 1.6, marginBottom: 8 }}>
+              This baseline was recorded on a different version of Flow, so your re-run may differ slightly.
             </div>
           )}
 
@@ -666,6 +721,36 @@ export function PublicSimulator({ payload, onClose, sharedLink = null }) {
             </div>
           </details>
         </div>
+      )}
+
+      {!blocked && !schedulesMissing && (
+        <PublicExperiments
+          model={patched}
+          resolved={resolved}
+          runSettings={{
+            replications: desiredReplications,
+            seed,
+            warmupPeriod,
+            maxSimTime,
+            terminationCondition,
+            complexityEstimate,
+          }}
+          schedulesMap={schedulesMap}
+          attempts={attempts}
+          baselineAttempt={baselineAttempt}
+          activeAttempt={activeAttempt}
+          scenarios={scenarios}
+          onSaveScenario={saveScenario}
+          onRenameScenario={(id, name) => setScenarios(prev => prev.map(scenario => scenario.id === id ? { ...scenario, name } : scenario))}
+          onRemoveScenario={id => setScenarios(prev => prev.filter(scenario => scenario.id !== id))}
+          onCopyExperimentLink={copyLink}
+          initialExperimentId={sharedLink?.experimentId || null}
+          publishedExperiments={Array.isArray(payload?.published_experiments) ? payload.published_experiments : []}
+          publishedScenarios={Array.isArray(payload?.published_scenarios) ? payload.published_scenarios : []}
+          onApplyPreset={applyAuthorPreset}
+          mainRunning={running}
+          onBusyChange={setExperimentRunning}
+        />
       )}
     </div>
   );
