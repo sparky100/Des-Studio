@@ -10,12 +10,16 @@
 // after.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Btn, InfoBox } from "./shared/components.jsx";
+import { ParamBrowserPanel } from "./shared/ParamBrowserPanel.jsx";
 import { useTheme } from "./shared/ThemeContext.jsx";
 import { useToast } from "./shared/ToastContext.jsx";
 import { enumerateSweepableParams } from "../engine/sweep-params.js";
+import { resolveExposedParams } from "../engine/exposed-params.js";
+import { PUBLIC_OUTCOME_METRICS } from "../engine/published-experiments.js";
 import { coverageSummary } from "../engine/backing-links.js";
 import { checkPublicRun } from "../engine/published-run-check.js";
 import { validateModel } from "../engine/validation.js";
+import { computePublishBaseline } from "./public/publishBaseline.js";
 import { createVersion, fetchModelSchedules, getNextVersion, listVersions } from "../db/models.js";
 import {
   PUBLISH_CATEGORIES,
@@ -54,7 +58,9 @@ export function PublishPanel({ model, modelId, userId, validation, onClose }) {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [acknowledged, setAcknowledged] = useState(false);
-  const [showExposed, setShowExposed] = useState(false);
+  const [exposedPickerOpen, setExposedPickerOpen] = useState(false);
+  const [baselineProgress, setBaselineProgress] = useState(null);
+  const baselineCancelRef = useRef(null);
 
   const errors = validation?.errors || [];
   const blockingErrors = errors.length;
@@ -107,6 +113,61 @@ export function PublishPanel({ model, modelId, userId, validation, onClose }) {
   const hasTitle = String(settings?.title || "").trim().length > 0;
 
   const exposedPaths = new Set((settings?.exposedParams || []).map(p => p.path));
+  const exposedEntries = Array.isArray(settings?.exposedParams) ? settings.exposedParams : [];
+  const curatedScenarios = Array.isArray(settings?.publishedScenarios) ? settings.publishedScenarios : [];
+  const curatedExperiments = Array.isArray(settings?.publishedExperiments) ? settings.publishedExperiments : [];
+  const headlineMetrics = Array.isArray(settings?.headlineMetrics) ? settings.headlineMetrics : [];
+  const showGoals = settings?.showGoals !== false;
+  const curationReleaseModel = useMemo(() => ({
+    ...(releaseModel || {}),
+    exposedParams: exposedEntries,
+  }), [releaseModel, settings?.exposedParams]); // eslint-disable-line react-hooks/exhaustive-deps
+  const { resolved: exposedResolved, orphans: exposedOrphans } = useMemo(
+    () => resolveExposedParams(curationReleaseModel),
+    [curationReleaseModel]
+  );
+  const updateExposedEntry = (path, changes) => patch({
+    exposedParams: exposedEntries.map(entry => entry.path === path ? { ...entry, ...changes } : entry),
+  });
+  const removeExposedEntry = path => patch({ exposedParams: exposedEntries.filter(entry => entry.path !== path) });
+  const addScenario = () => {
+    const n = curatedScenarios.length + 1;
+    const values = {};
+    for (const entry of exposedResolved) {
+      const value = Number(entry.currentValue);
+      if (Number.isFinite(value)) values[entry.path] = value;
+    }
+    patch({ publishedScenarios: [...curatedScenarios, { id: `scenario-${n}-${Date.now().toString(36)}`, name: `Scenario ${n}`, values }] });
+  };
+  const updateScenario = (id, changes) => patch({
+    publishedScenarios: curatedScenarios.map(scenario => scenario.id === id ? { ...scenario, ...changes } : scenario),
+  });
+  const removeScenario = id => patch({ publishedScenarios: curatedScenarios.filter(scenario => scenario.id !== id) });
+  const addExperiment = () => {
+    const n = curatedExperiments.length + 1;
+    patch({
+      publishedExperiments: [...curatedExperiments, {
+        id: `experiment-${n}-${Date.now().toString(36)}`,
+        kind: "range", title: "", guidance: "", metric: "summary.avgWait",
+        path: exposedResolved[0]?.path || "",
+      }],
+    });
+  };
+  const updateExperiment = (id, changes) => patch({
+    publishedExperiments: curatedExperiments.map(experiment => experiment.id === id ? { ...experiment, ...changes } : experiment),
+  });
+  const removeExperiment = id => patch({ publishedExperiments: curatedExperiments.filter(experiment => experiment.id !== id) });
+  const toggleHeadlineMetric = key => {
+    const has = headlineMetrics.includes(key);
+    if (has) patch({ headlineMetrics: headlineMetrics.filter(item => item !== key) });
+    else if (headlineMetrics.length < 4) patch({ headlineMetrics: [...headlineMetrics, key] });
+  };
+  const EXPERIMENT_KIND_LABELS = {
+    range: "Test a range",
+    sensitivity: "Which setting matters most",
+    scenarios: "Compare scenarios",
+    map: "Two-setting map",
+  };
 
   const saveDraft = async () => {
     if (!hasTitle) {
@@ -126,6 +187,10 @@ export function PublishPanel({ model, modelId, userId, validation, onClose }) {
         releaseNotes: settings.releaseNotes,
         showEvidenceRegister: settings.showEvidenceRegister,
         exposedParams: settings.exposedParams,
+        publishedScenarios: settings.publishedScenarios,
+        publishedExperiments: settings.publishedExperiments,
+        headlineMetrics: settings.headlineMetrics,
+        showGoals: settings.showGoals,
       });
       setSettings(saved);
       toastRef.current.success(isPublished
@@ -173,11 +238,45 @@ export function PublishPanel({ model, modelId, userId, validation, onClose }) {
         versionId = created.id;
         setVersions(prev => [created, ...prev]);
       }
+      let baseline = null;
+      const canRunBaseline = visitorRun && visitorRun.admission.hardErrors.length === 0;
+      if (canRunBaseline) {
+        const modelForBaseline = selectedVersion?.modelJson || model;
+        const baselineSchedules = buildPublishedSchedulesMap(schedules);
+        baseline = await new Promise((resolve, reject) => {
+          setBaselineProgress({ completed: 0, total: visitorRun.settings.replications });
+          baselineCancelRef.current = computePublishBaseline({
+            model: modelForBaseline,
+            schedulesMap: baselineSchedules,
+            onProgress: p => setBaselineProgress({
+              completed: p?.completed || 0,
+              total: p?.total || visitorRun.settings.replications,
+            }),
+            onComplete: result => {
+              setBaselineProgress(null);
+              baselineCancelRef.current = null;
+              resolve(result);
+            },
+            onError: err => {
+              setBaselineProgress(null);
+              baselineCancelRef.current = null;
+              reject(new Error(err?.message || "Could not compute the baseline result"));
+            },
+            onCancelled: () => {
+              setBaselineProgress(null);
+              baselineCancelRef.current = null;
+              reject(Object.assign(new Error("Publishing cancelled — the baseline result was not recorded."), { cancelled: true }));
+            },
+          });
+        });
+      }
       await savePublishedSettings(modelId, userId, {
         ...settings,
         releasedVersionId: versionId,
       });
-      const published = await publishModel(modelId, userId);
+      const published = baseline
+        ? await publishModel(modelId, userId, { baseline })
+        : await publishModel(modelId, userId);
       setSettings(published);
       setAcknowledged(false);
       toastRef.current.success("Published — your model is now reachable at its public link");
@@ -468,72 +567,292 @@ export function PublishPanel({ model, modelId, userId, validation, onClose }) {
         </div>
       )}
 
-      {/* What a visitor can change */}
+      {/* What a visitor can change — the Business view curation pattern */}
       <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
           <span style={{ fontSize: 12, fontWeight: 700, color: C.muted, fontFamily: FONT, letterSpacing: 1 }}>
             WHAT A VISITOR CAN CHANGE
           </span>
-          <Btn small variant="ghost" onClick={() => setShowExposed(s => !s)}>
-            {showExposed ? "Close" : `${exposedPaths.size} exposed`}
-          </Btn>
+          <span style={{ fontSize: 11, color: C.muted, fontFamily: FONT }}>{exposedEntries.length} exposed</span>
         </div>
-        {showExposed && (
-          <div style={{
-            background: C.panel, border: `1px solid ${C.border}`, borderRadius: 8, padding: 12,
-            display: "flex", flexDirection: "column", gap: 6, maxHeight: 240, overflowY: "auto",
-          }}>
-            <div style={{ fontSize: 11, color: C.muted, fontFamily: FONT, lineHeight: 1.5, marginBottom: 2 }}>
-              These are the parameters a visitor to your public page can change. They are separate from
-              the Business view settings you give collaborators.
-            </div>
-            {sweepable.length === 0 && (
-              <div style={{ fontSize: 11, color: C.muted, fontFamily: FONT }}>
-                This model has no adjustable parameters.
-              </div>
-            )}
-            {sweepable.map(p => (
-              <div key={p.path} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-              <label style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                <input
-                  type="checkbox"
-                  checked={exposedPaths.has(p.path)}
-                  onChange={e => {
-                    const next = e.target.checked
-                      ? [...(settings?.exposedParams || []), { path: p.path }]
-                      : (settings?.exposedParams || []).filter(x => x.path !== p.path);
-                    patch({ exposedParams: next });
-                  }}
-                />
-                <span style={{ fontSize: 11, color: C.text, fontFamily: FONT }}>
-                  {p.label}
-                  {p.subLabel ? ` (${p.subLabel})` : ""}
-                </span>
-              </label>
-              {exposedPaths.has(p.path) && (
-                <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                  {[
-                    ["businessLabel", "Visitor label", "text"],
-                    ["min", "Minimum", "number"],
-                    ["max", "Maximum", "number"],
-                  ].map(([field, label, type]) => (
-                    <label key={field} style={{ flex: "1 1 100px", minWidth: 0 }}>
-                      <span style={{ fontSize: 11, color: C.muted }}>{label}</span>
-                      <input type={type} aria-label={`${label}: ${p.label}`}
-                        value={(settings.exposedParams.find(entry => entry.path === p.path) || {})[field] ?? ""}
-                        onChange={event => patch({ exposedParams: settings.exposedParams.map(entry => entry.path === p.path
-                          ? { ...entry, [field]: type === "number" ? (event.target.value === "" ? undefined : Number(event.target.value)) : event.target.value }
-                          : entry) })}
-                        style={inputStyle(C)}
-                      />
-                    </label>
-                  ))}
-                </div>
-              )}
-              </div>
-            ))}
+        <div style={{
+          background: C.panel, border: `1px solid ${C.border}`, borderRadius: 8, padding: 12,
+          display: "flex", flexDirection: "column", gap: 8,
+        }}>
+          <div style={{ fontSize: 11, color: C.muted, fontFamily: FONT, lineHeight: 1.5 }}>
+            These are the settings a visitor to your public page can change — with a visitor-friendly name,
+            minimum and maximum. They are separate from the Business view settings you give collaborators.
           </div>
-        )}
+          {exposedResolved.map(entry => {
+            const stored = exposedEntries.find(item => item.path === entry.path) || {};
+            const current = entry.currentValue === Infinity ? "unlimited" : entry.currentValue;
+            return (
+              <div key={entry.path} style={{ display: "flex", flexDirection: "column", gap: 6, background: C.bg, border: `1px solid ${C.border}`, borderRadius: 8, padding: "10px 12px" }}>
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+                  <div style={{ fontSize: 11, color: C.muted, fontFamily: FONT }}>
+                    {entry.label}{entry.subLabel ? ` (${entry.subLabel})` : ""} — currently {current}
+                  </div>
+                  <Btn small variant="danger" ariaLabel={`Stop exposing ${entry.label}`} onClick={() => removeExposedEntry(entry.path)}>✕</Btn>
+                </div>
+                <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                  <input
+                    value={stored.businessLabel || ""}
+                    onChange={e => updateExposedEntry(entry.path, { businessLabel: e.target.value || undefined })}
+                    placeholder={entry.label}
+                    aria-label={`Visitor-friendly name for ${entry.label}`}
+                    style={{ flex: "1 1 160px", ...inputStyle(C) }}
+                  />
+                  <label style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 10, color: C.muted, fontFamily: FONT }}>
+                    Min
+                    <input
+                      type="number"
+                      value={stored.min ?? ""}
+                      onChange={e => updateExposedEntry(entry.path, { min: e.target.value === "" ? undefined : Number(e.target.value) })}
+                      aria-label={`Minimum for ${entry.label}`}
+                      style={{ width: 70, ...inputStyle(C) }}
+                    />
+                  </label>
+                  <label style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 10, color: C.muted, fontFamily: FONT }}>
+                    Max
+                    <input
+                      type="number"
+                      value={stored.max ?? ""}
+                      onChange={e => updateExposedEntry(entry.path, { max: e.target.value === "" ? undefined : Number(e.target.value) })}
+                      aria-label={`Maximum for ${entry.label}`}
+                      style={{ width: 70, ...inputStyle(C) }}
+                    />
+                  </label>
+                </div>
+              </div>
+            );
+          })}
+          {exposedOrphans.map(entry => (
+            <div key={entry.path} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, background: `${C.red}0f`, border: `1px solid ${C.red}44`, borderRadius: 8, padding: "8px 12px" }}>
+              <div style={{ fontSize: 12, color: C.red, fontFamily: FONT }}>
+                {entry.businessLabel || entry.path} — this setting no longer exists in the model
+              </div>
+              <Btn small variant="danger" ariaLabel={`Remove missing setting ${entry.businessLabel || entry.path}`} onClick={() => removeExposedEntry(entry.path)}>✕</Btn>
+            </div>
+          ))}
+          {exposedResolved.length === 0 && exposedOrphans.length === 0 && (
+            <div style={{ fontSize: 11, color: C.muted, fontFamily: FONT, fontStyle: "italic" }}>
+              No adjustable settings yet — add one with the picker below.
+            </div>
+          )}
+          {!exposedPickerOpen ? (
+            <div>
+              <Btn small variant="ghost" ariaLabel="Add an adjustable setting" onClick={() => setExposedPickerOpen(true)}>
+                + Add adjustable setting
+              </Btn>
+            </div>
+          ) : (
+            <ParamBrowserPanel
+              params={sweepable}
+              alreadyAdded={exposedPaths}
+              onSelect={path => {
+                patch({ exposedParams: [...exposedEntries, { path }] });
+                setExposedPickerOpen(false);
+              }}
+              onClose={() => setExposedPickerOpen(false)}
+            />
+          )}
+        </div>
+
+        {/* Visitor scenarios */}
+        <div style={{ fontSize: 12, fontWeight: 700, color: C.muted, fontFamily: FONT, letterSpacing: 1 }}>
+          SCENARIOS VISITORS CAN COMPARE
+        </div>
+        <div style={{ background: C.panel, border: `1px solid ${C.border}`, borderRadius: 8, padding: 12, display: "flex", flexDirection: "column", gap: 8 }}>
+          <div style={{ fontSize: 11, color: C.muted, fontFamily: FONT, lineHeight: 1.5 }}>
+            Named sets of exposed values visitors can load and compare against the baseline. Up to 12.
+          </div>
+          {curatedScenarios.map((scenario, index) => (
+            <div key={scenario.id} style={{ background: C.bg, border: `1px solid ${C.border}`, borderRadius: 8, padding: "8px 10px", display: "flex", flexDirection: "column", gap: 6 }}>
+              <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                <input
+                  value={scenario.name || ""}
+                  onChange={e => updateScenario(scenario.id, { name: e.target.value })}
+                  aria-label={`Name of scenario ${index + 1}`}
+                  placeholder="Scenario name"
+                  style={{ flex: "1 1 160px", ...inputStyle(C) }}
+                />
+                <Btn small variant="danger" ariaLabel={`Remove scenario ${index + 1}`} onClick={() => removeScenario(scenario.id)}>✕</Btn>
+              </div>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                {exposedResolved.map(entry => (
+                  <label key={entry.path} style={{ display: "flex", flexDirection: "column", gap: 2, fontSize: 10, color: C.muted, fontFamily: FONT }}>
+                    {entry.displayLabel || entry.label}
+                    <input
+                      type="number"
+                      aria-label={`${entry.displayLabel || entry.label} for scenario ${index + 1}`}
+                      value={scenario.values?.[entry.path] ?? ""}
+                      onChange={e => {
+                        const nextValues = { ...(scenario.values || {}) };
+                        if (e.target.value === "") delete nextValues[entry.path];
+                        else nextValues[entry.path] = Number(e.target.value);
+                        updateScenario(scenario.id, { values: nextValues });
+                      }}
+                      style={{ width: 90, ...inputStyle(C) }}
+                    />
+                  </label>
+                ))}
+              </div>
+            </div>
+          ))}
+          <div>
+            <Btn small variant="ghost" onClick={addScenario} disabled={curatedScenarios.length >= 12 || exposedResolved.length === 0}>
+              + Add scenario
+            </Btn>
+          </div>
+        </div>
+
+        {/* Featured experiments */}
+        <div style={{ fontSize: 12, fontWeight: 700, color: C.muted, fontFamily: FONT, letterSpacing: 1 }}>
+          FEATURED EXPERIMENTS
+        </div>
+        <div style={{ background: C.panel, border: `1px solid ${C.border}`, borderRadius: 8, padding: 12, display: "flex", flexDirection: "column", gap: 8 }}>
+          <div style={{ fontSize: 11, color: C.muted, fontFamily: FONT, lineHeight: 1.5 }}>
+            The experiment menu visitors see, in the order you add them. Choose from the fixed menu:
+            Test a range, Which setting matters most, Compare scenarios, Two-setting map. Up to 10.
+          </div>
+          {curatedExperiments.map((experiment, index) => {
+            const kind = experiment.kind || "range";
+            const label = `experiment ${index + 1}`;
+            const defaultA = experiment.pathA || exposedResolved[0]?.path || "";
+            const defaultB = experiment.pathB || exposedResolved.find(entry => entry.path !== defaultA)?.path || "";
+            return (
+              <div key={experiment.id} style={{ background: C.bg, border: `1px solid ${C.border}`, borderRadius: 8, padding: "8px 10px", display: "flex", flexDirection: "column", gap: 6 }}>
+                <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                  <select
+                    aria-label={`Kind of ${label}`}
+                    value={kind}
+                    onChange={e => {
+                      const nextKind = e.target.value;
+                      const changes = { kind: nextKind };
+                      if (nextKind === "range") changes.path = experiment.path || exposedResolved[0]?.path || "";
+                      if (nextKind === "map") { changes.pathA = defaultA; changes.pathB = defaultB; }
+                      updateExperiment(experiment.id, changes);
+                    }}
+                    style={inputStyle(C)}
+                  >
+                    {Object.entries(EXPERIMENT_KIND_LABELS).map(([value, text]) => (
+                      <option key={value} value={value}>{text}</option>
+                    ))}
+                  </select>
+                  <input
+                    value={experiment.title || ""}
+                    onChange={e => updateExperiment(experiment.id, { title: e.target.value })}
+                    aria-label={`Title of ${label}`}
+                    placeholder="Title shown to visitors (optional)"
+                    style={{ flex: "1 1 160px", ...inputStyle(C) }}
+                  />
+                  <Btn small variant="danger" ariaLabel={`Remove ${label}`} onClick={() => removeExperiment(experiment.id)}>✕</Btn>
+                </div>
+                <input
+                  value={experiment.guidance || ""}
+                  onChange={e => updateExperiment(experiment.id, { guidance: e.target.value })}
+                  aria-label={`What to try first for ${label}`}
+                  placeholder="What to try first (optional)"
+                  style={inputStyle(C)}
+                />
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+                  {kind === "range" && (
+                    <label style={{ display: "flex", flexDirection: "column", gap: 2, fontSize: 10, color: C.muted, fontFamily: FONT }}>
+                      Setting
+                      <select
+                        aria-label={`Setting for ${label}`}
+                        value={experiment.path || ""}
+                        onChange={e => updateExperiment(experiment.id, { path: e.target.value })}
+                        style={inputStyle(C)}
+                      >
+                        {exposedResolved.map(entry => (
+                          <option key={entry.path} value={entry.path}>{entry.displayLabel || entry.label}</option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                  {kind === "map" && (
+                    <>
+                      <label style={{ display: "flex", flexDirection: "column", gap: 2, fontSize: 10, color: C.muted, fontFamily: FONT }}>
+                        First setting
+                        <select aria-label={`First setting for ${label}`} value={defaultA} onChange={e => updateExperiment(experiment.id, { pathA: e.target.value })} style={inputStyle(C)}>
+                          {exposedResolved.map(entry => <option key={entry.path} value={entry.path}>{entry.displayLabel || entry.label}</option>)}
+                        </select>
+                      </label>
+                      <label style={{ display: "flex", flexDirection: "column", gap: 2, fontSize: 10, color: C.muted, fontFamily: FONT }}>
+                        Second setting
+                        <select aria-label={`Second setting for ${label}`} value={defaultB} onChange={e => updateExperiment(experiment.id, { pathB: e.target.value })} style={inputStyle(C)}>
+                          {exposedResolved.map(entry => <option key={entry.path} value={entry.path}>{entry.displayLabel || entry.label}</option>)}
+                        </select>
+                      </label>
+                    </>
+                  )}
+                  {kind === "sensitivity" && (
+                    <span style={{ fontSize: 11, color: C.muted, fontFamily: FONT }}>Tests the exposed settings (up to 8) one at a time.</span>
+                  )}
+                  {kind === "scenarios" && (
+                    <span style={{ fontSize: 11, color: C.muted, fontFamily: FONT }}>Compares the scenarios above with the baseline.</span>
+                  )}
+                  {kind !== "scenarios" && (
+                    <label style={{ display: "flex", flexDirection: "column", gap: 2, fontSize: 10, color: C.muted, fontFamily: FONT }}>
+                      Outcome
+                      <select
+                        aria-label={`Outcome for ${label}`}
+                        value={experiment.metric || "summary.avgWait"}
+                        onChange={e => updateExperiment(experiment.id, { metric: e.target.value })}
+                        style={inputStyle(C)}
+                      >
+                        {PUBLIC_OUTCOME_METRICS.map(metric => (
+                          <option key={metric.key} value={metric.key}>{metric.label}</option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+          <div>
+            <Btn small variant="ghost" onClick={addExperiment} disabled={curatedExperiments.length >= 10 || exposedResolved.length === 0}>
+              + Add experiment
+            </Btn>
+          </div>
+        </div>
+
+        {/* Outcome cards and goals */}
+        <div style={{ background: C.panel, border: `1px solid ${C.border}`, borderRadius: 8, padding: 12, display: "flex", flexDirection: "column", gap: 8 }}>
+          <div style={{ fontSize: 12, fontWeight: 700, color: C.muted, fontFamily: FONT, letterSpacing: 1 }}>
+            OUTCOME CARDS & GOALS
+          </div>
+          <div style={{ fontSize: 11, color: C.muted, fontFamily: FONT }}>Outcome cards to lead the results (choose up to 4):</div>
+          <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+            {PUBLIC_OUTCOME_METRICS.map(metric => {
+              const checked = headlineMetrics.includes(metric.key);
+              const disabled = !checked && headlineMetrics.length >= 4;
+              return (
+                <label key={metric.key} style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11, color: C.text, fontFamily: FONT }}>
+                  <input
+                    type="checkbox"
+                    aria-label={`Lead with ${metric.label}`}
+                    checked={checked}
+                    disabled={disabled}
+                    onChange={() => toggleHeadlineMetric(metric.key)}
+                  />
+                  {metric.label}
+                </label>
+              );
+            })}
+          </div>
+          <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12, color: C.text, fontFamily: FONT }}>
+            <input
+              type="checkbox"
+              aria-label="Show goal outcomes to visitors"
+              checked={showGoals}
+              onChange={e => patch({ showGoals: e.target.checked })}
+            />
+            Show goal outcomes to visitors
+          </label>
+        </div>
       </div>
 
       {/* Disclosure and actions */}
@@ -550,6 +869,14 @@ export function PublishPanel({ model, modelId, userId, validation, onClose }) {
           )}{" "}
           Your display name appears as the author, so the model can be cited.
         </div>
+        {baselineProgress && (
+          <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+            <div role="status" style={{ fontSize: 12, color: C.text, fontFamily: FONT }}>
+              Recording the baseline result… {baselineProgress.completed} of {baselineProgress.total} runs
+            </div>
+            <Btn small variant="ghost" onClick={() => baselineCancelRef.current?.cancel?.()}>Cancel baseline</Btn>
+          </div>
+        )}
         {!isPublished && (
           <label style={{ display: "flex", alignItems: "flex-start", gap: 8 }}>
             <input
