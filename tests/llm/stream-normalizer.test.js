@@ -101,6 +101,35 @@ describe("llm-proxy stream normalisation", () => {
     });
   });
 
+  it("gives identical canonical events for every byte split boundary", async () => {
+    const upstream =
+      `event: content_block_delta\r\ndata: {"type":"content_block_delta","delta":{"type":"text_delta","text":"Héllo"}}\r\n\r\n` +
+      `data: {"choices":[{"delta":{"content":" world"}}]}\n\n` +
+      `event: error\ndata: {"type":"error","error":{"message":"Overloaded"}}\n\n` +
+      `event: message_delta\ndata: {"type":"message_delta","delta":{"stop_reason":"max_tokens"}}\n\n` +
+      `event: content_block_delta\ndata: {"type":"content_block_delta","delta":{"type":"text_delta","text":"tail"}}`;
+    const bytes = new TextEncoder().encode(upstream);
+    const expected = [
+      { text: "Héllo" },
+      { text: " world" },
+      { error: "Overloaded" },
+      { truncated: true },
+      { text: "tail" },
+      "[DONE]",
+    ];
+    expect(parseCanonical(await collect(normaliseProviderStream(byteStream(upstream, [bytes.length]))))).toEqual(expected);
+    for (let split = 1; split < bytes.length; split += 1) {
+      const chunks = [bytes.slice(0, split), bytes.slice(split)];
+      const stream = new ReadableStream({
+        start(controller) {
+          for (const chunk of chunks) controller.enqueue(chunk);
+          controller.close();
+        },
+      });
+      expect(parseCanonical(await collect(normaliseProviderStream(stream))), `split at byte ${split}`).toEqual(expected);
+    }
+  });
+
   it("extracts provider response text from every supported shape", () => {
     expect(extractProviderResponseText({ choices: [{ message: { content: "Hi" } }] })).toBe("Hi");
     expect(extractProviderResponseText({ delta: "Hi" })).toBe("Hi");

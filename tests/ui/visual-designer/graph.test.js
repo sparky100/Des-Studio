@@ -892,7 +892,8 @@ describe("deriveGraphFromModel — canvas detail lines and badges", () => {
     };
     const graph = deriveGraphFromModel(model);
     const source = graph.nodes.find(n => n.type === "source");
-    expect(source.detail).toBe("Exp(λ=0.5)");
+    expect(source.detail).toBe("arrives every ~2 min on average");
+    expect(source.detailTitle).toContain("Exponential \u2014 rate 0.5 per min (average 2 min) (Exp(λ=0.5))");
   });
 
   it("leaves the source detail line unset when no inter-arrival distribution is declared", () => {
@@ -904,7 +905,8 @@ describe("deriveGraphFromModel — canvas detail lines and badges", () => {
   it("shows the activity's service-time distribution as a detail line", () => {
     const graph = deriveGraphFromModel(minimalModel); // cSchedules[0]: Fixed(1)
     const activity = graph.nodes.find(n => n.id === "activity:start-service");
-    expect(activity.detail).toBe("Fixed(1)");
+    expect(activity.detail).toBe("takes 1 min");
+    expect(activity.detailTitle).toBe("Fixed \u2014 always 1 min (Fixed(1))");
   });
 
   it("does not badge a single-destination activity with a route count", () => {
@@ -1039,8 +1041,8 @@ describe("deriveGraphFromModel — canvas detail lines and badges", () => {
     };
     const graph = deriveGraphFromModel(model);
     const queue = graph.nodes.find(n => n.id === "queue:waiting");
-    expect(queue.detail).toBe("gives up after Exp(mean=15)");
-    expect(queue.detailTitle).toContain("Exponential \u2014 averages 15 between events");
+    expect(queue.detail).toBe("gives up after ~15 min on average");
+    expect(queue.detailTitle).toContain("Exponential \u2014 averages 15 min (Exp(mean=15))");
   });
 
   it("joins queue capacity and patience on one detail line when both are set", () => {
@@ -1055,7 +1057,8 @@ describe("deriveGraphFromModel — canvas detail lines and badges", () => {
     };
     const graph = deriveGraphFromModel(model);
     const queue = graph.nodes.find(n => n.id === "queue:waiting");
-    expect(queue.detail).toBe("cap 12 · gives up after Tri(8, 15, 25)");
+    expect(queue.detail).toBe("cap 12 \u00b7 gives up after 8\u201325 min, usually 15");
+    expect(queue.detailTitle).toContain("Triangular \u2014 fastest 8 min, most likely 15 min, slowest 25 min (Tri(8, 15, 25))");
   });
 
   it("names the entity type leaving an overflow exit", () => {
@@ -1078,7 +1081,7 @@ describe("deriveGraphFromModel — canvas detail lines and badges", () => {
     };
     const graph = deriveGraphFromModel(model);
     const source = graph.nodes.find(n => n.type === "source");
-    expect(source.detail).toBe("Exp(mean=2)");
-    expect(source.detailTitle).toBe("Exponential \u2014 averages 2 between events");
+    expect(source.detail).toBe("arrives every ~2 min on average");
+    expect(source.detailTitle).toBe("Exponential \u2014 averages 2 min (Exp(mean=2))");
   });
 });

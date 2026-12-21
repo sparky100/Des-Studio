@@ -1,5 +1,5 @@
 // Deno unit tests for results-api Edge Function auth paths.
-// Run with: deno test --allow-env supabase/functions/results-api/index.test.ts
+// Run in CI: .github/workflows/edge-functions.yml (deno test --no-lock results-api/index.test.ts)
 //
 // These tests mock the Supabase client to exercise auth logic without a live DB.
 
@@ -95,14 +95,16 @@ async function routeRequest(req: Request, mockClient: ReturnType<typeof makeHand
 
   if (shareToken) {
     if (resource !== "runs" || !id) return j(400, { error: "shareToken only for GET /runs/:runId" });
-    const { data: link, error: le } = await mockClient.from("share_links").select().eq("token", shareToken).single();
-    if (le || !link) return j(403, { error: "Share link not found" });
+    const { data: linkData, error: le } = await mockClient.from("share_links").select().eq("token", shareToken).single();
+    if (le || !linkData) return j(403, { error: "Share link not found" });
+    const link = linkData as { run_id: string; revoked_at: string | null; expires_at: string | null };
     if (link.revoked_at) return j(403, { error: "Share link has been revoked" });
     if (link.expires_at && new Date(link.expires_at) < new Date()) return j(403, { error: "Share link has expired" });
     if (link.run_id !== id) return j(403, { error: "Share link does not match this run" });
     const { data: run, error: re } = await mockClient.from("simulation_runs").select().eq("id", id).single();
     if (re || !run) return j(404, { error: "Run not found" });
-    return j(200, { id: run.id, results: run.results_json });
+    const runRow = run as Record<string, unknown>;
+    return j(200, { id: runRow.id, results: runRow.results_json });
   }
 
   const authHeader = req.headers.get("authorization") ?? "";

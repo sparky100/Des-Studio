@@ -1,10 +1,14 @@
 node_modules/
 dist/
+playwright-report/
+test-results/
+e2e/.auth/
 .env.local
 .env
 .aider*
 .claude/worktrees/
 supabase/.temp/
+supabase/.branches/
 .codex-temp/
 *.bak
 tmp-*

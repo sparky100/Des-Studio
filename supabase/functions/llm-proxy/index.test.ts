@@ -1,6 +1,8 @@
 // Deno unit tests for llm-proxy's Deepgram response mapping and the
 // platform_config-backed transcription key lookup.
-// Run with: deno test --allow-env supabase/functions/llm-proxy/index.test.ts
+// Run in CI: .github/workflows/edge-functions.yml (deno test --allow-env --allow-net
+// --node-modules-dir=auto --no-lock). Importing index.ts starts its Deno.serve listener,
+// so --allow-net is needed; outbound fetch calls remain stubbed by the tests.
 //
 // mapDeepgramResponseToTranscript has no network or Deno.env dependency, so
 // it's exercised directly with hand-built response shapes. loadTranscriptionKeys
@@ -440,12 +442,18 @@ Deno.test("unauthorizedResponse: 401 JSON with CORS headers", async () => {
   assertEquals(await response.json(), { error: { message: "Sign in to use AI features." } });
 });
 
-async function collectNormalisedSse(upstream: string, chunkSize = 3) {
+async function collectNormalisedSse(upstream: string, chunkSizes: number | number[] = 3) {
   const bytes = new TextEncoder().encode(upstream);
+  const sizes = Array.isArray(chunkSizes) ? chunkSizes : [chunkSizes];
   const stream = new ReadableStream<Uint8Array>({
     start(controller) {
-      for (let i = 0; i < bytes.length; i += chunkSize) {
-        controller.enqueue(bytes.slice(i, i + chunkSize));
+      let offset = 0;
+      let index = 0;
+      while (offset < bytes.length) {
+        const size = Math.max(1, sizes[index % sizes.length] ?? bytes.length);
+        controller.enqueue(bytes.slice(offset, offset + size));
+        offset += size;
+        index += 1;
       }
       controller.close();
     },
@@ -478,4 +486,29 @@ Deno.test("normaliseProviderStream: OpenAI chat, error events, and non-streaming
   assertEquals(normaliseJsonPayload({ choices: [{ message: { content: "Hi" } }] }), {
     content: [{ type: "text", text: "Hi" }],
   });
+});
+
+Deno.test("normaliseProviderStream: every byte split boundary gives identical canonical events", async () => {
+  const upstream =
+    `event: content_block_delta\r\ndata: {"type":"content_block_delta","delta":{"type":"text_delta","text":"Héllo"}}\r\n\r\n` +
+    `data: {"choices":[{"delta":{"content":" world"}}]}\n\n` +
+    `event: error\ndata: {"type":"error","error":{"message":"Overloaded"}}\n\n` +
+    `event: message_delta\ndata: {"type":"message_delta","delta":{"stop_reason":"max_tokens"}}\n\n` +
+    `event: content_block_delta\ndata: {"type":"content_block_delta","delta":{"type":"text_delta","text":"tail"}}`;
+  const expected =
+    `data: {"text":"Héllo"}\n\n` +
+    `data: {"text":" world"}\n\n` +
+    `data: {"error":"Overloaded"}\n\n` +
+    `data: {"truncated":true}\n\n` +
+    `data: {"text":"tail"}\n\n` +
+    `data: [DONE]\n\n`;
+  assertEquals(await collectNormalisedSse(upstream, [upstream.length]), expected);
+  const byteLength = new TextEncoder().encode(upstream).length;
+  for (let split = 1; split < byteLength; split += 1) {
+    assertEquals(
+      await collectNormalisedSse(upstream, [split, byteLength - split]),
+      expected,
+      `split at byte ${split}`,
+    );
+  }
 });

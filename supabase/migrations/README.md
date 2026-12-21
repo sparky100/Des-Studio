@@ -32,6 +32,22 @@ return no draft/withdrawn payload; saved draft changes leave the current release
 unchanged; republishing updates it; deleted versions/timetables cannot change an
 already released payload. Static migration tests do not replace these checks.
 
+## Fresh local database
+
+`supabase db reset` now replays the whole chain from zero (required by the
+Sprint 100 local integration job, `.github/workflows/db-integration.yml`):
+
+- `20260504000000_baseline_core_tables.sql` defines `public.profiles` before
+  `public.is_admin()` (SQL functions are validated when created, so a fresh
+  replay previously failed even though the live project already had the table).
+- `20260504000001_schema_prerequisites.sql` creates two shared-project
+  prerequisites that Flow's own migrations assume exist: the `private` schema
+  (feedback notification trigger) and minimal Lens `projects` / `collaborators`
+  tables (read by `get_profile_cards`). Both are guarded no-ops on the shared
+  live project. Because this timestamp sorts before later live migrations, mark
+  it applied there (`supabase migration repair --status applied 20260504000001`)
+  rather than pushing it out of order.
+
 ## Baseline
 
 `20260504000000_baseline_core_tables.sql` captures the dashboard-created

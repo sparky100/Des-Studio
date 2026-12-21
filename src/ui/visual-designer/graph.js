@@ -6,8 +6,8 @@
 import dagre from "@dagrejs/dagre";
 import { classifyActivityEffect, clean, effectText, macroCalls } from "../../model/macroParser.js";
 import { conditionLabel, extractQueueNamesFromCondition } from "../../model/conditionFormat.js";
-import { formatDistributionDescription, formatDistributionLabel } from "../../model/distributionFormat.js";
-import { describeReneging, hasBalking, hasReneging } from "../../model/balkRenegeFormat.js";
+import { formatDistributionDescription, formatDistributionLabel, formatDistributionSummary } from "../../model/distributionFormat.js";
+import { hasBalking, hasReneging } from "../../model/balkRenegeFormat.js";
 // Pure constants module (imports only dagre) — safe to share with Draw per
 // ADR-020: no Execute *components* cross into the designer.
 import { EXEC_CARD_WIDTH, EXEC_CARD_HEIGHT } from "../execute/executeLayout.js";
@@ -102,12 +102,17 @@ function activityResourceRefs(event, queueByName) {
 }
 
 // Detail line + hover tooltip for a distribution declared on schedule rows.
-// The notation stays the compact primary line; the plain-English meaning goes
-// in detailTitle so the hover explanation can never drift from the label.
-function distributionDetail(schedules) {
+// The visible line is a verb-first plain-English summary; the tooltip keeps
+// the full parameter breakdown and compact distribution notation.
+function distributionDetail(schedules, mode, timeUnit) {
+  const detail = formatDistributionSummary(schedules, { mode, timeUnit });
+  if (!detail) return {};
   const label = formatDistributionLabel(schedules);
-  if (!label) return {};
-  return { detail: label, detailTitle: formatDistributionDescription(schedules) || label };
+  const description = formatDistributionDescription(schedules, { timeUnit }) || label;
+  const detailTitle = description && label && description !== label
+    ? `${description} (${label})`
+    : (description || detail);
+  return { detail, detailTitle };
 }
 
 // RELEASE_COSEIZED's bracketed type list contains commas, which macroCalls'
@@ -368,10 +373,19 @@ export function deriveGraphFromModel(model = {}) {
       detailTitles.push(`Holds at most ${validCap}${queue.overflowDestination ? `; anything beyond that goes to ${queue.overflowDestination}` : ""}`);
     }
     if (hasReneging(queue)) {
-      const patience = describeReneging(queue);
-      const patiencePlain = formatDistributionDescription([{ dist: queue.renegeDist, distParams: queue.renegeDistParams }]);
-      detailParts.push(`gives up after ${patience}`);
-      detailTitles.push(`Waiting entities give up after ${patience}${patiencePlain ? ` (${patiencePlain})` : ""}`);
+      const patienceRow = { dist: queue.renegeDist, distParams: queue.renegeDistParams };
+      const timeUnit = model.timeUnit || "minutes";
+      const patience = formatDistributionSummary([patienceRow], { mode: "patience", timeUnit });
+      const patiencePlain = formatDistributionDescription([patienceRow], { timeUnit });
+      const patienceLabel = formatDistributionLabel([patienceRow]);
+      if (patience) detailParts.push(patience);
+      if (patiencePlain) {
+        detailTitles.push(
+          patienceLabel && patiencePlain !== patienceLabel
+            ? `${patiencePlain} (${patienceLabel})`
+            : patiencePlain
+        );
+      }
     }
     nodes.push({
       id,
@@ -426,7 +440,7 @@ export function deriveGraphFromModel(model = {}) {
         refId: event.id || null,
         label: event.name || `${customerType} Arrival`,
         sublabel: `Adds ${customerType} to ${queueName}`,
-        ...distributionDetail(event.schedules ?? event.schedule),
+        ...distributionDetail(event.schedules ?? event.schedule, "arrival", model.timeUnit),
         badges: hasFeed ? ["feed"] : [],
       });
       if (targetQueueId) {
@@ -500,7 +514,7 @@ export function deriveGraphFromModel(model = {}) {
       sublabel: priorityMatters
         ? `${resourceLabel ? `${resourceLabel} · ` : ""}Priority ${event.priority ?? 1}`
         : resourceLabel,
-      ...distributionDetail(event.cSchedules),
+      ...distributionDetail(event.cSchedules, "duration", model.timeUnit),
       badges: [
         // Plain service is what an activity normally is — no badge needed.
         // Only the exceptions (delay, advanced, not set) earn the card space.

@@ -1,0 +1,98 @@
+name: Browser E2E
+
+# Playwright Chromium E2E against the production build and a real local
+# Supabase stack (ADR-026, Sprint 100 Phase 3).
+on:
+  push:
+    branches: ["**"]
+    paths:
+      - "e2e/**"
+      - "playwright.config.js"
+      - "src/**"
+      - "examples/**"
+      - "supabase/**"
+      - "package.json"
+      - "package-lock.json"
+      - "vite.config.js"
+      - ".github/workflows/e2e.yml"
+  pull_request:
+    branches: ["**"]
+    paths:
+      - "e2e/**"
+      - "playwright.config.js"
+      - "src/**"
+      - "examples/**"
+      - "supabase/**"
+      - "package.json"
+      - "package-lock.json"
+      - "vite.config.js"
+      - ".github/workflows/e2e.yml"
+
+jobs:
+  e2e:
+    name: Playwright Chromium E2E
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: 2.122.1
+
+      # Starts only the services enabled in supabase/config.toml (db, auth,
+      # rest, kong) on alternate 553xx ports, applying migrations + seed.test.sql.
+      - name: Start local Supabase
+        run: |
+          supabase start --workdir .
+          supabase db reset --workdir .
+
+      - name: Export local Supabase credentials
+        run: |
+          supabase status --workdir . -o env > /tmp/supabase-env.txt
+          set -a
+          source /tmp/supabase-env.txt
+          set +a
+          {
+            echo "VITE_SUPABASE_URL=$API_URL"
+            echo "VITE_SUPABASE_ANON_KEY=$ANON_KEY"
+            echo "TEST_SUPABASE_URL=$API_URL"
+            echo "TEST_SUPABASE_ANON_KEY=$ANON_KEY"
+            echo "TEST_SUPABASE_SERVICE_ROLE_KEY=$SERVICE_ROLE_KEY"
+          } >> "$GITHUB_ENV"
+
+      # Build only the app (vite build) — intentionally avoids the MCP prebuild.
+      - name: Build production app against local Supabase
+        run: npm run e2e:build
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run Playwright E2E
+        run: npm run test:e2e
+
+      - name: Upload Playwright artifacts on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Stop local Supabase
+        if: always()
+        run: supabase stop --workdir . --no-backup || true

@@ -1,0 +1,56 @@
+# Local Supabase stack for tests (Sprint 100 Phase 2, ADR-026).
+# Only the services the DB integration tests need are enabled: Postgres,
+# PostgREST (REST API) and GoTrue (Auth). Studio, email, storage, realtime,
+# Edge runtime and analytics containers are disabled to keep `supabase start`
+# fast on CI runners.
+project_id = "des-studio"
+
+[api]
+enabled = true
+# Alternate ports (553xx) so this repo's local stack can run alongside other
+# Supabase projects' default 543xx stack on the same Docker host.
+port = 55321
+schemas = ["public", "graphql_public"]
+extra_search_path = ["public", "extensions"]
+max_rows = 1000
+
+[db]
+port = 55322
+shadow_port = 55320
+major_version = 17
+health_timeout = "2m"
+
+[db.migrations]
+enabled = true
+
+[db.seed]
+enabled = true
+sql_paths = ["./seed.test.sql"]
+
+[realtime]
+enabled = false
+
+[studio]
+enabled = false
+
+[inbucket]
+enabled = false
+
+[storage]
+enabled = false
+
+[auth]
+enabled = true
+site_url = "http://127.0.0.1:3000"
+additional_redirect_urls = ["http://127.0.0.1:3000"]
+enable_signup = true
+
+[auth.email]
+enable_signup = true
+enable_confirmations = false
+
+[edge_runtime]
+enabled = false
+
+[analytics]
+enabled = false
