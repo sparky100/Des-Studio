@@ -38,6 +38,7 @@ function meanOf(runs, key) {
 describe("Santa's Workshop - The Rework Loop example", () => {
   test('imports as a clean, valid model with no errors or warnings', () => {
     expect(imported.name).toBe("Santa's Workshop - The Rework Loop (Imported)");
+    expect(imported.entityTypes.map((et) => et.icon)).toEqual(['box', 'elf', 'painter']);
     expect(validateModel(imported)).toEqual({ errors: [], warnings: [] });
   });
 

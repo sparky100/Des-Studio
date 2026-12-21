@@ -14,6 +14,7 @@
         "id": "et_gift",
         "name": "Gift",
         "role": "customer",
+        "icon": "box",
         "count": 0,
         "attrDefs": []
       },
@@ -21,6 +22,7 @@
         "id": "et_toymaker",
         "name": "Toy Maker",
         "role": "server",
+        "icon": "elf",
         "count": 2,
         "attrDefs": []
       },
@@ -28,6 +30,7 @@
         "id": "et_painter",
         "name": "Painter",
         "role": "server",
+        "icon": "painter",
         "count": 1,
         "attrDefs": []
       }
