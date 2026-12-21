@@ -47,6 +47,7 @@ export function buildHeadlineCards(batch, replicationsFallback = 1) {
   const served = countMean(batch, "summary.served", summary.served, reps);
   cards.push({
     key: "served",
+    metric: "summary.served",
     label: "People served (per run)",
     display: Number.isFinite(served) ? Math.round(served).toLocaleString() : "—",
     ci: ciFor(batch, "summary.served")?.halfWidth ?? null,
@@ -55,6 +56,7 @@ export function buildHeadlineCards(batch, replicationsFallback = 1) {
   const avgWait = meanOf(batch, "avgWait", "summary.avgWait");
   cards.push({
     key: "avgWait",
+    metric: "summary.avgWait",
     label: "Average wait",
     display: fmt(avgWait),
     ci: ciFor(batch, "summary.avgWait")?.halfWidth ?? null,
@@ -64,6 +66,7 @@ export function buildHeadlineCards(batch, replicationsFallback = 1) {
   if (timeInSystem != null) {
     cards.push({
       key: "avgTimeInSystem",
+      metric: "summary.avgTimeInSystem",
       label: "Average time in system",
       display: fmt(timeInSystem),
       ci: ciFor(batch, "summary.avgTimeInSystem")?.halfWidth ?? null,
@@ -73,6 +76,7 @@ export function buildHeadlineCards(batch, replicationsFallback = 1) {
   const completion = Number.isFinite(Number(summary.servedRatio)) ? Number(summary.servedRatio) * 100 : null;
   cards.push({
     key: "completionRate",
+    metric: "summary.servedRatio",
     label: "Completion rate",
     display: completion != null ? `${Math.round(completion)}%` : "—",
     ci: null,
@@ -82,6 +86,7 @@ export function buildHeadlineCards(batch, replicationsFallback = 1) {
   if (leftTotal > 0) {
     cards.push({
       key: "left",
+      metric: null,
       label: "Left without being served (per run)",
       display: Math.round(leftTotal / reps).toLocaleString(),
       ci: null,
@@ -92,6 +97,7 @@ export function buildHeadlineCards(batch, replicationsFallback = 1) {
   if (Number.isFinite(totalCost) && totalCost > 0) {
     cards.push({
       key: "totalCost",
+      metric: "summary.totalCost",
       label: "Total cost (per run)",
       display: fmt(totalCost, 1),
       ci: ciFor(batch, "summary.totalCost")?.halfWidth ?? null,
@@ -99,6 +105,24 @@ export function buildHeadlineCards(batch, replicationsFallback = 1) {
   }
 
   return cards;
+}
+
+/**
+ * Order outcome cards so the author's chosen headline metrics lead (ADR-027
+ * Phase 3). Cards not named in the preference list keep their relative order
+ * after the preferred ones.
+ * @param {Array<{ metric?: string|null }>} cards
+ * @param {string[]} preferredMetrics
+ */
+export function orderHeadlineCards(cards = [], preferredMetrics = []) {
+  if (!Array.isArray(preferredMetrics) || preferredMetrics.length === 0) return cards;
+  const rank = new Map(preferredMetrics.map((key, index) => [key, index]));
+  return [...cards].sort((a, b) => {
+    const ra = a?.metric && rank.has(a.metric) ? rank.get(a.metric) : Infinity;
+    const rb = b?.metric && rank.has(b.metric) ? rank.get(b.metric) : Infinity;
+    if (ra === rb) return 0;
+    return ra - rb;
+  });
 }
 
 function metricValue(batch, key, reps) {

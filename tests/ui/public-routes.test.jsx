@@ -175,6 +175,11 @@ describe('taking a copy of a published model', () => {
         assumptions: [],
         backingLinks: [],
       },
+      baseline_result: { summary: { served: 1, total: 1 } },
+      published_experiments: [{ id: 'e1', kind: 'range', path: 'x' }],
+      published_scenarios: [{ id: 'p1', name: 'Preset', values: { x: 1 } }],
+      headline_metrics: ['summary.served'],
+      engine_version: '1.0.0',
     });
     mockSaveModel.mockResolvedValue({ id: 'copy-1' });
     supabase.auth.getSession.mockResolvedValue({ data: { session: { user: { id: 'user-1' } } } });
@@ -189,5 +194,10 @@ describe('taking a copy of a published model', () => {
     expect(saved.visibility).toBe('private');
     expect(saved.access).toEqual({});
     expect(saved.id).toBeUndefined();
+    // A copy takes the model + schedules only — never the author's recorded
+    // baseline, curated experiments or presets (ADR-027 Phase 3).
+    for (const key of ['baseline_result', 'published_experiments', 'published_scenarios', 'headline_metrics', 'engine_version']) {
+      expect(saved).not.toHaveProperty(key);
+    }
   });
 });

@@ -23,6 +23,13 @@ import { alpha, lerpColor } from "../shared/tokens.js";
 
 const SANS = "Inter,'Segoe UI',Arial,sans-serif";
 
+const DEFAULT_KIND_LABELS = {
+  range: "Test a range",
+  sensitivity: "Which setting matters most",
+  scenarios: "Compare scenarios",
+  map: "Two-setting map",
+};
+
 const inputStyle = C => ({
   background: C.bg, border: `1px solid ${C.border}`, borderRadius: 6, color: C.text,
   fontFamily: SANS, fontSize: 12, padding: "6px 8px",
@@ -356,30 +363,80 @@ export function PublicExperiments({
   attempts, baselineAttempt, activeAttempt,
   scenarios = [], onSaveScenario, onRenameScenario, onRemoveScenario,
   onCopyExperimentLink, initialExperimentId = null,
+  publishedExperiments = [], publishedScenarios = [], onApplyPreset,
   mainRunning = false, onBusyChange,
 }) {
   const { C } = useTheme();
   const parsedInitial = useMemo(() => parseExperimentId(initialExperimentId), [initialExperimentId]);
   const rangeParams = useMemo(() => resolved.filter(param => experimentRange(param, 5) != null), [resolved]);
   const sensibleParams = useMemo(() => eligibleSensitivityParams(resolved), [resolved]);
+  // Author-curated featured experiments (ADR-027 Phase 3). When present they
+  // are the menu, in author order; when absent the generic four-kind menu is
+  // the fallback for releases published before curation existed.
+  const featured = useMemo(
+    () => (Array.isArray(publishedExperiments) ? publishedExperiments : []).filter(exp => exp && DEFAULT_KIND_LABELS[exp.kind]),
+    [publishedExperiments]
+  );
+  const hasFeatured = featured.length > 0;
 
   const hasParam = path => rangeParams.some(param => param.path === path);
-  const initialKind = parsedInitial?.kind || "range";
-  const initialRangePath = parsedInitial?.kind === "range" && hasParam(parsedInitial.path) ? parsedInitial.path : (rangeParams[0]?.path || "");
-  const initialMapA = parsedInitial?.kind === "map" && hasParam(parsedInitial.pathA) ? parsedInitial.pathA : (rangeParams[0]?.path || "");
-  const initialMapB = parsedInitial?.kind === "map" && hasParam(parsedInitial.pathB) ? parsedInitial.pathB
-    : (rangeParams.find(param => param.path !== initialMapA)?.path || "");
+  const initialTabKey = useMemo(() => {
+    if (!hasFeatured) return parsedInitial?.kind || "range";
+    const match = parsedInitial
+      ? featured.find(exp =>
+          exp.kind === parsedInitial.kind
+          && (parsedInitial.kind !== "range" || !parsedInitial.path || exp.path === parsedInitial.path)
+          && (parsedInitial.kind !== "map" || (exp.pathA === parsedInitial.pathA && exp.pathB === parsedInitial.pathB)))
+      : null;
+    return (match || featured[0]).id;
+  }, [hasFeatured, featured, parsedInitial]);
+  const initialFeatured = hasFeatured ? (featured.find(exp => exp.id === initialTabKey) || featured[0]) : null;
+  const initialKind = parsedInitial?.kind || initialFeatured?.kind || "range";
+  const initialRangePath = parsedInitial?.kind === "range" && hasParam(parsedInitial.path)
+    ? parsedInitial.path
+    : (initialFeatured?.kind === "range" && hasParam(initialFeatured.path) ? initialFeatured.path : (rangeParams[0]?.path || ""));
+  const initialMapA = parsedInitial?.kind === "map" && hasParam(parsedInitial.pathA)
+    ? parsedInitial.pathA
+    : (initialFeatured?.kind === "map" && hasParam(initialFeatured.pathA) ? initialFeatured.pathA : (rangeParams[0]?.path || ""));
+  const initialMapB = parsedInitial?.kind === "map" && hasParam(parsedInitial.pathB)
+    ? parsedInitial.pathB
+    : (initialFeatured?.kind === "map" && hasParam(initialFeatured.pathB) ? initialFeatured.pathB
+      : (rangeParams.find(param => param.path !== initialMapA)?.path || ""));
+  const initialMetric = initialFeatured?.metric || "summary.avgWait";
 
-  const [kind, setKind] = useState(initialKind);
+  const [activeTab, setActiveTab] = useState(initialTabKey);
   const [rangePath, setRangePath] = useState(initialRangePath);
   const [rangePoints, setRangePoints] = useState(5);
-  const [rangeMetric, setRangeMetric] = useState("summary.avgWait");
-  const [sensMetric, setSensMetric] = useState("summary.avgWait");
+  const [rangeMetric, setRangeMetric] = useState(initialMetric);
+  const [sensMetric, setSensMetric] = useState(initialMetric);
   const [sensSelected, setSensSelected] = useState(() => new Set(sensibleParams.slice(0, MAX_SENSITIVITY_PARAMS).map(param => param.path)));
   const [mapPathA, setMapPathA] = useState(initialMapA);
   const [mapPathB, setMapPathB] = useState(initialMapB);
   const [mapValuesPerAxis, setMapValuesPerAxis] = useState(3);
-  const [mapMetric, setMapMetric] = useState("summary.avgWait");
+  const [mapMetric, setMapMetric] = useState(initialMetric);
+
+  const tabs = useMemo(() => (hasFeatured
+    ? featured.map(exp => ({ key: exp.id, label: exp.title || DEFAULT_KIND_LABELS[exp.kind], kind: exp.kind, exp }))
+    : Object.entries(DEFAULT_KIND_LABELS).map(([kind, label]) => ({ key: kind, label, kind }))), [hasFeatured, featured]);
+  const activeFeatured = hasFeatured ? (featured.find(exp => exp.id === activeTab) || null) : null;
+  const kind = activeFeatured ? activeFeatured.kind : activeTab;
+
+  // Switching to an author featured experiment loads its chosen settings.
+  useEffect(() => {
+    if (!activeFeatured) return;
+    const exp = activeFeatured;
+    if (exp.metric) {
+      setRangeMetric(exp.metric);
+      setSensMetric(exp.metric);
+      setMapMetric(exp.metric);
+    }
+    if (exp.kind === "range" && hasParam(exp.path)) setRangePath(exp.path);
+    if (exp.kind === "map") {
+      if (hasParam(exp.pathA)) setMapPathA(exp.pathA);
+      if (hasParam(exp.pathB)) setMapPathB(exp.pathB);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTab]);
 
   const [runningKind, setRunningKind] = useState(null);
   const [progress, setProgress] = useState(null);
@@ -651,12 +708,6 @@ export function PublicExperiments({
   };
 
   const panel = { background: C.panel, border: `1px solid ${C.border}`, borderRadius: 8, padding: 12 };
-  const tabs = [
-    { key: "range", label: "Test a range" },
-    { key: "sensitivity", label: "Which setting matters most" },
-    { key: "scenarios", label: "Compare scenarios" },
-    { key: "map", label: "Two-setting map" },
-  ];
 
   const scenarioEntries = scenarios
     .map(scenario => {
@@ -686,24 +737,29 @@ export function PublicExperiments({
             key={tab.key}
             type="button"
             role="tab"
-            aria-selected={kind === tab.key}
+            aria-selected={activeTab === tab.key}
             disabled={runningKind !== null}
-            onClick={() => { setKind(tab.key); setError(null); }}
+            onClick={() => { setActiveTab(tab.key); setError(null); }}
             style={{
-              background: kind === tab.key ? alpha(C.accent, 0.16) : "transparent",
-              border: `1px solid ${kind === tab.key ? C.accent : C.border}`, borderRadius: 6,
-              color: kind === tab.key ? C.text : C.muted, fontFamily: SANS, fontSize: 12,
-              fontWeight: kind === tab.key ? 700 : 500, padding: "5px 9px",
-              cursor: runningKind !== null ? "not-allowed" : "pointer", opacity: runningKind !== null && kind !== tab.key ? 0.5 : 1,
+              background: activeTab === tab.key ? alpha(C.accent, 0.16) : "transparent",
+              border: `1px solid ${activeTab === tab.key ? C.accent : C.border}`, borderRadius: 6,
+              color: activeTab === tab.key ? C.text : C.muted, fontFamily: SANS, fontSize: 12,
+              fontWeight: activeTab === tab.key ? 700 : 500, padding: "5px 9px",
+              cursor: runningKind !== null ? "not-allowed" : "pointer", opacity: runningKind !== null && activeTab !== tab.key ? 0.5 : 1,
             }}
           >
             {tab.label}
           </button>
         ))}
       </div>
+      {activeFeatured?.guidance && (
+        <div role="note" style={{ fontSize: 12, color: C.text, fontFamily: SANS, lineHeight: 1.6, marginBottom: 10 }}>
+          What to try first: {activeFeatured.guidance}
+        </div>
+      )}
 
       {kind === "range" && (
-        <div role="tabpanel" aria-label="Test a range" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+        <div role="tabpanel" aria-label={DEFAULT_KIND_LABELS.range} style={{ display: "flex", flexDirection: "column", gap: 10 }}>
           {rangeParams.length === 0 ? (
             <div style={{ fontSize: 12, color: C.muted, fontFamily: SANS }}>This model has no settings with a range to test.</div>
           ) : (
@@ -733,7 +789,7 @@ export function PublicExperiments({
       )}
 
       {kind === "sensitivity" && (
-        <div role="tabpanel" aria-label="Which setting matters most" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+        <div role="tabpanel" aria-label={DEFAULT_KIND_LABELS.sensitivity} style={{ display: "flex", flexDirection: "column", gap: 10 }}>
           {sensibleParams.length === 0 ? (
             <div style={{ fontSize: 12, color: C.muted, fontFamily: SANS }}>This model has no settings that can be tested this way.</div>
           ) : (
@@ -778,7 +834,28 @@ export function PublicExperiments({
       )}
 
       {kind === "scenarios" && (
-        <div role="tabpanel" aria-label="Compare scenarios" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+        <div role="tabpanel" aria-label={DEFAULT_KIND_LABELS.scenarios} style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+          {publishedScenarios.length > 0 && (
+            <div style={{ background: C.bg, border: `1px solid ${C.border}`, borderRadius: 6, padding: "8px 10px", display: "flex", flexDirection: "column", gap: 6 }}>
+              <div style={{ fontSize: 11, color: C.muted, fontFamily: SANS }}>Suggested scenarios from the author</div>
+              {publishedScenarios.map(preset => (
+                <div key={preset.id} style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                  <span style={{ fontSize: 12, color: C.text, fontFamily: SANS, fontWeight: 600 }}>{preset.name}</span>
+                  <span style={{ fontSize: 11, color: C.muted, fontFamily: SANS }}>
+                    {Object.entries(preset.values || {}).map(([path, value]) => {
+                      const param = resolved.find(entry => entry.path === path);
+                      return `${param?.displayLabel || param?.label || path} = ${value}`;
+                    }).join(", ")}
+                  </span>
+                  {onApplyPreset && (
+                    <Btn small variant="ghost" onClick={() => onApplyPreset(preset.values || {})}>
+                      Use these settings
+                    </Btn>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
             {activeAttempt && !activeAttempt.recorded && !activeAlreadyScenario && onSaveScenario && (
               <Btn small variant="ghost" onClick={onSaveScenario}>Save this attempt as a scenario</Btn>
@@ -837,7 +914,7 @@ export function PublicExperiments({
       )}
 
       {kind === "map" && (
-        <div role="tabpanel" aria-label="Two-setting map" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+        <div role="tabpanel" aria-label={DEFAULT_KIND_LABELS.map} style={{ display: "flex", flexDirection: "column", gap: 10 }}>
           {rangeParams.length < 2 ? (
             <div style={{ fontSize: 12, color: C.muted, fontFamily: SANS }}>At least two settings with a range are needed for a map.</div>
           ) : (

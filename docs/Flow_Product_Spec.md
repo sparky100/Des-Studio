@@ -46,9 +46,19 @@ an experiment link carries the experiment id, values and build fingerprint,
 never the grid. **About this model** holds the description, organisation,
 evidence register, release notes and citation. Visitors cannot change runs,
 seed, run length or warm-up; visitor runs are never persisted, and public runs
-are not gated by plan/tier budgets (time is the only cost). Author-curated
-experiment snapshots and presets, the baked baseline result and embed follow in
-Phase 3 of ADR-027.
+are not gated by plan/tier budgets (time is the only cost). ADR-027 Phase 3
+completes the authored release: the Publish panel curates
+exposed settings with the Business view picker and adds named scenario presets,
+featured experiments (author order, title, "what to try first" guidance, chosen
+setting(s) and outcome), headline outcome cards and goal visibility. Publishing
+runs the release defaults once in the owner's browser to record a trimmed
+baseline result (summary, CIs, goals, tables and coarse time series; 256 KB cap,
+chart series dropped first) which the public page shows immediately as
+"Baseline — recorded at publish" with a local re-run check and a Flow-version
+mismatch note. Curated fields and the baseline are validated server-side and
+snapshotted in the pinned release payload; a copy of a published model
+("Open in Flow") takes the model and schedules only — never the recorded
+baseline, experiments or presets. Embed mode remains deferred.
 
 **Version:** 7.8.0  
 **Date:** 2026-10-29  

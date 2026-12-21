@@ -111,7 +111,8 @@ describe("PublishPanel", () => {
     fireEvent.change(screen.getByLabelText(/published title/i), { target: { value: "A&E model" } });
     fireEvent.click(screen.getByLabelText(/i understand this model becomes publicly readable/i));
     fireEvent.click(screen.getByRole("button", { name: /^publish$/i }));
-    await waitFor(() => expect(publish.publishModel).toHaveBeenCalledWith("m1", "u1"));
+    await waitFor(() => expect(publish.publishModel).toHaveBeenCalled());
+    expect(publish.publishModel.mock.calls.at(-1).slice(0, 2)).toEqual(["m1", "u1"]);
   });
 
   it("blocks publishing while the model has errors", async () => {

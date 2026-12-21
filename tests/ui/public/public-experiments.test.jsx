@@ -229,3 +229,39 @@ describe("PublicExperiments — sensitivity, map, scenarios and links", () => {
     expect(runSweep).not.toHaveBeenCalled();
   });
 });
+
+describe("PublicExperiments — author curation (Phase 3)", () => {
+  it("renders the author's featured experiments in order with guidance and chosen settings", () => {
+    render(<PublicExperiments {...baseProps({
+      initialExperimentId: "range:queues.q1.capacity",
+      publishedExperiments: [
+        { id: "e1", kind: "range", title: "Staffing sweep", guidance: "Try 2 to 8", metric: "summary.served", path: "queues.q1.capacity" },
+        { id: "e2", kind: "scenarios", title: "Compare plans" },
+      ],
+    })} />);
+    const tablist = screen.getByRole("tablist", { name: "Experiments" });
+    expect(within(tablist).getAllByRole("tab").map(tab => tab.textContent)).toEqual(["Staffing sweep", "Compare plans"]);
+    expect(screen.getByRole("tab", { name: "Staffing sweep" })).toHaveAttribute("aria-selected", "true");
+    // The shared link matched the first featured experiment, not the second.
+    expect(screen.getByLabelText("Setting to vary")).toHaveValue("queues.q1.capacity");
+    expect(screen.getByLabelText("Outcome to chart")).toHaveValue("summary.served");
+    expect(screen.getByText(/What to try first: Try 2 to 8/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("tab", { name: "Compare plans" }));
+    expect(screen.getByRole("tab", { name: "Compare plans" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tabpanel", { name: "Compare scenarios" })).toBeInTheDocument();
+  });
+
+  it("shows author scenario presets in Compare scenarios and applies them on request", () => {
+    const onApplyPreset = vi.fn();
+    render(<PublicExperiments {...baseProps({
+      publishedScenarios: [{ id: "p1", name: "More space", values: { "queues.q1.capacity": 8 } }],
+      onApplyPreset,
+    })} />);
+    fireEvent.click(screen.getByRole("tab", { name: "Compare scenarios" }));
+    expect(screen.getByText("More space")).toBeInTheDocument();
+    expect(screen.getByText(/Queue space = 8/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Use these settings" }));
+    expect(onApplyPreset).toHaveBeenCalledWith({ "queues.q1.capacity": 8 });
+  });
+});
