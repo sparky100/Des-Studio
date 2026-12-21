@@ -33,8 +33,14 @@ in the app writes to these files.
 ```bash
 npm run test:reference                                   # every reference model
 npm run test:reference -- --model world-oil-network      # one model (folder name)
+npm run test:reference -- --scenario baseline            # one scenario (with or without --model)
+npm run test:reference:quick                             # fast PR subset: world-oil-network baseline
 npm run test:reference -- --verbose                      # also list every compared value
 ```
+
+The PR workflow (`.github/workflows/reference-models.yml`) runs `test:reference:quick`
+on pull requests touching `src/engine/**`, `src/model/**`, `src/simulation/**`,
+`reference-models/**`, or the check script. The full set still runs weekly/on demand.
 
 The script (`scripts/reference-check.mjs`, run with `vite-node`):
 

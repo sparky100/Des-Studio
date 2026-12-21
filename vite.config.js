@@ -95,6 +95,7 @@ export default defineConfig({
             'src/db/**/__tests__/**/*.test.js',
             'src/engine/**/__tests__/**/*.test.js',
             'src/llm/**/__tests__/**/*.test.js',
+            'src/model/**/__tests__/**/*.test.js',
             'src/reports/**/__tests__/**/*.test.js',
             // src/simulation co-locates its tests flat, without a __tests__/
             // subfolder (unlike every other src/ dir above) — easy to miss
@@ -112,6 +113,8 @@ export default defineConfig({
           ],
           exclude: [
             'tests/ui/**',
+            // Live local-Supabase tier — separate config, npm run test:db.
+            'tests/integration/**',
             // Soak-tier files (see the `soak` project below).
             'tests/benchmarks/**',
             'tests/engine/benchmarks/**',

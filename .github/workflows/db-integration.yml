@@ -1,0 +1,74 @@
+name: DB integration
+
+# Live local Supabase stack (Postgres + GoTrue + PostgREST) running the real
+# migrations, RLS policies, RPCs and src/db wrappers (ADR-026, Sprint 100).
+on:
+  push:
+    branches: ["**"]
+    paths:
+      - "supabase/**"
+      - "src/db/**"
+      - "vitest.integration.config.js"
+      - "tests/integration/**"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/db-integration.yml"
+  pull_request:
+    branches: ["**"]
+    paths:
+      - "supabase/**"
+      - "src/db/**"
+      - "vitest.integration.config.js"
+      - "tests/integration/**"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/db-integration.yml"
+
+jobs:
+  db-integration:
+    name: Local Supabase integration
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: 2.122.1
+
+      # Starts only the services enabled in supabase/config.toml (db, auth,
+      # rest, kong) on alternate 553xx ports, applying migrations + seed.test.sql.
+      - name: Start local Supabase
+        run: |
+          supabase start --workdir .
+          supabase db reset --workdir .
+
+      - name: Export local Supabase test credentials
+        run: |
+          supabase status --workdir . -o env > /tmp/supabase-env.txt
+          set -a
+          source /tmp/supabase-env.txt
+          set +a
+          {
+            echo "TEST_SUPABASE_URL=$API_URL"
+            echo "TEST_SUPABASE_ANON_KEY=$ANON_KEY"
+            echo "TEST_SUPABASE_SERVICE_ROLE_KEY=$SERVICE_ROLE_KEY"
+          } >> "$GITHUB_ENV"
+
+      - name: Run DB integration tests
+        run: npm run test:db
+
+      - name: Stop local Supabase
+        if: always()
+        run: supabase stop --workdir . --no-backup || true

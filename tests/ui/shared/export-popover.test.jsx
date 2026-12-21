@@ -1,7 +1,13 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ExportPopover } from '../../../src/ui/shared/ExportPopover.jsx';
 import { ThemeProvider } from '../../../src/ui/shared/ThemeContext.jsx';
+
+// The real workbook path is covered by workbook.test.js and results-export-xlsx tests.
+// Here the download boundary is mocked so ExcelJS/JSZip work can't outlive jsdom
+// teardown (#630 CI flake: JSZip rejected after the environment was torn down).
+const downloadWorkbook = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
+vi.mock('../../../src/ui/shared/workbook.js', () => ({ downloadWorkbook }));
 
 const model = { id: 'm1', name: 'Queue Demo' };
 const results = {
@@ -50,12 +56,13 @@ describe('ExportPopover', () => {
     expect(onClose).toHaveBeenCalled();
   });
 
-  it('calls onClose after triggering an XLSX export', () => {
+  it('calls onClose after triggering an XLSX export', async () => {
     const { onClose } = renderPopover();
 
     fireEvent.click(screen.getByText(/results workbook \(\.xlsx\)/i));
 
     expect(onClose).toHaveBeenCalled();
+    await waitFor(() => expect(downloadWorkbook).toHaveBeenCalledTimes(1));
   });
 
   it('does not render the AI & Reports section when onCreateReport is not provided', () => {

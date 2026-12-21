@@ -1,11 +1,12 @@
 # simmodlr — AGENTS.md
 *Architectural contract for all Codex sessions. Read this file in full before writing any code.*
-*Last updated: 2026-10-22 | Reflects: Sprint 99 complete — preemption correctness (service epoch, interruption-aware stage records, remaining time honoured for every distribution) and preempt-and-assign `ASSIGN(Queue, ServerType, PREEMPT, …)` (PR #571). Sprint 89 (inline probabilistic-branch editing) and Sprint 86 (calendar scheduling — ADR-018, `schedule-pattern.js`, `WeeklyPatternEditor.jsx`) also shipped.*
+*Last updated: 2026-12-21 | Reflects: ADR-026 four-tier end-to-end testing strategy (unit · in-process integration · Playwright browser E2E · live-service contracts) and Sprint 100 plan. Sprint 99 complete — preemption correctness and preempt-and-assign `ASSIGN(Queue, ServerType, PREEMPT, …)` (PR #571). Sprint 89 (inline probabilistic-branch editing) and Sprint 86 (calendar scheduling — ADR-018) also shipped.*
 
 **Agent routing:** See `opencode.json` for agent profiles (build, plan, explore, code-reviewer, test-runner, ui-polish, db-migrate, security-audit, docs) and `.opencode/skills/` for reusable workflows. Use `@<agent-name>` to invoke a subagent.
 
 **Current sprint tracking:**
-- Latest sprint plan: `docs/reviews/sprint-99-preemption-plan.md` — Preemption correctness and preempt-and-assign `ASSIGN(Queue, ServerType, PREEMPT, …)` (shipped; PR #571)
+- Active sprint plan: `docs/reviews/sprint-100-e2e-confidence-plan.md` — End-to-End Confidence: four-tier testing strategy, live DB/RLS integration, browser E2E (ADR-026; Phase 0 complete, Phases 1–4 planned)
+- Latest completed sprint plan: `docs/reviews/sprint-99-preemption-plan.md` — Preemption correctness and preempt-and-assign `ASSIGN(Queue, ServerType, PREEMPT, …)` (shipped; PR #571)
 - Previous sprint plan: `docs/reviews/sprint-89-probabilistic-routing-canvas-edit-plan.md` — Visual Designer inline probabilistic-branch editing (shipped)
 - Active work queue: `docs/reviews/expert-review-2026-08-remediation-register.md` — consolidated, prioritised remediation items from the 2026-08 expert reviews (ux / functionality / code)
 - Build plan / Roadmap: `docs/DES_Studio_Build_Plan.md`
@@ -32,6 +33,8 @@ The tool is backed by Supabase for authentication, model storage, and run histor
 | Styling | Inline style objects | — | No CSS classes. No CSS framework. Tokens in `ui/shared/tokens.js` |
 | Database / auth | Supabase JS client | 2.45.0 | PostgreSQL backend. Auth via Supabase Auth. |
 | Test runner | Vitest | 1.6.0 | All layers — engine/DB/LLM in Node, UI in jsdom (see §12). |
+| Edge Function tests | Deno `deno test` | — | `supabase/functions/**/*.test.ts`; run in CI per ADR-026 / Sprint 100 (Deno installed by CI action, not a package dependency). |
+| Browser E2E tests | `@playwright/test` | — | ADR-026. Chromium only; `e2e/**` on the production build + local Supabase. Introduced in Sprint 100 Phase 3. No Cypress/Selenium/Puppeteer. |
 | Canvas / DAG | `@xyflow/react` | — | ADR-010. Visual Designer authoring canvas and Execute live flow view, both lazy-loaded. `model_json.graph` drives layout. |
 | Animation | SVG `<animateMotion>` | — | Entity token animation on execute canvas edges. Toggle in `user_settings`. |
 
@@ -877,13 +880,38 @@ export default defineConfig({
 
 `tests/setup-node.js` mocks Supabase (`vi.mock('../src/db/supabase.js', ...)`) and is loaded by both `unit` and `soak`. `tests/setup-jsdom.js` additionally imports it, then adds `@testing-library/jest-dom`, React Testing Library's `cleanup()`, a `ResizeObserver` polyfill, and a jsdom `offsetParent` shim (needed for focus-trap tests — jsdom hardcodes `offsetParent` to `null`). The `offsetParent` shim is guarded (`typeof HTMLElement !== 'undefined'`) because a handful of `tests/ui/**` files opt back into the `node` environment per-file (`// @vitest-environment node`) while still loading the `ui` project's setup file.
 
+**Four-tier strategy and runner ownership (ADR-026).** Sprint 100 adds tiers beyond the Vitest unit/UI/soak projects. Every test file must belong to exactly one runner; `scripts/check-test-inventory.mjs` (`npm run test:inventory`) enforces this in CI so no test file silently stops running.
+
+| Tier | Path | Runner |
+|---|---|---|
+| 1 — Unit | `tests/{engine,db,llm,model,contracts,mcp}/**/*.test.{js,ts}`, co-located `src/**/__tests__/**/*.test.js` outside `src/ui`, plus `src/simulation/**/*.test.js` | Vitest `unit` |
+| 1 — Unit (UI components) | `tests/ui/**/*.test.{js,jsx}`, `src/ui/**/__tests__/**/*.test.{js,jsx}` | Vitest `ui` |
+| 1 — Unit (soak) | Explicit `include` list in `vite.config.js` `soak` project | Vitest `soak` |
+| 2 — In-process integration | `tests/integration/db/**/*.test.js` (real local Supabase, separate config, no global Supabase mock) and explicit seam tests such as `tests/ui/execute/run-flow-integration.test.jsx` | Vitest `db-integration` (`npm run test:db`, `vitest.integration.config.js`) / `unit` / `ui` as configured |
+| 3 — Browser E2E | `e2e/**/*.spec.{js,ts}` (Phase 3 complete) | Playwright Chromium-only (`playwright.config.js`; `npm run test:e2e`), production build + local Supabase |
+| 4 — Live-service contracts | `supabase/functions/**/*.test.ts`; nightly staging smoke (`workflow_dispatch`/schedule, not PR-blocking) | Deno `deno test` via `denoland/setup-deno` in CI |
+| Reference models | `reference-models/**` via `npm run test:reference` (full weekly/manual; fast subset on engine-touching PRs, Phase 1) | `scripts/reference-check.mjs` |
+| MCP stdio E2E | `mcp/test/*.test.mjs` | `mcp/` package `npm test` in `mcp-bundle.yml` |
+
+**Rules for the new tiers:**
+
+- Tier 2/3/4 tests mock only true external boundaries (e.g. the LLM provider). Never mock the module whose seam is under test.
+- Contract expectations come from the domain source of truth (e.g. the engine `DISTRIBUTIONS` registry), not hand-written copies of implementation output.
+- Real engine-through-UI tests live in the sanctioned paths above / are explicitly named in ADR-026; everything else under `tests/ui/**` keeps `buildEngine()` mocked (§12.9).
+- Integration and browser tests must not assert Supabase response timing or depend on a developer's running dev server.
+- Unit/UI runs stay offline and keep Supabase mocked (`tests/setup-node.js`); `npm test` remains the fast tier.
+- CI enforces zero unhandled errors/rejections. Fix async teardown races rather than ignoring them, and keep wall-clock performance assertions robust to runner contention.
+
+Edge Function tests run in `.github/workflows/edge-functions.yml` (Phase 1). DB integration tests run in `.github/workflows/db-integration.yml` (`npm run test:db`, Phase 2). Browser E2E runs in `.github/workflows/e2e.yml`: it starts the local Supabase stack, exports `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` for `npm run e2e:build` and `TEST_SUPABASE_*` for seeding/fixtures, installs Chromium, runs `npm run test:e2e` against `vite preview`, and uploads `playwright-report/` + `test-results/` on failure. Playwright projects are `desktop-1440` and `tablet-1024`; traces/videos/screenshots are captured on failure and CI retries once. Local commands are in §13.
+
 **Required packages — add to `devDependencies`:**
 
 ```bash
 npm install -D @testing-library/react @testing-library/user-event @testing-library/jest-dom jsdom
+# Phase 3 only (ADR-026): npm install -D @playwright/test  — Chromium browsers installed in CI
 ```
 
-These are the only new test dependencies permitted. Do not add Playwright, Cypress, or any other framework without an ADR.
+`@testing-library/*` and `jsdom` are the unit/UI test packages. `@playwright/test` (Chromium only) is permitted under ADR-026 for `e2e/**` and is installed in Sprint 100 Phase 3. Do not add Cypress, Selenium, Puppeteer or any other test framework without a new ADR.
 
 ### 12.4 Engine Tests — Rules and Required Coverage
 
@@ -1092,12 +1120,12 @@ Run both in isolation with `npx vitest run --project soak tests/benchmarks/golde
 
 `reference-models/` holds full-size models with recorded expected results (currently the World Oil Network: tanker fleet, storage, Hormuz closure). `npm run test:reference` (`scripts/reference-check.mjs`, run with `vite-node`) runs each model's scenarios headless through the app's batch path and compares every recorded value: runtime counts, served/total/balked, activity counts, queue peaks and per-replication arrays **exactly**; all other numbers within 1e-6 relative; timing is reported only. It exits non-zero on any difference and prints `metric · expected · actual · delta · rule`.
 
-It is deliberately **not** part of `npm test`, `npm run test:all`, the soak tier or any push/PR CI job (a run takes a few minutes). Run it:
+The full set is deliberately **not** part of `npm test`, `npm run test:all` or the soak tier (a run takes a few minutes). The fast PR subset `npm run test:reference:quick` (World Oil Network `baseline` scenario, `--scenario` filter) runs in the **Reference models** workflow on pull requests touching `src/engine/**`, `src/model/**`, `src/simulation/**`, `reference-models/**` or the check script. Run the full check:
 
 - before a release;
 - for engine changes touching scheduling, C-event scanning, resource/claim handling, turnaround, quantities, routing, containers or results aggregation.
 
-The **Reference models** workflow (`.github/workflows/reference-models.yml`) runs it weekly and on manual dispatch. For an intentional result change, run `npm run test:reference -- --update` and commit the regenerated expected file in the same commit, saying why. Details: `reference-models/README.md`.
+The **Reference models** workflow (`.github/workflows/reference-models.yml`) runs the full set weekly and on manual dispatch. For an intentional result change, run `npm run test:reference -- --update` and commit the regenerated expected file in the same commit, saying why. Details: `reference-models/README.md`.
 
 ### 12.8 Completion Gates by Sprint
 
@@ -1127,11 +1155,12 @@ These are the minimum test requirements before a sprint can be declared done. Co
 ### 12.9 What Must Never Be Tested
 
 - Do not write tests that assert a specific internal function was called (implementation testing). Test outcomes.
-- Do not write tests that depend on specific Supabase response timing. All Supabase calls are mocked.
-- Do not write tests for the visual appearance of components (pixel dimensions, exact colours). Test presence, absence, and user-reachable behaviour.
-- Do not write tests that require a running dev server. All tests are offline.
+- Do not write tests that depend on specific Supabase response timing. Unit/UI tests keep Supabase mocked (`tests/setup-node.js`); only `tests/integration/db/**` (Phase 2, ADR-026) and browser E2E run against real local Supabase, and they must not assert timing.
+- Do not write tests for the visual appearance of components (pixel dimensions, exact colours). Test presence, absence, and user-reachable behaviour. Browser E2E layout assertions test structural geometry (visibility, stacking, overflow), not pixel styling.
+- Do not write tests that require a running dev server. Unit and UI tests are offline. Tier 2–4 tests per ADR-026 run against the production build (`vite preview`) and/or local services started by their own test harness/CI job — never against a manually running developer server.
 - Do not test the Three-Phase engine through the UI. Engine correctness is tested at the engine layer. UI tests mock `buildEngine()`.
-  - **The one sanctioned exception:** `tests/ui/execute/run-flow-integration.test.jsx` deliberately runs the REAL engine through the real `ExecutePanel` and renders the real result through the real `ResultsWorkspace`. It exists because with the engine mocked in every UI test and the UI absent from every engine test, the seam between them — the arguments Execute passes to `buildEngine()`, and the result-object shape the results surfaces consume — was asserted nowhere; a mis-wired argument or a reshaped result would have passed the entire suite. (The 2026-08 coverage review that added it also found the then-current sample M/M/1 fixture had served 0 customers for an unknown period without any test noticing — exactly this blind spot.) Keep that file's model tiny, its seed fixed, and its runtime in the fast tier; do not add further engine-through-UI tests without amending this rule, and do not "fix" a failure in that file by mocking the engine back out — a failure there means the seam itself broke.
+  - **The one sanctioned `tests/ui` exception:** `tests/ui/execute/run-flow-integration.test.jsx` deliberately runs the REAL engine through the real `ExecutePanel` and renders the real result through the real `ResultsWorkspace`. It exists because with the engine mocked in every UI test and the UI absent from every engine test, the seam between them — the arguments Execute passes to `buildEngine()`, and the result-object shape the results surfaces consume — was asserted nowhere; a mis-wired argument or a reshaped result would have passed the entire suite. (The 2026-08 coverage review that added it also found the then-current sample M/M/1 fixture had served 0 customers for an unknown period without any test noticing — exactly this blind spot.) Keep that file's model tiny, its seed fixed, and its runtime in the fast tier; do not add further engine-through-UI tests under `tests/ui/**` without amending ADR-026, and do not "fix" a failure in that file by mocking the engine back out — a failure there means the seam itself broke.
+  - **Sanctioned by ADR-026 (Sprint 100):** in-process integration tests whose declared purpose is a seam (e.g. editor → real engine under `tests/model`/`tests/ui/editors`, real DB wrappers under `tests/integration/db/**`) and browser E2E journeys under `e2e/**` may use the real engine, persistence and browser. They do not loosen the rule for ordinary component tests. Each such test must state the seam it covers in its header comment.
 
 ---
 
@@ -1147,7 +1176,23 @@ npm run test:soak                    # Heavy tier: full simulations, replication
 npm run test:all                     # Everything (fast + soak) — CI's overall bar; use before a final push
 npm run test:watch                   # Watch mode (vitest)
 npm run test:quick                   # vitest run --changed — only tests related to uncommitted changes
-npm run test:reference               # Opt-in: reference models vs recorded results (§12.7a) — not in test/test:all/CI
+npm run test:db                      # Live local-Supabase integration tier (RLS, RPCs, real db wrappers) — needs TEST_SUPABASE_* env + local stack
+npm run test:inventory               # Check every test file belongs to a configured runner (scripts/check-test-inventory.mjs)
+# Local DB integration setup: npx supabase start --workdir . && npx supabase db reset --workdir . ; then export
+# TEST_SUPABASE_URL / TEST_SUPABASE_ANON_KEY / TEST_SUPABASE_SERVICE_ROLE_KEY from `supabase status --workdir . -o env`.
+# Browser E2E (ADR-026, Phase 3): build with local Supabase env, then run Playwright (Chromium only):
+#   VITE_SUPABASE_URL=$API_URL VITE_SUPABASE_ANON_KEY=$ANON_KEY npm run e2e:build
+#   TEST_SUPABASE_URL=$API_URL TEST_SUPABASE_ANON_KEY=$ANON_KEY TEST_SUPABASE_SERVICE_ROLE_KEY=$SERVICE_ROLE_KEY npm run test:e2e
+npm run e2e:build                    # Production build only (vite build, no MCP prebuild) for E2E
+npm run e2e:serve                    # Serve dist on http://localhost:4173 (vite preview --strictPort)
+npm run test:e2e                     # Playwright Chromium E2E (desktop-1440 + tablet-1024) — needs local Supabase + env above
+npx playwright test e2e/golden-run.spec.js --project=desktop-1440   # One E2E spec/project locally
+npm run test:reference               # Opt-in: reference models vs recorded results (§12.7a) — weekly/manual full set
+npm run test:reference:quick         # Fast PR subset: world-oil-network baseline scenario (PR workflow on engine/model/simulation paths)
+# Edge Function Deno tests run in CI (.github/workflows/edge-functions.yml). Locally, with Deno installed:
+#   cd supabase/functions
+#   deno test --allow-env --allow-net=0.0.0.0:8000 --node-modules-dir=auto --no-lock llm-proxy/index.test.ts
+#   deno test --allow-env --no-lock results-api/index.test.ts
 npm run test:reference -- --update   # Regenerate expected results after an intentional result change
 # Default to test:quick while iterating, npm test before pushing, and
 # npm run test:all (or push and let CI's parallel test+soak jobs run) as the
@@ -1386,6 +1431,7 @@ This prevents silent architectural drift — the most common way AI-assisted pro
 | ADR-009 | Reassess JavaScript-only implementation and TypeScript adoption | Accepted | Sprint 7A | §2, §21 |
 | ADR-015 | Model versioning as explicit milestones | Accepted | Sprint 68 | §21, §23 |
 | ADR-016 | Separate timetable schedule data from core model JSON | Accepted | Sprint 73 | §15, §7.4 |
+| ADR-026 | Four-tier end-to-end testing strategy | Accepted | Sprint 100 | §2, §12.3, §12.9, §13 |
 
 ---
 

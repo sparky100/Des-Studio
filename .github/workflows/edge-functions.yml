@@ -1,0 +1,40 @@
+name: Edge function tests
+
+# Deno unit tests for supabase/functions. These are excluded from Vitest
+# (Deno-style imports) and previously never ran in CI (ADR-026, Sprint 100).
+on:
+  push:
+    paths:
+      - "supabase/functions/**"
+      - "tests/fixtures/provider-streams/**"
+      - ".github/workflows/edge-functions.yml"
+  pull_request:
+    paths:
+      - "supabase/functions/**"
+      - "tests/fixtures/provider-streams/**"
+      - ".github/workflows/edge-functions.yml"
+
+jobs:
+  deno:
+    name: Deno edge function tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: supabase/functions
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.9.9
+
+      - name: Run llm-proxy tests
+        # Importing index.ts starts its Deno.serve listener on 0.0.0.0:8000;
+        # outbound fetch calls stay stubbed inside the tests. npm: imports need
+        # auto node_modules resolution because there is no deno.json here.
+        run: deno test --allow-env --allow-net=0.0.0.0:8000 --node-modules-dir=auto --no-lock llm-proxy/index.test.ts
+
+      - name: Run results-api tests
+        run: deno test --allow-env --no-lock results-api/index.test.ts

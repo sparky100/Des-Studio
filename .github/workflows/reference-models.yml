@@ -1,8 +1,17 @@
 name: Reference models
 
-# Opt-in full-model regression check (reference-models/README.md). Runs weekly
-# and on demand only — never on pushes or pull requests.
+# Full reference-model check (reference-models/README.md): weekly and on demand.
+# PRs touching the engine/model/simulation paths run the fast subset
+# (`npm run test:reference:quick`) — one scenario, fixed seed, recorded results.
 on:
+  pull_request:
+    paths:
+      - "src/engine/**"
+      - "src/model/**"
+      - "src/simulation/**"
+      - "reference-models/**"
+      - "scripts/reference-check.mjs"
+      - ".github/workflows/reference-models.yml"
   schedule:
     - cron: "17 4 * * 1" # Mondays 04:17 UTC
   workflow_dispatch:
@@ -30,7 +39,12 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Run reference check (fast PR subset)
+        if: github.event_name == 'pull_request'
+        run: npm run test:reference:quick
+
       - name: Run reference check
+        if: github.event_name != 'pull_request'
         env:
           MODEL: ${{ github.event.inputs.model }}
         run: |

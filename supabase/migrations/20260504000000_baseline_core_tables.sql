@@ -31,14 +31,10 @@ begin
 end;
 $$;
 
-create or replace function public.is_admin(uid uuid)
-returns boolean
-language sql
-stable security definer
-set search_path to 'public', 'pg_temp'
-as $$
-  select exists(select 1 from public.profiles where id = uid and role = 'admin');
-$$;
+-- NOTE: is_admin() is created after public.profiles below. SQL function bodies
+-- are validated at creation time, so defining it before the table only worked
+-- on the live project where profiles already existed — fresh local resets
+-- failed here.
 
 -- ── profiles ─────────────────────────────────────────────────────────────────
 
@@ -61,6 +57,15 @@ create table if not exists public.profiles (
 );
 
 create index if not exists profiles_email_idx on public.profiles using btree (email);
+
+create or replace function public.is_admin(uid uuid)
+returns boolean
+language sql
+stable security definer
+set search_path to 'public', 'pg_temp'
+as $$
+  select exists(select 1 from public.profiles where id = uid and role = 'admin');
+$$;
 
 alter table public.profiles enable row level security;
 

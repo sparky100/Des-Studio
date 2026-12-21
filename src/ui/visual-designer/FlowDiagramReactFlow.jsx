@@ -27,7 +27,7 @@ import { computeLoopRailYById } from "./loopEdgeRouting.js";
 import { useTheme } from "../shared/ThemeContext.jsx";
 import { useFitNodeRef } from "../shared/useFitNodeRef.js";
 import { SectionPanelNode, SectionPanelControlsNode } from "./SectionPanelNode.jsx";
-import { SPACE, RADIUS, TYPO } from "../shared/tokens.js";
+import { SANS, SPACE, RADIUS, TYPO } from "../shared/tokens.js";
 
 // Nothing docks below the Draw canvas the way Execute's BottomPanel does —
 // just its own container margin/padding, so this is much smaller than
@@ -42,8 +42,14 @@ function colorForNodeType(type, C) {
 // (balking/reneging), a conditional branch ("when"), or an activity type
 // Draw can't fully edit (delay/advanced) — render amber, same as the
 // original "when" badge. Everything else (discipline, feed, route counts,
-// a plain "service" activity) stays the neutral accent color.
+// "preempts") stays the neutral accent color.
 const ATTENTION_BADGES = new Set(["when", "balks", "reneges", "delay", "advanced"]);
+
+// Below this zoom a card collapses to its type and name only. At smaller
+// scales the 9–10px detail lines are unreadable anyway, so hiding them keeps
+// a zoomed-out overview legible; the full detail returns as you zoom back in,
+// and the Inspector always has everything on selection.
+const ZOOM_DETAIL_MIN = 0.6;
 
 function DesNode({ data, selected }) {
   const { C, FONT } = useTheme();
@@ -52,8 +58,22 @@ function DesNode({ data, selected }) {
   const hasTarget = data.type !== "source" && data.type !== "container";
   const hasSource = data.type !== "sink" && data.type !== "container";
   const hasError = !!data.hasError;
+  const compactZoom = !!data.compactZoom;
+  // Segments of a " · "-joined sublabel stay unbroken (e.g. "Priority 2" never
+  // splits between the word and the number); the line can only wrap between
+  // segments, with the separator trailing the segment before the break.
+  const sublabelSegments = data.sublabel ? String(data.sublabel).split(/\s*·\s*/).filter(Boolean) : [];
+  const accessibleLabel = [
+    data.type,
+    data.label,
+    data.sublabel,
+    data.detail,
+    ...(data.badges || []),
+  ].filter(Boolean).join(", ");
   return (
     <div
+      role="group"
+      aria-label={accessibleLabel || undefined}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
       style={{
@@ -61,7 +81,7 @@ function DesNode({ data, selected }) {
       width: NODE_WIDTH,
       height: NODE_HEIGHT,
       overflow: "hidden",
-      background: data.sectionColor && !hasError
+      background: data.sectionColor
         ? `linear-gradient(${data.sectionColor}18, ${data.sectionColor}18), ${C.surface}`
         : C.surface,
       border: `1.5px solid ${hasError && !selected ? C.red : selected ? color : hovered ? `${color}cc` : `${color}44`}`,
@@ -110,16 +130,18 @@ function DesNode({ data, selected }) {
           }}
         >!</div>
       )}
-      {!hasError && data.sectionColor && (
+      {data.sectionColor && (
         <div
           aria-hidden="true"
           title={`Section: ${data.sectionId || ""}`}
           style={{
             position: "absolute",
-            top: -5,
+            // The error badge owns the top-right corner; a node that has both
+            // moves its section dot to the bottom-right so they never collide.
+            ...(hasError ? { bottom: -5 } : { top: -5 }),
             right: -5,
-            width: 13,
-            height: 13,
+            width: hasError ? 11 : 13,
+            height: hasError ? 11 : 13,
             borderRadius: "50%",
             background: data.sectionColor,
             border: `2px solid ${C.bg}`,
@@ -144,14 +166,58 @@ function DesNode({ data, selected }) {
       }}>
         {data.type}
       </div>
-      <div title={data.label} style={{ fontSize: 13, fontWeight: 700, lineHeight: 1.3 }}>{data.label}</div>
-      {!!data.sublabel && (
-        <div title={data.sublabel} style={{ color: C.muted, fontSize: 10, lineHeight: 1.35 }}>{data.sublabel}</div>
+      <div
+        title={data.label}
+        style={{
+          fontSize: 13,
+          fontWeight: 700,
+          lineHeight: 1.3,
+          overflow: "hidden",
+          overflowWrap: "anywhere",
+          display: "-webkit-box",
+          WebkitBoxOrient: "vertical",
+          WebkitLineClamp: 2,
+        }}
+      >{data.label}</div>
+      {!compactZoom && sublabelSegments.length > 0 && (
+        <div
+          title={data.sublabel}
+          style={{
+            display: "flex",
+            flexWrap: "wrap",
+            columnGap: 3,
+            rowGap: 1,
+            color: C.text,
+            fontFamily: SANS,
+            fontSize: 10,
+            fontWeight: 600,
+            lineHeight: 1.35,
+            minWidth: 0,
+          }}
+        >
+          {sublabelSegments.map((segment, index) => (
+            <span
+              key={`${segment}-${index}`}
+              style={{
+                // "Priority 2" stays whole; any other segment can wrap at its
+                // spaces (e.g. a long "Child waits for Photographer").
+                whiteSpace: /^Priority\s/.test(segment) ? "nowrap" : "normal",
+                overflowWrap: "anywhere",
+                maxWidth: "100%",
+              }}
+            >
+              {segment}{index < sublabelSegments.length - 1 ? " ·" : ""}
+            </span>
+          ))}
+        </div>
       )}
-      {!!data.detail && (
-        <div title={data.detail} style={{ color: C.muted, fontSize: 10, lineHeight: 1.35 }}>{data.detail}</div>
+      {!compactZoom && !!data.detail && (
+        <div
+          title={data.detailTitle || data.detail}
+          style={{ color: C.muted, fontSize: 10, lineHeight: 1.35, wordBreak: "break-word" }}
+        >{data.detail}</div>
       )}
-      {!!data.badges?.length && (
+      {!compactZoom && !!data.badges?.length && (
         <div style={{ display: "flex", gap: 3, flexWrap: "wrap", marginTop: 2 }}>
           {data.badges.map(badge => {
             const attention = ATTENTION_BADGES.has(badge);
@@ -567,6 +633,7 @@ export function FlowDiagramReactFlow({
   // back into the nodes prop a dragged node wouldn't visibly move until drop —
   // and the alignment guides would draw next to a node that isn't there.
   const [dragPositions, setDragPositions] = useState({});
+  const [zoomCollapsed, setZoomCollapsed] = useState(false);
   const [reactFlowInstance, setReactFlowInstance] = useState(null);
   const wrapperRef = useRef(null);
   const previousViewRef = useRef({ collapsedIds, compact, showSections });
@@ -643,6 +710,7 @@ export function FlowDiagramReactFlow({
           onExpand: () => expandSection(node.sectionId),
           hasError,
           errorMessage,
+          compactZoom: zoomCollapsed,
           sectionColor: showSections ? base.data.sectionColor : undefined,
           sectionId: showSections ? base.data.sectionId : undefined,
         },
@@ -693,7 +761,7 @@ export function FlowDiagramReactFlow({
     }
 
     return flowNodes;
-  }, [graph.nodes, graph.sectionPanels, errorNodeIds, showSections, focusedSectionId, selectedSet, matchedNodeIds, dragPositions, collapsedIds, projected, canEdit, changeCollapse, expandSection]);
+  }, [graph.nodes, graph.sectionPanels, errorNodeIds, showSections, focusedSectionId, selectedSet, matchedNodeIds, dragPositions, collapsedIds, projected, canEdit, changeCollapse, expandSection, zoomCollapsed]);
 
   // Ref-synced copy of `nodes` so onNodeDrag/onNodeDragStop's alignment-guide
   // computation always reads current node positions, not a stale closure
@@ -793,7 +861,14 @@ export function FlowDiagramReactFlow({
         edges={edges}
         nodeTypes={nodeTypes}
         edgeTypes={edgeTypes}
-        onInit={setReactFlowInstance}
+        onInit={instance => {
+          setReactFlowInstance(instance);
+          const initialZoom = instance?.getViewport?.().zoom;
+          if (typeof initialZoom === "number") setZoomCollapsed(initialZoom < ZOOM_DETAIL_MIN);
+        }}
+        onMove={(_, viewport) => {
+          if (typeof viewport?.zoom === "number") setZoomCollapsed(viewport.zoom < ZOOM_DETAIL_MIN);
+        }}
         defaultViewport={graph.viewport || { x: 0, y: 0, zoom: 1 }}
         minZoom={0.1}
         maxZoom={2}

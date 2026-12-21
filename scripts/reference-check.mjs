@@ -2,6 +2,8 @@
 //
 //   npm run test:reference                       check every model in reference-models/
 //   npm run test:reference -- --model world-oil-network
+//   npm run test:reference -- --model world-oil-network --scenario baseline
+//   npm run test:reference:quick                 fast PR subset (world-oil-network baseline scenario)
 //   npm run test:reference -- --update           regenerate the expected file(s) from a fresh run
 //   npm run test:reference -- --verbose          list every compared value, not just mismatches
 //
@@ -67,8 +69,16 @@ const args = {
     const i = argv.indexOf("--model");
     return i >= 0 ? argv[i + 1] : null;
   })(),
+  scenario: (() => {
+    const i = argv.indexOf("--scenario");
+    return i >= 0 ? argv[i + 1] : null;
+  })(),
 };
-const unknown = argv.filter((a, i) => a.startsWith("--") && !["--update", "--verbose", "--model"].includes(a) && argv[i - 1] !== "--model");
+const unknown = argv.filter((a, i) =>
+  a.startsWith("--")
+  && !["--update", "--verbose", "--model", "--scenario"].includes(a)
+  && argv[i - 1] !== "--model"
+  && argv[i - 1] !== "--scenario");
 if (unknown.length) {
   console.error(`Unknown option(s): ${unknown.join(", ")}`);
   process.exit(2);
@@ -302,8 +312,14 @@ async function checkModel(ref) {
   const fresh = {};
   const perf = [];
   const changes = [];
+  const scenarioEntries = Object.entries(expectedDoc.scenarios)
+    .filter(([name]) => !args.scenario || name === args.scenario);
+  if (args.scenario && !scenarioEntries.length) {
+    console.error(`  ✗ Unknown scenario "${args.scenario}" in ${ref.folder}/${ref.expected} (available: ${Object.keys(expectedDoc.scenarios).join(", ")})`);
+    return { failures: 0, runErrors: 1 };
+  }
 
-  for (const [name, scenario] of Object.entries(expectedDoc.scenarios)) {
+  for (const [name, scenario] of scenarioEntries) {
     process.stdout.write(`  running ${name}… `);
     let run;
     try {
@@ -359,7 +375,7 @@ async function checkModel(ref) {
     const updated = {
       ...expectedDoc,
       createdFrom: [`npm run test:reference -- --update (${new Date().toISOString().slice(0, 10)}, git ${gitSha()})`],
-      scenarios: Object.fromEntries(Object.keys(expectedDoc.scenarios).map(name => [name, fresh[name]])),
+      scenarios: Object.fromEntries(Object.keys(expectedDoc.scenarios).map(name => [name, fresh[name] ?? expectedDoc.scenarios[name]])),
     };
     writeFileSync(expectedFile, JSON.stringify(updated, null, 1) + "\n");
     console.log(`\n  Updated ${ref.folder}/${ref.expected}. ${changes.length} value(s) changed:`);

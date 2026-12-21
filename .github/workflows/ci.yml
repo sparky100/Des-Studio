@@ -55,6 +55,21 @@ jobs:
       - name: Lint
         run: npm run lint -- --quiet
 
+  inventory:
+    name: Test runner inventory
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Check every test file belongs to a runner
+        run: node scripts/check-test-inventory.mjs
+
   typecheck:
     name: Typecheck
     runs-on: ubuntu-latest

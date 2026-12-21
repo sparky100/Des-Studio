@@ -7,8 +7,10 @@
 //     entity ever created (O(N) per event, O(N²) per run);
 //   - idle(T)/busy(T) checks and ASSIGN/COSEIZE candidate lists filtered the
 //     whole server roster, lower-casing every server's type name, then sorted.
-// These gates fail if either comes back. µs/event comes from the engine's own
-// runtimeMetrics.wall_clock_ms (time spent in step()).
+// These gates fail if either comes back. Cost per event is measured as process
+// CPU time (process.cpuUsage): wall-clock time includes time descheduled under
+// CI CPU contention, which made the ratio gates flaky (#631). The engine's own
+// runtimeMetrics.wall_clock_ms is still asserted positive on every run.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -39,12 +41,14 @@ function mmc({ c = 10, arrivalMean = 0.02, serviceMean = 0.15 } = {}) {
   };
 }
 
-/** One fixed-seed replication; returns µs per event from runtimeMetrics. */
+/** Fixed-seed replication; returns process CPU microseconds per event. */
 function usPerEvent(model, maxSimTime, { charts = true } = {}) {
+  const started = process.cpuUsage();
   const result = buildEngine(model, 7, 0, maxSimTime, null, 1e8, 5000, charts, undefined, { collectTrace: false }).runAll();
+  const cpu = process.cpuUsage(started);
   const m = result.runtimeMetrics;
   expect(m.wall_clock_ms).toBeGreaterThan(0);
-  return (m.wall_clock_ms * 1000) / m.events_processed;
+  return (cpu.user + cpu.system) / m.events_processed;
 }
 
 const median = values => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)];
@@ -70,10 +74,13 @@ describe('engine scaling', () => {
 
   test('batch path (chart samples on the 150-point grid): tanker fleet µs/event at 300 days within 1.3x of 100 days', () => {
     const batchRep = maxSimTime => {
+      const started = process.cpuUsage();
       const result = buildEngine(fleetModel(), 7, 60, maxSimTime, null, 1e8, 5000, true, undefined,
         { collectTrace: false, timeSeriesGridPoints: 150 }).runAll();
+      const cpu = process.cpuUsage(started);
       expect(result.timeSeries.length).toBeLessThanOrEqual(150);
-      return (result.runtimeMetrics.wall_clock_ms * 1000) / result.runtimeMetrics.events_processed;
+      expect(result.runtimeMetrics.wall_clock_ms).toBeGreaterThan(0);
+      return (cpu.user + cpu.system) / result.runtimeMetrics.events_processed;
     };
     const short = batchRep(100);
     const long = batchRep(300);

@@ -575,7 +575,8 @@ describe("deriveGraphFromModel — JOIN/SPLIT/MATCH/UNBATCH/COSEIZE/BATCH edges"
     };
     const graph = deriveGraphFromModel(model);
     const sink = graph.nodes.find(n => n.id === "sink:finish-done");
-    expect(sink.sublabel).toBe("Completion exit");
+    expect(sink.sublabel).toBe("Customer exits");
+    expect(sink.sinkKind).toBe("complete");
     expect(graph.edges.map(e => `${e.from}->${e.to}`)).toContain("activity:svc->sink:finish-done");
   });
 
@@ -595,7 +596,32 @@ describe("deriveGraphFromModel — JOIN/SPLIT/MATCH/UNBATCH/COSEIZE/BATCH edges"
     };
     const graph = deriveGraphFromModel(model);
     expect(graph.edges.map(e => `${e.from}->${e.to}`)).toContain("activity:svc->sink:release-and-renege");
-    expect(graph.nodes.find(n => n.id === "sink:release-and-renege").sublabel).toBe("Reneging exit");
+    const sink = graph.nodes.find(n => n.id === "sink:release-and-renege");
+    expect(sink.sublabel).toBe("Customer gives up");
+    expect(sink.sinkKind).toBe("renege");
+  });
+
+  it("falls back to generic sink wording when the exiting entity type is unknown", () => {
+    const graph = deriveGraphFromModel({
+      queues: [],
+      bEvents: [{ id: "done", name: "Done", scheduledTime: "9999", effect: "COMPLETE()", schedules: [] }],
+      cEvents: [],
+    });
+    const sink = graph.nodes.find(n => n.id === "sink:done");
+    expect(sink.sublabel).toBe("Completion exit");
+    expect(sink.sinkKind).toBe("complete");
+  });
+
+  it("names the exiting entity type from a RELEASE target queue even when no cEvent links the bEvent", () => {
+    const graph = deriveGraphFromModel({
+      queues: [{ id: "q", name: "Queue", customerType: "Patient", discipline: "FIFO" }],
+      bEvents: [{
+        id: "release-complete", name: "Release And Complete", scheduledTime: "9999",
+        effect: ["RELEASE(Server, Queue)", "COMPLETE()"], schedules: [],
+      }],
+      cEvents: [],
+    });
+    expect(graph.nodes.find(n => n.id === "sink:release-complete").sublabel).toBe("Patient exits");
   });
 
   it("derives an incoming edge for a COSEIZE source queue even when the condition text doesn't repeat the queue name", () => {
@@ -944,10 +970,10 @@ describe("deriveGraphFromModel — canvas detail lines and badges", () => {
     expect(queue.badges).toContain("reneges");
   });
 
-  it("gives a Service activity an always-on 'service' type badge", () => {
+  it("gives a plain Service activity no type badge (service is the default)", () => {
     const graph = deriveGraphFromModel(minimalModel); // effect: ASSIGN(Waiting, Server)
     const activity = graph.nodes.find(n => n.id === "activity:start-service");
-    expect(activity.badges).toContain("service");
+    expect(activity.badges).toEqual([]);
   });
 
   it("gives a Delay activity a 'delay' type badge", () => {
@@ -970,18 +996,89 @@ describe("deriveGraphFromModel — canvas detail lines and badges", () => {
     expect(activity.badges).toContain("advanced");
   });
 
-  it("still badges 'service' (not 'advanced') for a skill-gated ASSIGN", () => {
+  it("still treats a skill-gated ASSIGN as plain Service (no 'advanced' badge, no 'service' badge)", () => {
     // ASSIGN with a 3rd (skill) arg is "advanced" by classifyActivityEffect's call
     // shape, but VisualNodeInspector's isAdvancedActivity treats any ASSIGN call as
     // Service-editable — the canvas badge must match that, not classifyActivityEffect
     // literally, or the two surfaces would disagree about this activity's type.
+    // Plain Service carries no badge at all; only exceptions do.
     const model = {
       ...minimalModel,
       cEvents: [{ ...minimalModel.cEvents[0], effect: 'ASSIGN(Waiting, Server, "Paediatrics")' }],
     };
     const graph = deriveGraphFromModel(model);
     const activity = graph.nodes.find(n => n.id === "activity:start-service");
-    expect(activity.badges).toContain("service");
     expect(activity.badges).not.toContain("advanced");
+    expect(activity.badges).not.toContain("service");
+    expect(activity.badges).toEqual([]);
+  });
+
+  it("describes the queue in plain English as waiting for its server type", () => {
+    const graph = deriveGraphFromModel(minimalModel); // Waiting → ASSIGN(Waiting, Server)
+    const queue = graph.nodes.find(n => n.id === "queue:waiting");
+    expect(queue.sublabel).toBe("Customer waits for Server");
+  });
+
+  it("marks an unclaimed queue with no server as a plain waiting place", () => {
+    const graph = deriveGraphFromModel({
+      ...minimalModel,
+      cEvents: [],
+    });
+    const queue = graph.nodes.find(n => n.id === "queue:waiting");
+    expect(queue.sublabel).toBe("Customer waits here");
+  });
+
+  it("shows a queue's reneging patience on its detail line, with a plain-English tooltip", () => {
+    const model = {
+      ...minimalModel,
+      queues: [{
+        ...minimalModel.queues[0],
+        renegeDist: "Exponential",
+        renegeDistParams: { mean: "15" },
+      }],
+    };
+    const graph = deriveGraphFromModel(model);
+    const queue = graph.nodes.find(n => n.id === "queue:waiting");
+    expect(queue.detail).toBe("gives up after Exp(mean=15)");
+    expect(queue.detailTitle).toContain("Exponential \u2014 averages 15 between events");
+  });
+
+  it("joins queue capacity and patience on one detail line when both are set", () => {
+    const model = {
+      ...minimalModel,
+      queues: [{
+        ...minimalModel.queues[0],
+        capacity: "12",
+        renegeDist: "Triangular",
+        renegeDistParams: { min: "8", mode: "15", max: "25" },
+      }],
+    };
+    const graph = deriveGraphFromModel(model);
+    const queue = graph.nodes.find(n => n.id === "queue:waiting");
+    expect(queue.detail).toBe("cap 12 · gives up after Tri(8, 15, 25)");
+  });
+
+  it("names the entity type leaving an overflow exit", () => {
+    const model = {
+      ...minimalModel,
+      queues: [{ ...minimalModel.queues[0], capacity: "10" }],
+    };
+    const graph = deriveGraphFromModel(model);
+    const overflowSink = graph.nodes.find(n => n.id === "sink:overflow-exit-waiting");
+    expect(overflowSink.sublabel).toBe("Customer overflows");
+  });
+
+  it("gives the source's distribution detail a plain-English tooltip", () => {
+    const model = {
+      ...minimalModel,
+      bEvents: [
+        { ...minimalModel.bEvents[0], schedules: [{ dist: "Exponential", distParams: { mean: "2" } }] },
+        minimalModel.bEvents[1],
+      ],
+    };
+    const graph = deriveGraphFromModel(model);
+    const source = graph.nodes.find(n => n.type === "source");
+    expect(source.detail).toBe("Exp(mean=2)");
+    expect(source.detailTitle).toBe("Exponential \u2014 averages 2 between events");
   });
 });
