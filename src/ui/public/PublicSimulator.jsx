@@ -139,15 +139,11 @@ export function PublicSimulator({ payload, onClose, sharedLink = null }) {
     // present, it is the baseline shown before any visitor action.
     const baked = payload?.baseline_result;
     if (baked && baked.summary) {
-      const config = baked._experiment_config || {};
-      const detail = Number.isFinite(Number(config.replications)) && config.replications > 0
-        ? ` (seed ${config.seed ?? 0}, ${config.replications} run${Number(config.replications) === 1 ? "" : "s"})`
-        : "";
       return [{
         id: "published-baseline",
         kind: "baseline",
         recorded: true,
-        label: `Baseline — recorded at publish${detail}`,
+        label: "Baseline",
         values: {},
         batch: baked,
         reps: [],
@@ -272,7 +268,7 @@ export function PublicSimulator({ payload, onClose, sharedLink = null }) {
           if (previous.length === 0) {
             label = changed
               ? `Baseline — your first run (${changed})`
-              : "Baseline — standard settings";
+              : "Baseline";
           } else {
             const ownRunsBefore = previous.filter(attempt => !attempt.recorded).length;
             const ownRunLabel = ownRunsBefore === 0 ? "Your run" : `Your run ${ownRunsBefore + 1}`;
@@ -401,13 +397,13 @@ export function PublicSimulator({ payload, onClose, sharedLink = null }) {
               {shared.applied.map(entry => (
                 <div key={entry.path} style={{ fontSize: 12, color: C.text, fontFamily: SANS, lineHeight: 1.6 }}>
                   {entry.label}: <strong>{entry.value}</strong>
-                  <span style={{ color: C.muted }}> (standard {entry.base === Infinity ? "unlimited" : entry.base})</span>
+                  <span style={{ color: C.muted }}> (baseline {entry.base === Infinity ? "unlimited" : entry.base})</span>
                 </div>
               ))}
             </div>
           ) : (
             <div style={{ fontSize: 12, color: C.muted, fontFamily: SANS, lineHeight: 1.6, marginBottom: 8 }}>
-              This link changes no settings — it re-runs the author&apos;s standard settings.
+              This link changes no settings — it re-runs the author&apos;s baseline settings.
             </div>
           )}
           {shared?.unknown?.length > 0 && (
@@ -502,7 +498,7 @@ export function PublicSimulator({ payload, onClose, sharedLink = null }) {
                         <ProvenanceBadge provenance={provenanceForParam(param, registers, model, backingUnits)} C={C} />
                       </div>
                       <div style={{ fontSize: 11, color: C.muted, fontFamily: SANS }}>
-                        Standard: {param.currentValue === Infinity ? "unlimited" : param.currentValue}
+                        Baseline: {param.currentValue === Infinity ? "unlimited" : param.currentValue}
                         {hasSlider ? ` · between ${param.min} and ${param.max}` : ""}
                       </div>
                     </div>
@@ -582,8 +578,7 @@ export function PublicSimulator({ payload, onClose, sharedLink = null }) {
           </Btn>
           <div style={{ fontSize: 11, color: C.muted, fontFamily: SANS, lineHeight: 1.5 }}>
             Runs in your browser: {desiredReplications} run{desiredReplications === 1 ? "" : "s"} with different random
-            variations, averaged ({formatRunBasis(settings, model.timeUnit)}). Nothing is saved and there is no plan
-            limit on runs or run length. {formatRunEstimate(timeEstimate)}.
+            variations, averaged ({formatRunBasis(settings, model.timeUnit)}). {formatRunEstimate(timeEstimate)}.
             {timeEstimate.long ? " This may take a while — you can cancel at any time." : ""}
           </div>
         </div>

@@ -72,7 +72,7 @@ describe("buildKeyInputs", () => {
     const rows = buildKeyInputs(payload);
     const byLabel = Object.fromEntries(rows.map(row => [row.label, row]));
 
-    expect(byLabel.Elves.detail).toBe("Standard 2 · allowed 1–5");
+    expect(byLabel.Elves.detail).toBe("Baseline 2 · allowed 1–5");
     expect(byLabel.Elves.provenance).toMatchObject({ status: "evidenced", contested: false });
     expect(provenanceLabel(byLabel.Elves.provenance)).toBe("Evidenced");
 

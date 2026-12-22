@@ -31,7 +31,8 @@ There is no limit on the number of runs or the run length, and no tier-derived
 scan ceiling; the only stops are the estimate-based engine cycle safety stop
 and the visitor cancelling. Public experiments pass `enforceStudyBudget:
 false` so the shared in-app Study budget cannot gate them either. The page
-shows a time estimate from `estimatePublicRun()` instead. Complexity
+states the run count and run basis, and shows a time estimate from
+`estimatePublicRun()` (with a may-take-a-while warning for long runs). Complexity
 estimation uses the visitor's actual patched model. Closing the simulator
 cancels its worker. Public report generation sets `includeAi: false`; other
 report callers retain the existing default. `published_models.public_payload` is still assembled only from the

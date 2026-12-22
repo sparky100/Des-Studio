@@ -117,13 +117,14 @@ describe("public simulation", () => {
     expect(heading).not.toMatch(/standard settings|seed/i);
   });
 
-  it("states the release run length and warm-up in time units", () => {
+  it("states the release run length, warm-up and estimate without the no-plan-limit boilerplate", () => {
     const payload = makePayload();
     payload.model.experimentDefaults.warmupPeriod = 5;
     payload.model.experimentDefaults.maxSimTime = 20;
     render(<PublicSimulator payload={payload} />);
     expect(screen.getByText(/run length 20 time units; first 5 time units ignored as warm-up/)).toBeInTheDocument();
-    expect(screen.getByText(/no plan limit on runs or run length/i)).toBeInTheDocument();
+    expect(screen.getByText(/1 run · under 1 second/i)).toBeInTheDocument();
+    expect(screen.queryByText(/no plan limit on runs or run length/i)).not.toBeInTheDocument();
   });
 
   it("shows provenance beside a setting when the published register backs it", () => {
@@ -155,7 +156,7 @@ describe("public simulation", () => {
     />);
     const shared = screen.getByRole("region", { name: /shared settings/i });
     expect(shared).toHaveTextContent(/Servers:\s*4/);
-    expect(shared).toHaveTextContent(/standard 1/);
+    expect(shared).toHaveTextContent(/baseline 1/);
     expect(screen.getByText(/no longer exist/i)).toBeInTheDocument();
     expect(screen.getByText(/different version of Flow/i)).toBeInTheDocument();
     // Opening a link never auto-runs.
@@ -214,7 +215,8 @@ describe("public simulation", () => {
       _experiment_config: { seed: 5, replications: 2, maxSimTime: 20 },
     };
     render(<PublicSimulator payload={payload} />);
-    expect(screen.getAllByText(/Baseline — recorded at publish \(seed 5, 2 runs\)/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Baseline").length).toBeGreaterThan(0);
+    expect(screen.queryByText(/recorded at publish|seed 5/i)).not.toBeInTheDocument();
     // Nothing auto-runs on load.
     expect(runner.options).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Re-run baseline" }));

@@ -29,11 +29,11 @@ page, execute the DES simulation locally and download a report. Draft settings
 do not alter an existing public release; republishing replaces it explicitly.
 Deployment requires the publication migrations and live security acceptance.
 
-The published page follows ADR-027 (first phase shipped): it opens on an
-**Explore** surface — a live, inspectable map ("Watch it run" for one
+The published page follows ADR-027 (first phase shipped): it opens on a
+single working surface — a live, inspectable map ("Watch it run" for one
 illustrative run, plain-English element details and post-run element numbers),
-slider/number controls bounded by the author's ranges, a time estimate before
-running, the first run kept as a baseline with later attempts kept as chips and
+slider/number controls bounded by the author's ranges, the run count, run
+basis and a time estimate before running (with a warning when long), the first run kept as a baseline with later attempts kept as chips and
 comparable, plain-English outcome cards with goal pass/fail chips, and a
 settings-only result link (parameter values by path plus Flow version; opening
 it shows the settings and re-runs only on click), and a fixed experiment menu
@@ -55,8 +55,7 @@ setting(s) and outcome), headline outcome cards and goal visibility. Publishing
 runs the release defaults once in the owner's browser to record a trimmed
 baseline result (summary, CIs, goals, tables and coarse time series; 256 KB cap,
 chart series dropped first) which the public page shows immediately as
-"Baseline — recorded at publish" with a local re-run check and a Flow-version
-mismatch note. Curated fields and the baseline are validated server-side and
+**Baseline** with a local re-run check and a Flow-version mismatch note. Curated fields and the baseline are validated server-side and
 snapshotted in the pinned release payload; a copy of a published model
 ("Open in Flow") takes the model and schedules only — never the recorded
 baseline, experiments or presets. Embed mode remains deferred.

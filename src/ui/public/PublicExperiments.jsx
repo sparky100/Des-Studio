@@ -35,6 +35,20 @@ const inputStyle = C => ({
   fontFamily: SANS, fontSize: 12, padding: "6px 8px",
 });
 
+function formatRangeValue(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return String(value);
+  return Number.isInteger(n) ? n.toLocaleString("en-GB") : String(Number(n.toPrecision(6)));
+}
+
+function rangeValuesText(plan) {
+  const count = countSweepPoints(plan);
+  if (!plan || count <= 0) return "";
+  return Array.from({ length: count }, (_, index) =>
+    formatRangeValue(Number((plan.min + index * plan.step).toPrecision(9)))
+  ).join(", ");
+}
+
 function Field({ label, children, C }) {
   return (
     <label style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 130 }}>
@@ -467,6 +481,7 @@ export function PublicExperiments({
 
   const rangeParam = rangeParams.find(param => param.path === rangePath) || rangeParams[0] || null;
   const rangePlan = rangeParam ? experimentRange(rangeParam, rangePoints) : null;
+  const rangeValues = rangePlan ? rangeValuesText(rangePlan) : "";
   const rangeRunCount = rangePlan
     ? experimentRunCounts({ kind: "range", replications, points: countSweepPoints(rangePlan) })
     : 0;
@@ -795,6 +810,11 @@ export function PublicExperiments({
                 <Btn variant="primary" onClick={startRange} disabled={busy || !rangePlan}>Run this experiment</Btn>
                 {copyButton(formatExperimentId("range", { path: rangeParam?.path }))}
               </div>
+              {rangeValues && (
+                <div style={{ fontSize: 11, color: C.muted, fontFamily: SANS, lineHeight: 1.5 }}>
+                  Values tested: <strong style={{ color: C.text, fontWeight: 600 }}>{rangeValues}</strong>
+                </div>
+              )}
               <EstimateLine estimate={rangeEstimate} runs={rangeRunCount} C={C} />
               {rangeResult && <RangeResult result={rangeResult} C={C} />}
             </>
