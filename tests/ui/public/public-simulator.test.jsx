@@ -109,6 +109,12 @@ describe("public simulation", () => {
     expect(table).toHaveTextContent(/People served/);
     expect(table).toHaveTextContent(/-3/);
     expect(table).toHaveTextContent(/\+2\.0/);
+    // Short headings only — the full attempt labels (seed/runs/changes) are
+    // already shown in the chips above, and must not squeeze the columns.
+    const heading = table.querySelector("thead").textContent;
+    expect(heading).toMatch(/Baseline/);
+    expect(heading).toMatch(/Run 1/);
+    expect(heading).not.toMatch(/standard settings|seed/i);
   });
 
   it("states the release run length and warm-up in time units", () => {
