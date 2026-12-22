@@ -9,6 +9,7 @@ import {
 } from '../llm/prompts.js';
 import { simToWall, formatWallTime } from '../engine/clockUtils.js';
 import { recordDisplayName } from '../engine/backing-links.js';
+import { buildHistogramFD } from '../engine/statistics.js';
 
 // ── Utilities ──────────────────────────────────────────────────────────────────
 
@@ -396,6 +397,90 @@ function horizBarChart({ items, title, width = 520 }) {
   </svg>`;
 }
 
+// Actual wait-time distribution for one queue: a histogram from retained
+// bins (recorded baseline) or raw values (visitor/in-app runs), with
+// p50/p90/p99 markers. Falls back to percentile bars when only the summary
+// shape survives (older trimmed baselines without bins).
+function waitHistogramChart(queueName, dist, unit, width = 520) {
+  const title = `${queueName} wait distribution (${unit})`;
+  const bins = dist?.histogram?.bins?.length > 1
+    ? dist.histogram.bins
+    : (Array.isArray(dist?.values) && dist.values.length > 1
+      ? buildHistogramFD(dist.values, { maxBins: 20 }).bins
+      : null);
+
+  if (bins && bins.length > 1) {
+    const minV = Number(bins[0].low);
+    const maxV = Number(bins[bins.length - 1].high);
+    const maxCount = Math.max(1, ...bins.map(b => Number(b.count) || 0));
+    if (Number.isFinite(minV) && Number.isFinite(maxV) && maxV > minV) {
+      const m = { top: 32, right: 16, bottom: 38, left: 44 };
+      const height = 170;
+      const cW = width - m.left - m.right;
+      const cH = height - m.top - m.bottom;
+      const toX = v => m.left + ((v - minV) / (maxV - minV)) * cW;
+      const yPos = count => m.top + cH - (count / maxCount) * cH;
+      const barW = cW / bins.length;
+      let bars = '';
+      bins.forEach((bin, i) => {
+        const count = Number(bin.count) || 0;
+        if (!count) return;
+        const bh = Math.max(2, (count / maxCount) * cH);
+        bars += `<rect x="${(m.left + i * barW + 1).toFixed(1)}" y="${(m.top + cH - bh).toFixed(1)}" width="${Math.max(1, barW - 2).toFixed(1)}" height="${bh.toFixed(1)}" fill="#2563eb" rx="2" opacity="0.85"/>`;
+      });
+      let yAxis = '';
+      [0, maxCount / 2, maxCount].forEach((tick, i) => {
+        const ty = yPos(tick).toFixed(1);
+        yAxis += `<line x1="${m.left - 4}" y1="${ty}" x2="${(m.left + cW).toFixed(1)}" y2="${ty}" stroke="${i === 0 ? '#9ca3af' : '#e5e7eb'}" stroke-width="1"/><text x="${(m.left - 6).toFixed(1)}" y="${(Number(ty) + 4).toFixed(1)}" text-anchor="end" font-size="9" fill="#9ca3af" font-family="sans-serif">${Math.round(tick)}</text>`;
+      });
+      const markers = [
+        { label: 'p50', value: Number(dist.p50), color: '#16a34a' },
+        { label: 'p90', value: Number(dist.p90), color: '#d97706' },
+        { label: 'p99', value: Number(dist.p99), color: '#dc2626' },
+      ].filter(marker => Number.isFinite(marker.value) && marker.value >= minV && marker.value <= maxV);
+      const markerSvg = markers.map(marker => {
+        const x = toX(marker.value);
+        const labelX = Math.min(x + 3, width - m.right - 22);
+        return `<line x1="${x.toFixed(1)}" y1="${m.top}" x2="${x.toFixed(1)}" y2="${(m.top + cH).toFixed(1)}" stroke="${marker.color}" stroke-width="1.5" stroke-dasharray="4,3"/><text x="${labelX.toFixed(1)}" y="${(m.top + 10).toFixed(1)}" font-size="9" font-weight="600" fill="${marker.color}" font-family="sans-serif">${marker.label}</text>`;
+      }).join('');
+      return `<svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${esc(title)}">
+    <text x="${width / 2}" y="18" text-anchor="middle" font-size="13" font-weight="600" fill="#111827" font-family="sans-serif">${esc(title)}</text>
+    ${yAxis}
+    <line x1="${m.left}" y1="${m.top}" x2="${m.left}" y2="${(m.top + cH).toFixed(1)}" stroke="#9ca3af" stroke-width="1.5"/>
+    ${bars}${markerSvg}
+    <text x="${m.left}" y="${(m.top + cH + 16).toFixed(1)}" font-size="9" fill="#6b7280" font-family="sans-serif">${minV.toFixed(1)}</text>
+    <text x="${(m.left + cW).toFixed(1)}" y="${(m.top + cH + 16).toFixed(1)}" text-anchor="end" font-size="9" fill="#6b7280" font-family="sans-serif">${maxV.toFixed(1)} ${esc(unit)}</text>
+  </svg>`;
+    }
+  }
+
+  const percentiles = [
+    { label: 'p50 (median)', value: Number(dist?.p50), color: '#16a34a' },
+    { label: 'p90', value: Number(dist?.p90), color: '#d97706' },
+    { label: 'p95', value: Number(dist?.p95), color: '#d97706' },
+    { label: 'p99', value: Number(dist?.p99), color: '#dc2626' },
+  ].filter(item => Number.isFinite(item.value) && item.value >= 0);
+  if (!percentiles.length) return '';
+  const maxVal = Math.max(1, ...percentiles.map(item => item.value));
+  const m = { top: 32, right: 56, bottom: 16, left: 110 };
+  const cW = width - m.left - m.right;
+  const rowH = 28;
+  const height = m.top + m.bottom + percentiles.length * rowH;
+  let bars = '';
+  percentiles.forEach((item, i) => {
+    const y = m.top + i * rowH;
+    const bw = (item.value / maxVal) * cW;
+    bars += `<rect x="${m.left}" y="${y + 3}" width="${cW}" height="18" fill="#f3f4f6" rx="3"/>`;
+    if (bw > 0) bars += `<rect x="${m.left}" y="${y + 3}" width="${bw.toFixed(1)}" height="18" fill="${item.color}" rx="3" opacity="0.85"/>`;
+    bars += `<text x="${(m.left - 6).toFixed(1)}" y="${y + 17}" text-anchor="end" font-size="10" fill="#374151" font-family="sans-serif">${esc(item.label)}</text>`;
+    bars += `<text x="${(m.left + bw + 6).toFixed(1)}" y="${y + 17}" font-size="11" font-weight="600" fill="${item.color}" font-family="sans-serif">${item.value.toFixed(1)}</text>`;
+  });
+  return `<svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${esc(title)}">
+    <text x="${width / 2}" y="18" text-anchor="middle" font-size="13" font-weight="600" fill="#111827" font-family="sans-serif">${esc(title)}</text>
+    ${bars}
+  </svg>`;
+}
+
 function journeyBreakdownChart({ avgWait, avgSvc, unit = 'minutes', stages = null, width = 480 }) {
   const m = { top: 32, right: 80, bottom: 16, left: 140 };
   const rowH = 30;
@@ -606,7 +691,7 @@ function buildExecutiveSummary(model, results, recommendations, aggStats = {}, m
   </section>`;
 }
 
-function buildMethodology(model, results, experimentConfig, aggStats = {}, type = 'technical') {
+function buildMethodology(model, results, experimentConfig, aggStats = {}, type = 'technical', showConfidenceIntervals = true) {
   const summary      = getSummary(results);
   const unit         = model.timeUnit || 'minutes';
   const entityName   = getEntityName(model);
@@ -656,7 +741,7 @@ function buildMethodology(model, results, experimentConfig, aggStats = {}, type 
 
   // Replications
   if (multiRep && replications >= 2) {
-    parts.push(`<p class="method-item"><strong>Replications:</strong> The model was run ${replications} times with different random seeds. Headline figures are averages across all replications${type === 'technical' ? '; 95% confidence intervals are shown in the results' : ''}.</p>`);
+    parts.push(`<p class="method-item"><strong>Replications:</strong> The model was run ${replications} times with different random seeds. Headline figures are averages across all replications${type === 'technical' && showConfidenceIntervals ? '; 95% confidence intervals are shown in the results' : ''}.</p>`);
   }
 
   if (!parts.length) return '';
@@ -688,7 +773,7 @@ function buildExperimentConfig(experimentConfig, runMeta) {
   </section>`;
 }
 
-function buildResults(model, results, aggStats = {}, type = 'technical') {
+function buildResults(model, results, aggStats = {}, type = 'technical', showConfidenceIntervals = true) {
   const isTechnical = type === 'technical';
   const summary      = getSummary(results);
   const waitDist     = results.waitDist || {};
@@ -749,8 +834,10 @@ function buildResults(model, results, aggStats = {}, type = 'technical') {
     });
   }
 
-  // Queue wait-time table (average wait only)
-  let waitChartHtml = '', waitTableHtml = '';
+  // Queue wait-time distributions — mean chart plus the actual spread:
+  // per-queue histograms (from retained bins or raw values) with percentile
+  // markers, falling back to percentile bars for summary-only distributions.
+  let waitChartHtml = '', waitDistChartHtml = '', waitTableHtml = '';
   if (queueNames.length) {
     const groups = queueNames.map(q => ({
       label:  q,
@@ -765,14 +852,30 @@ function buildResults(model, results, aggStats = {}, type = 'technical') {
       })}</div>`;
     }
 
+    waitDistChartHtml = queueNames
+      .map(q => waitHistogramChart(q, waitDist[q] || {}, unit))
+      .filter(Boolean)
+      .map(chart => `<div class="chart-wrap">${chart}</div>`)
+      .join('');
+
     const showSvcCol = hasMultiStage && Object.keys(perQueueSvc).length > 0;
-    const tableHeaders = showSvcCol
-      ? ['Queue', 'Mean wait', 'Mean service']
-      : ['Queue', 'Mean wait'];
+    const tableHeaders = [
+      'Queue', 'Mean wait', 'Median (p50)', 'p90', 'p95', 'p99',
+      ...(showSvcCol ? ['Mean service'] : []),
+      'n',
+    ];
     const tableRows = queueNames.map(q => {
       const w = waitDist[q] || {};
-      const row = [q, fin(w.mean, 1) ?? '—'];
+      const row = [
+        q,
+        fin(w.mean, 1) ?? '—',
+        fin(w.p50, 1) ?? '—',
+        fin(w.p90, 1) ?? '—',
+        fin(w.p95, 1) ?? '—',
+        fin(w.p99, 1) ?? '—',
+      ];
       if (showSvcCol) row.push(fin(perQueueSvc[q]?.mean, 1) ?? '—');
+      row.push(w.n != null ? String(w.n) : '—');
       return row;
     });
     waitTableHtml = htmlTable(tableHeaders, tableRows);
@@ -917,10 +1020,11 @@ function buildResults(model, results, aggStats = {}, type = 'technical') {
     goalHtml = `<h3>Performance Goal Assessment</h3>${htmlTable(['Goal', 'Target', 'Current', 'Status', 'Gap'], goalRows)}`;
   }
 
-  // Confidence intervals — full table for technical report; summary sentence for management
+  // Confidence intervals — full table for technical report; summary sentence for management.
+  // Published reports pass showConfidenceIntervals: false to drop the section entirely.
   const ciKeys = Object.keys(ciStats).filter(k => ciStats[k]?.n >= 2);
   let ciHtml = '';
-  if (ciKeys.length) {
+  if (showConfidenceIntervals && ciKeys.length) {
     if (isTechnical) {
       const ciRows = ciKeys.map(k => {
         const s = ciStats[k];
@@ -960,7 +1064,7 @@ function buildResults(model, results, aggStats = {}, type = 'technical') {
     ${introHtml}
     ${metricRows.length ? `<h3>Summary statistics</h3>${htmlTable(['Metric', 'Value'], metricRows)}` : ''}
     ${journeyChart ? `<div class="chart-wrap">${journeyChart}</div>` : ''}
-    ${waitChartHtml || waitTableHtml ? `<h3>Queue wait-time distributions</h3>${waitChartHtml}${waitTableHtml}` : ''}
+    ${waitChartHtml || waitTableHtml ? `<h3>Queue wait-time distributions</h3>${waitChartHtml}${waitDistChartHtml ? `<p class="note">Actual wait distributions: bars show how waits are spread; dashed lines/bars mark p50 (median), p90 and p99.</p>${waitDistChartHtml}` : ''}${waitTableHtml}` : ''}
     ${outcomesHtml}
     ${utilChartHtml || utilTableHtml ? `<h3>Resource utilisation</h3>${utilChartHtml}${utilTableHtml}` : ''}
     ${containerHtml}
@@ -1074,7 +1178,7 @@ function buildEvidenceSection(model) {
   </section>`;
 }
 
-function buildHtmlReport({ model, results, experimentConfig, runMeta, aggregateStats, type, narrativeText, modelDescription, recommendations, modelImageDataUrl }) {
+function buildHtmlReport({ model, results, experimentConfig, runMeta, aggregateStats, type, narrativeText, modelDescription, recommendations, modelImageDataUrl, showConfidenceIntervals = true }) {
   const isTechnical = type === 'technical';
   const title = esc(`${model.name || 'Simulation'} — ${isTechnical ? 'Technical' : 'Management'} Report`);
 
@@ -1082,9 +1186,9 @@ function buildHtmlReport({ model, results, experimentConfig, runMeta, aggregateS
     buildCover(model, runMeta, experimentConfig),
     buildExecutiveSummary(model, results, recommendations, aggregateStats, modelDescription),
     buildModelImage(modelImageDataUrl),
-    buildMethodology(model, results, experimentConfig, aggregateStats, type),
+    buildMethodology(model, results, experimentConfig, aggregateStats, type, showConfidenceIntervals),
     buildEvidenceSection(model),
-    buildResults(model, results, aggregateStats, type),
+    buildResults(model, results, aggregateStats, type, showConfidenceIntervals),
     narrativeText ? buildSeniorMgmtAnalysis(narrativeText) : '',
     buildRecommendations(recommendations),
     isTechnical ? buildExperimentConfig(experimentConfig, runMeta) : '',
@@ -1111,7 +1215,7 @@ function buildHtmlReport({ model, results, experimentConfig, runMeta, aggregateS
 
 // ── Markdown report builder ────────────────────────────────────────────────────
 
-function buildMarkdownReport({ model, results, experimentConfig, runMeta, aggregateStats, type, narrativeText, modelDescription, recommendations }) {
+function buildMarkdownReport({ model, results, experimentConfig, runMeta, aggregateStats, type, narrativeText, modelDescription, recommendations, showConfidenceIntervals = true }) {
   const isTechnical  = type === 'technical';
   const summary      = getSummary(results);
   const unit         = model.timeUnit || 'minutes';
@@ -1185,7 +1289,7 @@ function buildMarkdownReport({ model, results, experimentConfig, runMeta, aggreg
   }
   if (warmup > 0) lines.push(`**Warm-up:** First ${warmup} ${unit} excluded from statistics to remove start-up effects.`);
   if (multiRep && Number(experimentConfig.replications ?? 1) >= 2) {
-    lines.push(`**Replications:** ${experimentConfig.replications} runs averaged${isTechnical ? '; 95% confidence intervals shown in results' : ''}.`);
+    lines.push(`**Replications:** ${experimentConfig.replications} runs averaged${isTechnical && showConfidenceIntervals !== false ? '; 95% confidence intervals shown in results' : ''}.`);
   }
   lines.push('');
   lines.push('---');
@@ -1235,7 +1339,7 @@ function buildMarkdownReport({ model, results, experimentConfig, runMeta, aggreg
     lines.push('');
   }
 
-  // Queue average wait times
+  // Queue wait-time distributions (mean and percentiles)
   const waitDist = results.waitDist || {};
   const waitQueueNames = Object.keys(waitDist);
   if (waitQueueNames.length) {
@@ -1243,13 +1347,23 @@ function buildMarkdownReport({ model, results, experimentConfig, runMeta, aggreg
     lines.push('');
     const perQueueSvc   = computePerQueueServiceTimes(results);
     const hasMultiStage = waitQueueNames.length > 1 && Object.keys(perQueueSvc).length > 0;
-    const qHeaders = hasMultiStage
-      ? [`Queue`, `Mean wait (${unit})`, `Mean service (${unit})`]
-      : [`Queue`, `Mean wait (${unit})`];
+    const qHeaders = [
+      `Queue`, `Mean wait (${unit})`, `Median p50 (${unit})`, `p90 (${unit})`, `p95 (${unit})`, `p99 (${unit})`,
+      ...(hasMultiStage ? [`Mean service (${unit})`] : []),
+      'n',
+    ];
     const qRows = waitQueueNames.map(q => {
       const w = waitDist[q] || {};
-      const row = [q, formatN(w.mean) ?? '—'];
+      const row = [
+        q,
+        formatN(w.mean) ?? '—',
+        formatN(w.p50) ?? '—',
+        formatN(w.p90) ?? '—',
+        formatN(w.p95) ?? '—',
+        formatN(w.p99) ?? '—',
+      ];
       if (hasMultiStage) row.push(formatN(perQueueSvc[q]?.mean) ?? '—');
+      row.push(w.n != null ? String(w.n) : '—');
       return row;
     });
     lines.push(mdTable(qHeaders, qRows));
@@ -1408,7 +1522,7 @@ function buildMarkdownReport({ model, results, experimentConfig, runMeta, aggreg
     // CI Analysis
     const aggStats = results.aggregateStats || {};
     const ciKeys = Object.keys(aggStats).filter(k => aggStats[k]?.n >= 2);
-    if (ciKeys.length) {
+    if (showConfidenceIntervals !== false && ciKeys.length) {
       lines.push('## Statistical Confidence Analysis');
       lines.push('');
       lines.push(`_Based on ${ciKeys[0] ? aggStats[ciKeys[0]].n : '?'} replications. All intervals are 95% confidence intervals._`);
@@ -1496,6 +1610,7 @@ export async function generateReport(model = {}, results = {}, experimentConfig 
     format = 'html',        // 'html' | 'markdown'
     aggregateStats = {},
     includeAi = true,
+    showConfidenceIntervals = true,
   } = opts;
 
   const narrativeText = runMeta.narrativeText || '';
@@ -1513,7 +1628,7 @@ export async function generateReport(model = {}, results = {}, experimentConfig 
     finalDescription = await callLLMOnce(buildModelDescriptionPrompt(model, results)).catch(() => '');
   }
 
-  const ctx = { model, results, experimentConfig, runMeta, aggregateStats, type, narrativeText, modelDescription: finalDescription, recommendations, modelImageDataUrl };
+  const ctx = { model, results, experimentConfig, runMeta, aggregateStats, type, narrativeText, modelDescription: finalDescription, recommendations, modelImageDataUrl, showConfidenceIntervals };
 
   return format === 'markdown'
     ? buildMarkdownReport(ctx)

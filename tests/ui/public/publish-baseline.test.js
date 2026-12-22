@@ -63,8 +63,29 @@ describe("trimBaselineBatch", () => {
     expect(trimmed).not.toHaveProperty("aggregate");
     // Per-observation detail never travels: no per-arrival points, no raw value arrays.
     expect(trimmed).not.toHaveProperty("waitByArrival");
-    expect(trimmed.waitDist["Waiting Room"]).toEqual({ n: 2, mean: 1.5, p50: 1, p90: 2 });
-    expect(trimmed.sojournDist).toEqual({ n: 2, mean: 1.5 });
+    expect(trimmed.waitDist["Waiting Room"]).toMatchObject({ n: 2, mean: 1.5, p50: 1, p90: 2 });
+    expect(trimmed.waitDist["Waiting Room"].histogram.bins.reduce((sum, bin) => sum + bin.count, 0)).toBe(2);
+    expect(trimmed.sojournDist).toMatchObject({ n: 2, mean: 1.5 });
+  });
+
+  it("retains histogram bins so the recorded baseline can show the actual distribution", () => {
+    const waitDist = {
+      "Waiting Room": {
+        n: 4, mean: 2.5, p50: 2, p90: 4, p95: 4.5, p99: 5,
+        values: [0.5, 1.5, 2.5, 5],
+      },
+    };
+    const trimmed = trimBaselineBatch({
+      summary: { served: 4, total: 4 },
+      aggregateStats: {},
+      waitDist,
+      timeSeries: [{ t: 0, wip: 0 }],
+    }, "dev");
+    const entry = trimmed.waitDist["Waiting Room"];
+    expect(entry).not.toHaveProperty("values");
+    expect(entry.histogram.bins.length).toBeGreaterThan(1);
+    expect(entry.histogram.bins.reduce((sum, bin) => sum + bin.count, 0)).toBe(4);
+    expect(baselineByteLength(trimmed)).toBeLessThanOrEqual(BASELINE_SIZE_CAP);
   });
 
   it("is not pushed over the cap by per-arrival observations from a normal template-sized run", () => {

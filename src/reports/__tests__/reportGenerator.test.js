@@ -61,6 +61,64 @@ describe('generateReport', () => {
     expect(report).toContain('195');
     expect(callLLMOnce).not.toHaveBeenCalled();
   });
+
+  test('shows the actual wait distribution per queue from raw values', async () => {
+    const results = {
+      ...minimalResults,
+      waitDist: {
+        'Waiting Room': { n: 4, mean: 2.5, p50: 2, p90: 4, p95: 4.5, p99: 5, values: [0.5, 1.5, 2.5, 5] },
+      },
+    };
+    const html = await generateReport(minimalModel, results, experimentConfig, runMeta, { includeAi: false });
+    expect(html).toContain('Waiting Room wait distribution (minutes)');
+    expect(html).toContain('Median (p50)');
+    expect(html).toContain('>p90<');
+    expect(html).toContain('Actual wait distributions');
+  });
+
+  test('falls back to percentile bars when only summary percentiles survive (trimmed baseline)', async () => {
+    const results = {
+      ...minimalResults,
+      waitDist: {
+        'Waiting Room': { n: 200, mean: 2.5, p50: 2, p90: 4, p95: 4.5, p99: 5 },
+      },
+    };
+    const html = await generateReport(minimalModel, results, experimentConfig, runMeta, { includeAi: false });
+    expect(html).toContain('Waiting Room wait distribution (minutes)');
+    expect(html).toContain('p50 (median)');
+    expect(html).toContain('4.5');
+  });
+
+  test('drops the replication confidence intervals section when showConfidenceIntervals is false', async () => {
+    const results = {
+      ...minimalResults,
+      aggregateStats: { 'summary.served': { n: 30, mean: 199, lower: 195, upper: 203 } },
+    };
+    const withCi = await generateReport(minimalModel, results, experimentConfig, runMeta, { includeAi: false });
+    expect(withCi).toContain('Replication Confidence Intervals (95%)');
+
+    const withoutCi = await generateReport(minimalModel, results, experimentConfig, runMeta, {
+      includeAi: false, showConfidenceIntervals: false,
+    });
+    expect(withoutCi).not.toContain('Replication Confidence Intervals');
+    expect(withoutCi).not.toContain('95% confidence intervals are shown in the results');
+  });
+
+  test('markdown report includes wait percentiles and can drop confidence intervals', async () => {
+    const results = {
+      ...minimalResults,
+      waitDist: {
+        'Waiting Room': { n: 4, mean: 2.5, p50: 2, p90: 4, p95: 4.5, p99: 5, values: [0.5, 1.5, 2.5, 5] },
+      },
+      aggregateStats: { 'summary.served': { n: 30, mean: 199, lower: 195, upper: 203 } },
+    };
+    const md = await generateReport(minimalModel, results, experimentConfig, runMeta, {
+      includeAi: false, format: 'markdown', showConfidenceIntervals: false,
+    });
+    expect(md).toContain('Median p50 (minutes)');
+    expect(md).toContain('Waiting Room');
+    expect(md).not.toContain('Statistical Confidence Analysis');
+  });
   beforeEach(() => {
     vi.clearAllMocks();
   });
