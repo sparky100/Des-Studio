@@ -4,16 +4,26 @@
 // disclosure.
 //
 // ADR-027: a visitor's run executes in their browser and writes nothing to
-// the database, so plan/tier budgets do NOT gate the public path. Only model
-// errors (and run settings the engine cannot honour, e.g. a zero run length)
-// block a run; heavy models are described with a time estimate, not refused.
-// A fixed runtime scan ceiling still stops a runaway replication for safety.
+// the database, so there are NO plan/tier limits on the number of runs or the
+// run duration on the public path. Only model errors (and settings the engine
+// cannot honour, e.g. a zero run length) block a run; heavy models are
+// described with a time estimate, not refused. Callers still apply the
+// estimate-based engine cycle safety stop (estimateMaxCycles) and the visitor
+// can cancel; there is no tier-derived scan ceiling.
 import { estimateRunComplexity } from "./complexity-estimator.js";
-import { getRunAdmission, RUN_ADMISSION_TIERS } from "./run-admission.js";
+import { getRunAdmission } from "./run-admission.js";
 
-// Tier-budget decisions that must not gate a public run (ADR-027). RA1 (a
-// zero run length) and validation/model-check errors are real blockers.
-const BUDGET_GATED_CODES = new Set(["RA2", "RA3", "RA4", "RA7"]);
+// The public tier has no budget: run admission is used only for validation,
+// the model checker and non-budget warnings. Infinity limits mean no
+// RA2/RA3/RA4/RA5/RA7/RA8 decision is ever produced for a visitor.
+const PUBLIC_TIER_POLICY = Object.freeze({
+  label: "Public",
+  maxReplications: Infinity,
+  maxScans: Infinity,
+  maxPlannedRows: Infinity,
+  maxSimTime: Infinity,
+  disableTimeSeriesAt: "never",
+});
 
 /**
  * The run settings a visitor gets: the model's own experiment defaults.
@@ -48,17 +58,26 @@ export function checkPublicRun(model, schedulesMap = {}) {
     replications: settings.replications,
     schedulesMap,
   });
-  // Evaluated under the most generous built-in tier purely as a vehicle for
-  // validation, the model checker and the size warnings; its plan budgets are
-  // removed below and the runtime scan ceiling is used only as a safety stop.
-  const base = getRunAdmission(model, { ...settings, tier: "pro", complexityEstimate });
-  const hardErrors = base.hardErrors.filter(issue => !BUDGET_GATED_CODES.has(issue.code));
+  // Admitted under an unlimited public tier: validation and the model checker
+  // still apply (RA1 zero run length included), but no plan budget can block
+  // or warn on run count, duration, planned rows or scans.
+  const base = getRunAdmission(model, {
+    ...settings,
+    tier: "published",
+    tierPolicies: { published: PUBLIC_TIER_POLICY },
+    complexityEstimate,
+  });
   const admission = {
     ...base,
-    hardErrors,
-    effectiveSettings: { ...base.effectiveSettings, allowRun: hardErrors.length === 0 },
     tier: "public",
-    tierPolicy: RUN_ADMISSION_TIERS.pro,
+    tierPolicy: PUBLIC_TIER_POLICY,
+    effectiveSettings: {
+      ...base.effectiveSettings,
+      allowRun: base.hardErrors.length === 0,
+      // No tier-derived scan ceiling on the public path. The estimate-based
+      // cycle safety stop (estimateMaxCycles at the call site) remains.
+      maxCEventScans: null,
+    },
   };
   return { settings, complexityEstimate, admission };
 }

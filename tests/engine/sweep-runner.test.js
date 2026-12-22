@@ -76,6 +76,21 @@ describe("runSweep", () => {
     expect(results[2].value).toBe(3);
   });
 
+  test("enforceStudyBudget:false runs past the shared Study budget and passes cycle/scan settings through", async () => {
+    const results = await new Promise((resolve, reject) => {
+      runSweep({
+        model, paramConfig, min: 1, max: 2, step: 1, replications: 1001,
+        maxCycles: 123456, maxCEventScans: null, enforceStudyBudget: false,
+        onError: reject, onComplete: resolve,
+      });
+    });
+    expect(results).toHaveLength(2);
+    expect(mockRunReplications).toHaveBeenCalledWith(expect.objectContaining({
+      maxCycles: 123456,
+      maxCEventScans: null,
+    }));
+  });
+
   test("each sweep point has aggregateStats", async () => {
     const results = await new Promise((resolve, reject) => {
       runSweep({

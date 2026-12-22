@@ -437,17 +437,22 @@ function rawSweepValues(min, max, step) {
 }
 
 // replicationsPerPoint is used only for the budget check (default 1, i.e.
-// points alone must stay under the budget).
+// points alone must stay under the budget). Public experiments pass
+// { enforceBudget: false } — visitor runs save nothing, so the shared Study
+// budget (sized for saved in-app studies) must not gate them (ADR-027).
 /**
  * @param {number} min
  * @param {number} max
  * @param {number} step
  * @param {number} [replicationsPerPoint]
- * @throws if the resulting points x replicationsPerPoint would exceed MAX_STUDY_REPLICATIONS
+ * @param {{ enforceBudget?: boolean, maxTotal?: number }} [options]
+ * @throws if the resulting points x replicationsPerPoint would exceed the budget (unless enforceBudget is false)
  */
-export function generateSweepValues(min, max, step, replicationsPerPoint = 1) {
+export function generateSweepValues(min, max, step, replicationsPerPoint = 1, options = {}) {
   const values = rawSweepValues(min, max, step);
-  checkStudyBudget(values.length, replicationsPerPoint);
+  if (options?.enforceBudget !== false) {
+    checkStudyBudget(values.length, replicationsPerPoint, options?.maxTotal);
+  }
   return values;
 }
 
@@ -457,14 +462,17 @@ export function generateSweepValues(min, max, step, replicationsPerPoint = 1) {
  * @param {{ min: number, max: number, step: number }} rangeA
  * @param {{ min: number, max: number, step: number }} rangeB
  * @param {number} [replicationsPerPoint]
+ * @param {{ enforceBudget?: boolean, maxTotal?: number }} [options]
  * @returns {Array<{ valueA: number, valueB: number }>} cartesian product pairs
- * @throws if total grid points x replicationsPerPoint would exceed MAX_STUDY_REPLICATIONS
+ * @throws if total grid points x replicationsPerPoint would exceed the budget (unless enforceBudget is false)
  */
-export function generate2DSweepValues(rangeA, rangeB, replicationsPerPoint = 1) {
+export function generate2DSweepValues(rangeA, rangeB, replicationsPerPoint = 1, options = {}) {
   const valuesA = rawSweepValues(rangeA.min, rangeA.max, rangeA.step);
   const valuesB = rawSweepValues(rangeB.min, rangeB.max, rangeB.step);
   const total = valuesA.length * valuesB.length;
-  checkStudyBudget(total, replicationsPerPoint);
+  if (options?.enforceBudget !== false) {
+    checkStudyBudget(total, replicationsPerPoint, options?.maxTotal);
+  }
 
   const pairs = [];
   for (const valueA of valuesA) {

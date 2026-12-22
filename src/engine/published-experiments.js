@@ -174,7 +174,7 @@ export function buildSensitivityRows(paramResults = [], metricKey = "summary.avg
 
 /**
  * Total simulation runs an experiment will execute.
- * @param {{ kind: string, replications?: number, points?: number, paramsCount?: number, gridPoints?: number }} options
+ * @param {{ kind?: string, replications?: number, points?: number, paramsCount?: number, gridPoints?: number }} [options]
  */
 export function experimentRunCounts({ kind, replications = 1, points = 5, paramsCount = 0, gridPoints = 0 } = {}) {
   const reps = Math.max(1, Number(replications) || 1);
@@ -240,6 +240,6 @@ export function buildRangeCsv(points = [], paramLabel = "Value", metricKey = "su
       Number.isFinite(Number(stat.upper)) ? String(Number(stat.upper)) : "",
     ]);
   }
-  const escape = value => (/[",\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value);
+  const escape = (/** @type {string} */ value) => (/[",\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value);
   return `${rows.map(row => row.map(escape).join(",")).join("\n")}\n`;
 }

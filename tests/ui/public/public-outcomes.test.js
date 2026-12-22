@@ -2,7 +2,7 @@
 // cards, baseline-vs-attempt comparison, and goal chips.
 import { describe, expect, it } from "vitest";
 import { buildComparisonRows, buildGoalChips, buildHeadlineCards, buildScenarioComparison, orderHeadlineCards } from "../../../src/ui/public/publicOutcomes.js";
-import { estimatePublicRun, formatRunEstimate } from "../../../src/ui/public/publicRunEstimate.js";
+import { estimatePublicRun, formatRunBasis, formatRunEstimate } from "../../../src/ui/public/publicRunEstimate.js";
 
 const batch = (summary, aggregateStats = {}) => ({
   summary: { numReplications: summary.numReplications ?? 1, ...summary },
@@ -109,6 +109,16 @@ describe("buildGoalChips", () => {
 });
 
 describe("public run time estimate", () => {
+  it("states run length and warm-up in the model's time unit", () => {
+    expect(formatRunBasis({ terminationMode: "time", maxSimTime: 1440, warmupPeriod: 120 }, "minutes"))
+      .toBe("run length 1,440 minutes; first 120 minutes ignored as warm-up");
+    expect(formatRunBasis({ terminationMode: "time", maxSimTime: 500, warmupPeriod: 0 }, "minutes"))
+      .toBe("run length 500 minutes");
+    expect(formatRunBasis({ terminationMode: "condition", warmupPeriod: 30 }, "hours"))
+      .toBe("runs until its stopping condition is met; first 30 hours ignored as warm-up");
+    expect(formatRunBasis({}, null)).toBe("runs until its stopping condition is met");
+  });
+
   it("estimates from total scans and includes the run count", () => {
     const estimate = estimatePublicRun({ totalEstimatedScans: 450000, estimatedCEventScans: 150000 }, 3);
     expect(estimate.runs).toBe(3);
