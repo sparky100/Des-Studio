@@ -9,7 +9,7 @@
 // cap, chart series are dropped first; if it still doesn't fit, publishing is
 // refused with guidance rather than shipping an oversized payload.
 import { runReplications } from "../../engine/replication-runner.js";
-import { summarizeReplicationResults } from "../../engine/statistics.js";
+import { buildHistogramFD, summarizeReplicationResults } from "../../engine/statistics.js";
 import { estimateMaxCycles } from "../../engine/complexity-estimator.js";
 import { checkPublicRun } from "../../engine/published-run-check.js";
 import { buildGoalGapsFromResults } from "../../llm/prompts.js";
@@ -31,11 +31,17 @@ const KEPT_FIELDS = [
 // waitDist / sojournDist carry every raw observation in `values` — per-entity
 // detail that does not belong in the published baseline and dominates its
 // size (a simple M/M/1 template's waitDist alone was ~28 KB, waitByArrival
-// ~159 KB). Keep the summary shape (n, mean and percentiles) only.
+// ~159 KB). Keep the summary shape (n, mean, percentiles) plus histogram bins
+// (≤20 per queue, ~1–2 KB) computed from the values before stripping them, so
+// the recorded baseline can still show the actual wait distribution shape in
+// results and in the published report without storing raw observations.
 function stripDistributionValues(dist) {
   if (!dist || typeof dist !== "object" || Array.isArray(dist)) return dist;
   if (Array.isArray(dist.values)) {
     const { values, ...rest } = dist;
+    if (values.length > 1 && !rest.histogram?.bins?.length) {
+      rest.histogram = buildHistogramFD(values, { maxBins: 20 });
+    }
     return rest;
   }
   return Object.fromEntries(Object.entries(dist).map(([key, value]) => [key, stripDistributionValues(value)]));
@@ -50,7 +56,8 @@ export function baselineByteLength(value) {
 
 /**
  * Keep only the public baseline fields. Drops per-observation detail
- * (`waitByArrival`, raw `values` arrays in the distributions); if still over
+ * (`waitByArrival`, raw `values` arrays in the distributions — replaced by
+ * ≤20-bin histograms so the distribution shape survives); if still over
  * the cap, drops chart series first, then the wait/sojourn distribution
  * summaries. The caller checks the final size again and refuses over it.
  * @param {Record<string, any>} batch

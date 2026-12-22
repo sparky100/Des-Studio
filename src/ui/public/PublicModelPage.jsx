@@ -19,6 +19,7 @@ import { coverageSummary, recordDisplayName } from "../../engine/backing-links.j
 import { useTheme } from "../shared/ThemeContext.jsx";
 import { PublicNotFound, PublicShell } from "./publicChrome.jsx";
 import { PublicSimulator } from "./PublicSimulator.jsx";
+import { PublicModelBrief } from "./PublicModelBrief.jsx";
 import { parseResultLink } from "./resultLinks.js";
 
 const SANS = "Inter,'Segoe UI',Arial,sans-serif";
@@ -200,6 +201,20 @@ export function PublicModelPage({ modelId, onBack, onOpenInFlow }) {
             )}
           </div>
         </div>
+
+        <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+          <a
+            href={`#model/${modelId}?view=1`}
+            style={{ fontSize: 12, fontWeight: 700, color: C.accent, fontFamily: SANS, textDecoration: "underline", textUnderlineOffset: 2 }}
+          >
+            Open as a viewer in Flow
+          </a>
+          <span style={{ fontSize: 11, color: C.muted, fontFamily: SANS }}>
+            Opens the simplified viewer in Flow (sign-in required) — no copy needed.
+          </span>
+        </div>
+
+        <PublicModelBrief payload={p} coverage={coverage} onShowAbout={() => setMode("about")} />
 
         {/* Modes: Explore (the working surface) and About (the document) */}
         <div role="tablist" aria-label="Model views" style={{ borderBottom: `1px solid ${C.border}`, display: "flex" }}>

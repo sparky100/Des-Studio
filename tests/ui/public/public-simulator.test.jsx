@@ -109,6 +109,12 @@ describe("public simulation", () => {
     expect(table).toHaveTextContent(/People served/);
     expect(table).toHaveTextContent(/-3/);
     expect(table).toHaveTextContent(/\+2\.0/);
+    // Short headings only — the full attempt labels (seed/runs/changes) are
+    // already shown in the chips above, and must not squeeze the columns.
+    const heading = table.querySelector("thead").textContent;
+    expect(heading).toMatch(/Baseline/);
+    expect(heading).toMatch(/Run 1/);
+    expect(heading).not.toMatch(/standard settings|seed/i);
   });
 
   it("states the release run length and warm-up in time units", () => {
@@ -118,6 +124,17 @@ describe("public simulation", () => {
     render(<PublicSimulator payload={payload} />);
     expect(screen.getByText(/run length 20 time units; first 5 time units ignored as warm-up/)).toBeInTheDocument();
     expect(screen.getByText(/no plan limit on runs or run length/i)).toBeInTheDocument();
+  });
+
+  it("shows provenance beside a setting when the published register backs it", () => {
+    const payload = makePayload();
+    payload.registers = {
+      evidence: [{ id: "ev1", type: "data", description: "Rota counts" }],
+      assumptions: [],
+      backingLinks: [{ id: "l1", recordType: "evidence", recordId: "ev1", targetType: "entity_type", targetId: "et_srv" }],
+    };
+    render(<PublicSimulator payload={payload} />);
+    expect(screen.getByText("Evidenced")).toBeInTheDocument();
   });
 
   it("shows goal outcomes as plain pass/fail chips", () => {

@@ -41,6 +41,8 @@ import { estimatePublicRun, formatRunBasis, formatRunEstimate } from "./publicRu
 import { buildComparisonRows, buildGoalChips, buildHeadlineCards, orderHeadlineCards } from "./publicOutcomes.js";
 import { PublicDiagram } from "./PublicDiagram.jsx";
 import { PublicElementInspector } from "./PublicElementInspector.jsx";
+import { ProvenanceBadge, provenanceForParam } from "./PublicModelBrief.jsx";
+import { buildBackableUnits } from "../../engine/backing-links.js";
 import { PublicExperiments } from "./PublicExperiments.jsx";
 
 const PublicLiveRun = lazy(() => import("./PublicLiveRun.jsx").then(m => ({ default: m.PublicLiveRun })));
@@ -105,6 +107,19 @@ export function PublicSimulator({ payload, onClose, sharedLink = null }) {
   );
 
   const { resolved } = useMemo(() => resolveExposedParams(model), [model]);
+
+  // Published registers (ADR-027 follow-up): provenance badges beside the
+  // exposed settings and in the element inspector. Null when the owner did
+  // not publish any records, in which case no badges are shown.
+  const registers = useMemo(() => {
+    const reg = payload?.registers;
+    if (!reg || (!reg.evidence?.length && !reg.assumptions?.length && !reg.backingLinks?.length)) return null;
+    return reg;
+  }, [payload]);
+  const backingUnits = useMemo(
+    () => (registers ? buildBackableUnits(model, { schedules: payload?.schedules || [] }) : []),
+    [registers, model, payload]
+  );
 
   // Shared settings from a result link: values keyed by parameter path,
   // reconciled against this release's exposed settings (clamped; unknown
@@ -332,7 +347,7 @@ export function PublicSimulator({ payload, onClose, sharedLink = null }) {
         activeAttempt.batch,
         { maxSimTime, warmupPeriod, replications: reportReplications, seed },
         { modelDescriptionText: payload.description || payload.summary || "", version: payload.released_version },
-        { format: "html", includeAi: false, aggregateStats: activeAttempt.batch.aggregateStats }
+        { format: "html", includeAi: false, showConfidenceIntervals: false, aggregateStats: activeAttempt.batch.aggregateStats }
       );
       downloadTextFile(report, "simulation-report.html", "text/html");
     } catch {
@@ -453,6 +468,7 @@ export function PublicSimulator({ payload, onClose, sharedLink = null }) {
                   node={selectedNode}
                   results={activeBatch}
                   replications={activeReplications}
+                  registers={registers}
                   onClose={() => setSelectedNode(null)}
                 />
               </div>
@@ -480,7 +496,10 @@ export function PublicSimulator({ payload, onClose, sharedLink = null }) {
                 <div key={param.path} style={{ display: "flex", flexDirection: "column", gap: 6 }}>
                   <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
                     <div style={{ flex: 1, minWidth: 200 }}>
-                      <div style={{ fontSize: 13, color: C.text, fontFamily: SANS, fontWeight: 600 }}>{param.displayLabel}</div>
+                      <div style={{ fontSize: 13, color: C.text, fontFamily: SANS, fontWeight: 600, display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                        <span>{param.displayLabel}</span>
+                        <ProvenanceBadge provenance={provenanceForParam(param, registers, model, backingUnits)} C={C} />
+                      </div>
                       <div style={{ fontSize: 11, color: C.muted, fontFamily: SANS }}>
                         Standard: {param.currentValue === Infinity ? "unlimited" : param.currentValue}
                         {hasSlider ? ` · between ${param.min} and ${param.max}` : ""}
@@ -690,18 +709,20 @@ export function PublicSimulator({ payload, onClose, sharedLink = null }) {
                 <thead>
                   <tr style={{ color: C.muted, textAlign: "left" }}>
                     <th style={{ padding: "4px 6px" }}>Outcome</th>
-                    <th style={{ padding: "4px 6px" }}>{baselineAttempt.label}</th>
-                    <th style={{ padding: "4px 6px" }}>{activeAttempt.label}</th>
-                    <th style={{ padding: "4px 6px" }}>Change</th>
+                    <th style={{ padding: "4px 6px", whiteSpace: "nowrap" }} title={baselineAttempt.label}>Baseline</th>
+                    <th style={{ padding: "4px 6px", whiteSpace: "nowrap" }} title={activeAttempt.label}>
+                      {String(activeAttempt.label || "").split(" · ")[0].split(" — ")[0].trim() || "This run"}
+                    </th>
+                    <th style={{ padding: "4px 6px", whiteSpace: "nowrap" }}>Change</th>
                   </tr>
                 </thead>
                 <tbody>
                   {comparisonRows.map(row => (
                     <tr key={row.key} style={{ borderTop: `1px solid ${C.border}` }}>
                       <td style={{ padding: "5px 6px", color: C.text }}>{row.label}</td>
-                      <td style={{ padding: "5px 6px", color: C.text }}>{row.baselineText}</td>
-                      <td style={{ padding: "5px 6px", color: C.text }}>{row.activeText}</td>
-                      <td style={{ padding: "5px 6px", color: C.text, fontWeight: 600 }}>{row.deltaText}</td>
+                      <td style={{ padding: "5px 6px", color: C.text, whiteSpace: "nowrap" }}>{row.baselineText}</td>
+                      <td style={{ padding: "5px 6px", color: C.text, whiteSpace: "nowrap" }}>{row.activeText}</td>
+                      <td style={{ padding: "5px 6px", color: C.text, fontWeight: 600, whiteSpace: "nowrap" }}>{row.deltaText}</td>
                     </tr>
                   ))}
                 </tbody>
