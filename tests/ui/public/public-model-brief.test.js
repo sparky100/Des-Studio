@@ -56,9 +56,9 @@ describe("buildModelBrief", () => {
     expect(brief.flow).toContain("Child");
     expect(brief.flow).toContain("Elf");
     expect(brief.runBasis).toBe("run length 480 minutes; first 60 minutes ignored as warm-up");
-    expect(brief.runSettingsLine).toBe("30 runs · seed 42");
+    expect(brief.runSettingsLine).toBe("30 runs");
+    expect(brief.runSettingsLine).not.toMatch(/seed/i);
     expect(brief.trust).toEqual({ percentEvidenced: 50, evidenced: 1, assumed: 1, unbacked: 1, contestedCount: 1 });
-    expect(brief.hasRegisters).toBe(true);
   });
 
   it("uses a distinct description paragraph as purpose", () => {

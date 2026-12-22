@@ -103,7 +103,7 @@ describe("public simulation", () => {
 
     // Both attempts stay; the active one replaces the display.
     expect(screen.getByRole("button", { name: /show results: baseline/i })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /show results: run 1/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /show results: your run 2/i })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /compare with baseline/i }));
     const table = screen.getByRole("table", { name: /comparison with baseline/i });
     expect(table).toHaveTextContent(/People served/);
@@ -113,7 +113,7 @@ describe("public simulation", () => {
     // already shown in the chips above, and must not squeeze the columns.
     const heading = table.querySelector("thead").textContent;
     expect(heading).toMatch(/Baseline/);
-    expect(heading).toMatch(/Run 1/);
+    expect(heading).toMatch(/Your run 2/);
     expect(heading).not.toMatch(/standard settings|seed/i);
   });
 
@@ -219,6 +219,10 @@ describe("public simulation", () => {
     expect(runner.options).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Re-run baseline" }));
     expect(runner.options).not.toBeNull();
+    act(() => runner.options.onComplete([{ result: { summary: { served: 12, total: 12 } } }]));
+    // The visitor's own attempt is labelled naturally, never "Run 0".
+    expect(screen.getByRole("button", { name: /show results: your run/i })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /run 0/i })).not.toBeInTheDocument();
   });
 
   it("notes when a published baseline came from a different Flow build", () => {

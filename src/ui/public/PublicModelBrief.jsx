@@ -15,7 +15,6 @@ import { backingStatus, buildBackableUnits } from "../../engine/backing-links.js
 import { formatDistributionDescription } from "../../model/distributionFormat.js";
 import { formatRunBasis } from "./publicRunEstimate.js";
 import { serverTypesForActivity } from "./PublicDiagram.jsx";
-import { Btn } from "../shared/components.jsx";
 import { useTheme } from "../shared/ThemeContext.jsx";
 
 const SANS = "Inter,'Segoe UI',Arial,sans-serif";
@@ -166,7 +165,15 @@ export function ProvenanceBadge({ provenance, C: themeC }) {
     : provenance.status === "evidenced" ? colors.green : colors.muted;
   return (
     <span
-      title={provenance.status === "unbacked" ? "No evidence or assumption is attached to this in the published register." : "See Sources and assumptions in About this model."}
+      title={
+        provenance.contested
+          ? "A recorded assumption that reasonable people could disagree about."
+          : provenance.status === "unbacked"
+            ? "No evidence or assumption is attached to this in the published register."
+            : provenance.status === "evidenced"
+              ? "Backed by a source in the published register."
+              : "Based on an assumption in the published register."
+      }
       style={{
         display: "inline-flex", alignItems: "center", fontSize: 10, fontWeight: 700, fontFamily: SANS,
         color, border: `1px solid ${color}66`, borderRadius: 999, padding: "1px 7px", whiteSpace: "nowrap",
@@ -291,13 +298,13 @@ export function buildModelBrief(payload, coverage = null) {
   const registers = registersOf(payload);
   const contestedCount = registers ? (registers.assumptions || []).filter(a => a?.contested).length : 0;
   // No trust score when nothing is backed at all — a bare 0% adds noise, not
-  // information (the About coverage panel applies the same rule).
+  // information.
   const hasBacking = coverage && coverage.total > 0 && (coverage.evidenced + coverage.assumed) > 0;
   return {
     purpose,
     flow: flowSummary(model),
     runBasis: formatRunBasis(settings, model.timeUnit),
-    runSettingsLine: `${settings.replications} runs · seed ${settings.seed}`,
+    runSettingsLine: `${settings.replications} run${settings.replications === 1 ? "" : "s"}`,
     keyInputs: buildKeyInputs(payload),
     trust: hasBacking ? {
       percentEvidenced: coverage.percentEvidenced,
@@ -306,14 +313,13 @@ export function buildModelBrief(payload, coverage = null) {
       unbacked: coverage.unbacked,
       contestedCount,
     } : (contestedCount > 0 ? { percentEvidenced: null, evidenced: 0, assumed: 0, unbacked: 0, contestedCount } : null),
-    hasRegisters: Boolean(registers),
   };
 }
 
 /**
- * @param {{ payload: Record<string, any>, coverage?: Record<string, any>|null, onShowAbout?: () => void }} props
+ * @param {{ payload: Record<string, any>, coverage?: Record<string, any>|null }} props
  */
-export function PublicModelBrief({ payload, coverage = null, onShowAbout }) {
+export function PublicModelBrief({ payload, coverage = null }) {
   const { C } = useTheme();
   const brief = useMemo(() => buildModelBrief(payload, coverage), [payload, coverage]);
   const keyInputs = brief.keyInputs.slice(0, 6);
@@ -375,11 +381,6 @@ export function PublicModelBrief({ payload, coverage = null, onShowAbout }) {
               </div>
             )}
           </div>
-        </div>
-      )}
-      {brief.hasRegisters && onShowAbout && (
-        <div>
-          <Btn small variant="ghost" onClick={onShowAbout}>See sources and assumptions</Btn>
         </div>
       )}
     </section>

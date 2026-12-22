@@ -42,8 +42,10 @@ parameter values keyed by parameter path, an experiment id when present, and the
 build fingerprint (`VITE_APP_VERSION`). They never carry results, a grid, the
 seed or UI state. On open, values are clamped to the release's bounds and
 unknown paths are dropped and reported; opening never auto-runs. `App.jsx`
-accepts a query on the `#/published/<id>` route for this. The public page has
-two modes (Explore and About); "Watch it run" (`PublicLiveRun.jsx`) drives the
+accepts a query on the `#/published/<id>` route for this. The public page is a
+single working surface (no About tab), with the model brief above the
+simulator; visitor attempts are labelled **Your run**, **Your run 2**, …;
+"Watch it run" (`PublicLiveRun.jsx`) drives the
 existing engine with `collectTrace: false`, one illustrative replication, and
 respects reduced-motion by starting paused. Element inspection lives in
 `PublicElementInspector.jsx`; outcome cards, baseline-vs-attempt comparison
