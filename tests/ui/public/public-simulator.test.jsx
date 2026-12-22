@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { TEMPLATES } from "../../../src/engine/templates.js";
 
@@ -55,7 +55,7 @@ describe("public simulation", () => {
     fireEvent.change(screen.getByLabelText("Servers"), { target: { value: "9" } });
     fireEvent.blur(screen.getByLabelText("Servers"));
     expect(screen.getByLabelText("Servers")).toHaveValue(5);
-    fireEvent.click(screen.getByRole("button", { name: "Run the simulation" }));
+    fireEvent.click(screen.getByRole("button", { name: "Run with these settings" }));
     expect(screen.getByLabelText("Servers")).toBeDisabled();
     act(() => runner.options.onComplete([{ result: { summary: { served: 10, total: 10 } } }]));
     expect(screen.getByText("Results with 5 servers")).toBeInTheDocument();
@@ -70,7 +70,7 @@ describe("public simulation", () => {
     render(<PublicSimulator payload={payload} />);
     expect(screen.getByRole("button", { name: "Run the simulation" })).toBeEnabled();
     fireEvent.change(screen.getByLabelText("Servers"), { target: { value: "0" } });
-    expect(screen.getByRole("button", { name: "Run the simulation" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /run with these settings/i })).toBeDisabled();
   });
 
   it("blocks a partially missing timetable payload", () => {
@@ -98,7 +98,8 @@ describe("public simulation", () => {
 
     fireEvent.change(screen.getByLabelText("Servers"), { target: { value: "2" } });
     fireEvent.blur(screen.getByLabelText("Servers"));
-    fireEvent.click(screen.getByRole("button", { name: "Run again" }));
+    expect(screen.getByRole("button", { name: "Run with these settings" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Run with these settings" }));
     act(() => runner.options.onComplete([{ result: { summary: { served: 7, total: 7, avgWait: 6, servedRatio: 1 } } }]));
 
     // Both attempts stay; the active one replaces the display.
@@ -162,8 +163,23 @@ describe("public simulation", () => {
     // Opening a link never auto-runs.
     expect(runner.options).toBeNull();
     expect(screen.getByLabelText("Servers")).toHaveValue(4);
-    fireEvent.click(screen.getByRole("button", { name: /re-run this result/i }));
+    fireEvent.click(within(shared).getByRole("button", { name: /run with these settings/i }));
     expect(runner.options).not.toBeNull();
+  });
+
+  it("uses one clear baseline run action when a shared link changes no settings", () => {
+    const payload = makePayload();
+    payload.model_id = "m1";
+    payload.baseline_result = {
+      summary: { numReplications: 1, served: 20, total: 20, avgWait: 2, servedRatio: 1 },
+      aggregateStats: {},
+      _experiment_config: { seed: 5, replications: 1, maxSimTime: 20 },
+    };
+    render(<PublicSimulator payload={payload} sharedLink={{ values: {} }} />);
+    const shared = screen.getByRole("region", { name: /shared settings/i });
+    expect(shared).toHaveTextContent(/uses the baseline settings — no settings were changed/i);
+    expect(within(shared).queryByRole("button")).not.toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Re-run baseline" })).toHaveLength(1);
   });
 
   it("clamps shared link values to the release's bounds", () => {

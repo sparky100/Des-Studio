@@ -75,7 +75,7 @@ Nothing a visitor runs is written to the database: no `simulation_runs` row, no 
 
 - A **result link** is the public model URL plus compact encoded state: **exposed parameter values keyed by parameter path**, the **experiment id** when the sender was viewing a published experiment, and the **release + engine/build fingerprint**. It carries no sweep grid, no seed (the release fixes it), and no tab/UI state.
 - On open, values are clamped to the release's min/max and unknown or removed paths are dropped and flagged — never applied to a different setting.
-- Opening a result link shows the encoded settings and the author's baseline first, with **"Re-run this result"**. It does not auto-run and always lands on the standard Explore view.
+- Opening a result link shows the encoded settings and the author's baseline first, with **"Run with these settings"** (or **"Re-run baseline"** when the link changes no settings). It does not auto-run and always lands on the standard Explore view.
 - Withdrawn/unpublished releases behave as today: links dead-end indistinguishably from a model that never existed.
 
 ### 8. Published experiments are a fixed menu, built from exposed settings
