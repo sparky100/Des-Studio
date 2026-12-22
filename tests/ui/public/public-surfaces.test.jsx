@@ -112,13 +112,32 @@ describe('PublicModelPage', () => {
     expect(screen.queryByText(/what this model is/i)).not.toBeInTheDocument();
   });
 
+  it('always offers to open the model as a viewer in Flow', async () => {
+    render(<PublicModelPage modelId="m1" onBack={vi.fn()} />);
+    const link = await screen.findByRole('link', { name: /open as a viewer in flow/i }, { timeout: 5000 });
+    expect(link).toHaveAttribute('href', '#model/m1?view=1');
+  });
+
+  it('shows a model brief with run basis, key inputs and trust, linking to the register', async () => {
+    render(<PublicModelPage modelId="m1" onBack={vi.fn()} />);
+    const brief = await screen.findByLabelText('Model brief', {}, { timeout: 5000 });
+    expect(within(brief).getByText(/run length 100 minutes/i)).toBeInTheDocument();
+    expect(within(brief).getByText(/3 runs · seed 0/)).toBeInTheDocument();
+    expect(within(brief).getByText("Number of Consultant:")).toBeInTheDocument();
+    expect(within(brief).getByText(/Standard 3/)).toBeInTheDocument();
+    fireEvent.click(within(brief).getByRole('button', { name: /see sources and assumptions/i }));
+    expect(screen.getByRole('tab', { name: /about this model/i })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByText(/the register/i)).toBeInTheDocument();
+  });
+
   it('moves the documentation to the About view, one click away', async () => {
     render(<PublicModelPage modelId="m1" onBack={vi.fn()} />);
     await screen.findByRole('tab', { name: /^explore$/i });
     openAbout();
     expect(screen.getByRole('tab', { name: /about this model/i })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByText('WHAT THIS MODEL IS')).toBeInTheDocument();
-    expect(screen.getByText(/Models the arrival of patients/)).toBeInTheDocument();
+    // The brief above the tabs summarises the same opening paragraph.
+    expect(screen.getAllByText(/Models the arrival of patients/).length).toBeGreaterThan(0);
     expect(screen.queryByRole('button', { name: /run the simulation/i })).not.toBeInTheDocument();
     const exploreAgain = screen.getByRole('tab', { name: /^explore$/i });
     fireEvent.click(exploreAgain);
@@ -141,6 +160,8 @@ describe('PublicModelPage', () => {
     const details = screen.getByRole('region', { name: /queue details: waiting room/i });
     expect(details).toHaveTextContent(/First in, first out/i);
     expect(details).toHaveTextContent(/It serves Patient/i);
+    expect(details).toHaveTextContent(/Comes from Patient Arrives/i);
+    expect(details).toHaveTextContent(/Goes next to Start consultation/i);
   });
 
   it('says where the numbers come from in About, without making the score the headline', async () => {

@@ -35,7 +35,7 @@ import { ImportPreview }                    from "./ui/ImportPreview.jsx";
 import DashboardView                        from "./ui/share/DashboardView.jsx";
 import { PublicModelPage }                 from "./ui/public/PublicModelPage.jsx";
 import { PublicGallery }                   from "./ui/public/PublicGallery.jsx";
-import { fetchPublishedModel }             from "./db/published.js";
+import { fetchPublishedModel, buildPublishedSchedulesMap } from "./db/published.js";
 import { AdminPanel }                       from "./ui/AdminPanel.jsx";
 import { UserSettingsPanel }               from "./ui/UserSettingsPanel.jsx";
 
@@ -139,6 +139,8 @@ export default function App({ onThemeChange }){
   const [publicRoute,setPublicRoute]=useState(null)
   const [pendingImport,setPendingImport]=useState(null)
   const [pendingModelId,setPendingModelId]=useState(null)
+  const [pendingModelView,setPendingModelView]=useState(false)
+  const [publishedViewer,setPublishedViewer]=useState(null)
   const [helpOpen,setHelpOpen]=useState(false)
   const [tierPolicies,setTierPolicies]=useState(null)
   const [signedInThisSession,setSignedInThisSession]=useState(false)
@@ -159,8 +161,11 @@ export default function App({ onThemeChange }){
     }
     const modelLinkMatch=hash.match(/^#model\/([^/?]+)/)
     if(modelLinkMatch){
+      const wantsView=/[?&]view=1(?:&|$)/.test(hash)
       setPendingModelId(modelLinkMatch[1])
+      setPendingModelView(wantsView)
       sessionStorage.setItem('des.pendingModelId',modelLinkMatch[1])
+      if(wantsView)sessionStorage.setItem('des.pendingModelView','1');else sessionStorage.removeItem('des.pendingModelView')
     }
   },[])
 
@@ -193,7 +198,7 @@ export default function App({ onThemeChange }){
       if(event==='PASSWORD_RECOVERY'){setIsRecoverySession(true)}
       if(session && (event==='SIGNED_IN'||event==='SIGNED_UP')){setLoading(true);setSignedInThisSession(true);welcomeShownRef.current=false}
       setSession(session)
-      if(!session){setLoading(false);setModels([]);setProfile(null);setIsRecoverySession(false);setSignedInThisSession(false)}
+      if(!session){setLoading(false);setModels([]);setProfile(null);setIsRecoverySession(false);setSignedInThisSession(false);setPublishedViewer(null)}
       if(session && (event==='SIGNED_IN'||event==='SIGNED_UP')){
         const stored=sessionStorage.getItem('des.pendingImport')
         if(stored){
@@ -209,7 +214,9 @@ export default function App({ onThemeChange }){
         const storedModelId=sessionStorage.getItem('des.pendingModelId')
         if(storedModelId){
           setPendingModelId(storedModelId)
+          setPendingModelView(sessionStorage.getItem('des.pendingModelView')==='1')
           sessionStorage.removeItem('des.pendingModelId')
+          sessionStorage.removeItem('des.pendingModelView')
         }
       }
     })
@@ -234,8 +241,11 @@ export default function App({ onThemeChange }){
       // open the model, not do nothing.
       const mlink=window.location.hash.match(/^#model\/([^/?]+)/)
       if(mlink){
+        const wantsView=/[?&]view=1(?:&|$)/.test(window.location.hash)
         setPendingModelId(mlink[1])
+        setPendingModelView(wantsView)
         sessionStorage.setItem('des.pendingModelId',mlink[1])
+        if(wantsView)sessionStorage.setItem('des.pendingModelView','1');else sessionStorage.removeItem('des.pendingModelView')
       }
     }
     check()
@@ -333,6 +343,36 @@ export default function App({ onThemeChange }){
 
   useEffect(()=>{
     if(!pendingModelId || !session || loading) return
+    // "Open as a viewer in Flow" from a published page (#model/<id>?view=1):
+    // open the pinned published release in the simplified viewer surface —
+    // no copy/fork and no editor. The schedules map comes from the payload
+    // snapshot, which the visitor could not read from model_schedules.
+    if(pendingModelView){
+      let cancelled=false
+      fetchPublishedModel(pendingModelId)
+        .then(payload=>{
+          if(cancelled) return
+          setPendingModelId(null); setPendingModelView(false)
+          sessionStorage.removeItem('des.pendingModelId'); sessionStorage.removeItem('des.pendingModelView')
+          if(window.location.hash.startsWith('#model/')) window.location.hash=''
+          if(!payload) return
+          setPublishedViewer({
+            model: {
+              ...(payload.model || {}),
+              id: payload.model_id || pendingModelId,
+              name: payload.title || payload.model?.name || 'Published model',
+              description: payload.description || payload.summary || payload.model?.description || '',
+              exposedParams: Array.isArray(payload.exposed_params) ? payload.exposed_params : [],
+              access: {},
+              owner_id: payload.owner_id || null,
+              visibility: 'public',
+            },
+            schedulesMap: buildPublishedSchedulesMap(payload.schedules || []),
+          })
+        })
+        .catch(()=>{ if(!cancelled){ setPendingModelId(null); setPendingModelView(false); if(window.location.hash.startsWith('#model/')) window.location.hash='' } })
+      return ()=>{ cancelled=true }
+    }
     const target=models.find(m=>m.id===pendingModelId)
     if(target){
       handleOpenModel(target)
@@ -355,7 +395,7 @@ export default function App({ onThemeChange }){
       })
       .catch(()=>{ if(!cancelled){ setPendingModelId(null); if(window.location.hash.startsWith('#model/')) window.location.hash='' } })
     return ()=>{ cancelled=true }
-  },[pendingModelId,session,loading,models,handleOpenModel])
+  },[pendingModelId,pendingModelView,session,loading,models,handleOpenModel])
 
   const confirmFork = useCallback(async () => {
     if (!modelToFork || !uid) return;
@@ -582,6 +622,25 @@ export default function App({ onThemeChange }){
     return publicRoute.kind==='model'
       ? <PublicModelPage key={publicRoute.modelId} modelId={publicRoute.modelId} onBack={()=>{setPublicRoute(null);window.location.hash=''}} onOpenInFlow={id=>{window.location.hash=`#model/${id}`}}/>
       : <PublicGallery onBack={()=>{setPublicRoute(null);window.location.hash=''}} onOpenModel={id=>{window.location.hash=`#/published/${id}`}}/>
+  }
+
+  if(session && publishedViewer){
+    return (
+      <div style={{background:C.bg,minHeight:'100vh'}}>
+        <StakeholderView
+          model={publishedViewer.model}
+          plan={profile?.plan || 'free'}
+          isAdmin={isAdmin}
+          tierPolicies={tierPolicies || undefined}
+          schedulesMap={publishedViewer.schedulesMap}
+          subtitle="Published model — you are viewing the published release in Flow. Change the settings below and run the simulation."
+          onBack={()=>{
+            setPublishedViewer(null)
+            if(window.location.hash.startsWith('#model/')) window.location.hash=''
+          }}
+        />
+      </div>
+    )
   }
 
   if(pendingImport){
