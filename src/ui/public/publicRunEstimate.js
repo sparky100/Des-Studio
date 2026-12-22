@@ -39,3 +39,25 @@ export function formatRunEstimate(estimate) {
   const minutes = Math.round(seconds / 60);
   return `${runsText} · about ${minutes} minute${minutes === 1 ? "" : "s"}`;
 }
+
+/**
+ * The run basis in plain English: how long each run is, in the model's own
+ * time unit, and how much of the start is ignored as warm-up. This is
+ * information, not a limit — the values are the release defaults.
+ * @param {{ terminationMode?: string, maxSimTime?: number|null, warmupPeriod?: number }|null|undefined} settings
+ * @param {string|null|undefined} [timeUnit]
+ */
+export function formatRunBasis(settings, timeUnit) {
+  const unit = String(timeUnit || "").trim() || "time units";
+  const warmup = Number(settings?.warmupPeriod);
+  const warmupText = Number.isFinite(warmup) && warmup > 0
+    ? `; first ${warmup.toLocaleString()} ${unit} ignored as warm-up`
+    : "";
+  if (settings?.terminationMode === "condition") {
+    return `runs until its stopping condition is met${warmupText}`;
+  }
+  const horizon = Number(settings?.maxSimTime);
+  return Number.isFinite(horizon) && horizon > 0
+    ? `run length ${horizon.toLocaleString()} ${unit}${warmupText}`
+    : `runs until its stopping condition is met${warmupText}`;
+}

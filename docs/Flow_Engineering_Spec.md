@@ -25,13 +25,16 @@ Both migrations and deployment checks are documented in `supabase/migrations/REA
 
 The anonymous simulator reuses parameter resolution, sweep-value application,
 the replication worker, batch summaries and report generation. It runs on
-`checkPublicRun()` (ADR-027): no plan/tier budget gates a public run — only
-model errors and an impossible run length block it, a fixed runtime scan ceiling
-is kept as a safety stop, and the page shows a time estimate from
-`estimatePublicRun()` instead. Complexity estimation uses the visitor's actual
-patched model. Closing the simulator cancels its worker. Public report
-generation sets `includeAi: false`; other report callers retain the existing
-default. `published_models.public_payload` is still assembled only from the
+`checkPublicRun()` (ADR-027): no plan/tier budget gates a public run or a
+public experiment — only model errors and an impossible run length block it.
+There is no limit on the number of runs or the run length, and no tier-derived
+scan ceiling; the only stops are the estimate-based engine cycle safety stop
+and the visitor cancelling. Public experiments pass `enforceStudyBudget:
+false` so the shared in-app Study budget cannot gate them either. The page
+shows a time estimate from `estimatePublicRun()` instead. Complexity
+estimation uses the visitor's actual patched model. Closing the simulator
+cancels its worker. Public report generation sets `includeAi: false`; other
+report callers retain the existing default. `published_models.public_payload` is still assembled only from the
 explicit field list (ADR-025); Phase 1 needs no payload change.
 
 Results links (`src/ui/public/resultLinks.js`) carry settings only: exposed

@@ -227,8 +227,10 @@ describe("PublishPanel — can a visitor run it?", () => {
   });
 
   it("does not block on a plan budget (ADR-027: public runs have no tier limits)", async () => {
-    renderPanel({ model: { ...model, experimentDefaults: { replications: 501, maxSimTime: 100 } } });
+    renderPanel({ model: { ...model, experimentDefaults: { replications: 501, maxSimTime: 500000, warmupPeriod: 25 } } });
     const check = await screen.findByTestId("visitor-run-check");
     expect(check.textContent).toMatch(/Visitors can run this model at its default settings/);
+    expect(check.textContent).toMatch(/no plan limit on runs or run length/i);
+    expect(check.textContent).toMatch(/first 25 time units ignored as warm-up/);
   });
 });

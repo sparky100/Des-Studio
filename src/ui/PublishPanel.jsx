@@ -20,6 +20,7 @@ import { coverageSummary } from "../engine/backing-links.js";
 import { checkPublicRun } from "../engine/published-run-check.js";
 import { validateModel } from "../engine/validation.js";
 import { computePublishBaseline } from "./public/publishBaseline.js";
+import { estimatePublicRun, formatRunBasis, formatRunEstimate } from "./public/publicRunEstimate.js";
 import { createVersion, fetchModelSchedules, getNextVersion, listVersions } from "../db/models.js";
 import {
   PUBLISH_CATEGORIES,
@@ -106,6 +107,10 @@ export function PublishPanel({ model, modelId, userId, validation, onClose }) {
     }
   }, [releaseModel, schedules]);
   const sweepable = useMemo(() => enumerateSweepableParams(releaseModel || {}), [releaseModel]);
+  const visitorEstimate = visitorRun
+    ? estimatePublicRun(visitorRun.complexityEstimate, visitorRun.settings.replications)
+    : null;
+  const visitorTimeUnit = releaseModel?.timeUnit || model?.timeUnit || "";
   const liveDataSources = useMemo(() => model?.dataSources || [], [model]);
 
   const status = settings?.status || PUBLISH_STATUS.DRAFT;
@@ -547,21 +552,21 @@ export function PublishPanel({ model, modelId, userId, validation, onClose }) {
           {visitorRun.admission.hardErrors.length > 0 ? (
             <InfoBox color={C.red}>
               A visitor would not be able to run this model at its default settings
-              ({visitorRun.settings.replications} runs
-              {visitorRun.settings.maxSimTime ? ` of ${visitorRun.settings.maxSimTime} time units` : ""}):
+              ({visitorRun.settings.replications} runs; {formatRunBasis(visitorRun.settings, visitorTimeUnit)}):
               {" "}{visitorRun.admission.hardErrors[0].message} Fix the model or its run defaults, then save a new version.
             </InfoBox>
-          ) : visitorRun.admission.warnings.some(w => w.code === "RA8") ? (
+          ) : visitorEstimate?.long ? (
             <InfoBox color={C.amber}>
               Visitors can run this model at its default settings, but it is heavy
               (about {Math.round(visitorRun.complexityEstimate.estimatedCEventScans).toLocaleString()} scans
-              per run, {visitorRun.settings.replications} runs), so it may take a while in their browser.
+              per run, {formatRunEstimate(visitorEstimate)}; {formatRunBasis(visitorRun.settings, visitorTimeUnit)}),
+              so it may take a while in their browser. There is no plan limit on runs or run length for visitors.
             </InfoBox>
           ) : (
             <InfoBox color={C.accent}>
               Visitors can run this model at its default settings
-              ({visitorRun.settings.replications} runs
-              {visitorRun.settings.maxSimTime ? ` of ${visitorRun.settings.maxSimTime} time units` : ""}).
+              ({visitorRun.settings.replications} runs; {formatRunBasis(visitorRun.settings, visitorTimeUnit)}).
+              There is no plan limit on runs or run length for visitors.
             </InfoBox>
           )}
         </div>

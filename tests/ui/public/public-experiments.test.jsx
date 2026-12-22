@@ -27,6 +27,7 @@ function baseProps(overrides = {}) {
     runSettings: {
       replications: 2, seed: 7, warmupPeriod: 0, maxSimTime: 100, terminationCondition: null,
       complexityEstimate: { estimatedCEventScans: 150000 },
+      maxCycles: 123456, maxCEventScans: null,
     },
     schedulesMap: {},
     attempts: [],
@@ -76,6 +77,7 @@ describe("PublicExperiments — tabs and range experiment", () => {
     expect(options).toMatchObject({
       paramConfig: expect.objectContaining({ path: "entityTypes.et_srv.count" }),
       min: 1, max: 5, step: 1, replications: 2, baseSeed: 7, maxSimTime: 100, warmupPeriod: 0,
+      maxCycles: 123456, maxCEventScans: null, enforceStudyBudget: false,
     });
     expect(screen.getByRole("button", { name: "Cancel experiment" })).toBeInTheDocument();
 

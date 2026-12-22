@@ -37,7 +37,7 @@ import { Btn } from "../shared/components.jsx";
 import { useTheme } from "../shared/ThemeContext.jsx";
 import { downloadTextFile } from "../shared/utils.js";
 import { BUILD_FINGERPRINT, encodeResultLink, isLinkBuildMismatch, resolveSharedValues } from "./resultLinks.js";
-import { estimatePublicRun, formatRunEstimate } from "./publicRunEstimate.js";
+import { estimatePublicRun, formatRunBasis, formatRunEstimate } from "./publicRunEstimate.js";
 import { buildComparisonRows, buildGoalChips, buildHeadlineCards, orderHeadlineCards } from "./publicOutcomes.js";
 import { PublicDiagram } from "./PublicDiagram.jsx";
 import { PublicElementInspector } from "./PublicElementInspector.jsx";
@@ -212,8 +212,8 @@ export function PublicSimulator({ payload, onClose, sharedLink = null }) {
     setCopied(false);
 
     const runId = ++runIdRef.current;
-    // The charts in the results need the time series, which the tier drops for
-    // a model too large to chart cheaply.
+    // The charts in the results need the time series, dropped only if the
+    // run looks too large to chart cheaply (a safety/memory gate, not a limit).
     const collectTimeSeries = admission.effectiveSettings?.collectTimeSeries !== false;
     const tsAccumulator = collectTimeSeries ? makeTimeSeriesAccumulator(TIME_SERIES_GRID_POINTS, maxSimTime) : null;
     const startedAt = Date.now();
@@ -562,7 +562,8 @@ export function PublicSimulator({ payload, onClose, sharedLink = null }) {
           </Btn>
           <div style={{ fontSize: 11, color: C.muted, fontFamily: SANS, lineHeight: 1.5 }}>
             Runs in your browser: {desiredReplications} run{desiredReplications === 1 ? "" : "s"} with different random
-            variations, averaged. Nothing is saved. {formatRunEstimate(timeEstimate)}.
+            variations, averaged ({formatRunBasis(settings, model.timeUnit)}). Nothing is saved and there is no plan
+            limit on runs or run length. {formatRunEstimate(timeEstimate)}.
             {timeEstimate.long ? " This may take a while — you can cancel at any time." : ""}
           </div>
         </div>
@@ -734,6 +735,8 @@ export function PublicSimulator({ payload, onClose, sharedLink = null }) {
             maxSimTime,
             terminationCondition,
             complexityEstimate,
+            maxCycles: estimateMaxCycles(complexityEstimate),
+            maxCEventScans: admission.effectiveSettings?.maxCEventScans ?? null,
           }}
           schedulesMap={schedulesMap}
           attempts={attempts}

@@ -111,6 +111,15 @@ describe("public simulation", () => {
     expect(table).toHaveTextContent(/\+2\.0/);
   });
 
+  it("states the release run length and warm-up in time units", () => {
+    const payload = makePayload();
+    payload.model.experimentDefaults.warmupPeriod = 5;
+    payload.model.experimentDefaults.maxSimTime = 20;
+    render(<PublicSimulator payload={payload} />);
+    expect(screen.getByText(/run length 20 time units; first 5 time units ignored as warm-up/)).toBeInTheDocument();
+    expect(screen.getByText(/no plan limit on runs or run length/i)).toBeInTheDocument();
+  });
+
   it("shows goal outcomes as plain pass/fail chips", () => {
     const payload = makePayload();
     payload.model.goals = [{ metric: "summary.avgWait", operator: "<", target: 5, label: "Wait under 5" }];

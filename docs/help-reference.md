@@ -1064,7 +1064,7 @@ The Business view is what a **viewer-role** collaborator gets when they open a s
 | What the public sees | **Title** (required), **One-line summary** (gallery card), **Description**, **Category**, **Licence**, **Cover image URL** (optional) |
 | The release | **Which version the public sees** — a saved version, or **Snapshot the model as it is now (taken when you publish)**; **Release notes** |
 | Provenance | **Show the evidence and assumption register on the public page** (shows the model's current % evidenced) |
-| Can a visitor run it? | Whether a visitor's run at the model's experiment defaults fits the published limits, or is heavy |
+| Can a visitor run it? | Whether a visitor can run the model at its default settings, or it is heavy; there are no plan limits on visitor runs or run length |
 | What a visitor can change | Tick parameters to expose; each has **Visitor label**, **Minimum**, **Maximum**. Separate from Business view settings |
 
 Then tick **I understand this model becomes publicly readable** and click **Publish**. Buttons: **Publish** / **Publish again** (replace the public release), **Save settings** (keep changes for the next release), **Withdraw** (page stops resolving and looks like it never existed), **Copy public link**, **Unpublish** (back to draft, settings kept), **Remove publish settings** (delete the publication; the model is untouched). **Your other published models** lists the owner's other publications with **Withdraw**.
@@ -1072,7 +1072,7 @@ Then tick **I understand this model becomes publicly readable** and click **Publ
 **Rules:**
 - Publishing is blocked while the model has Model Health errors. A warning appears if the model reads live data sources (visitors cannot reach them; external data-source settings are stripped from the published copy).
 - What the public sees changes only when you press **Publish again** — editing the model or the settings does not change it. The released definition and timetable rows stay frozen.
-- Visitor runs use the model's own experiment defaults (number of runs, run length, warm-up, seed) and the **Published** run limits: up to 500 runs, a run length up to 200,000, and up to 1,000,000 condition checks per replication (a runaway replication is still stopped at run time). The owner's plan does not matter, because visitor runs use the visitor's computer. To change the settings, change the experiment defaults and save a new version.
+- Visitor runs use the model's own experiment defaults (number of runs, run length, warm-up in the model's time units, seed). There are **no plan limits on the number of runs or the run length** for visitors: their runs happen in their own browser, save nothing, and are governed only by a time estimate, progress and cancel. The engine's estimate-based cycle safety stop can still halt a runaway replication. The owner's plan does not matter. To change the settings, change the experiment defaults and save a new version.
 
 **Public surfaces:** **Explore published** (`#/published`) is the gallery: search, a category filter and **Show more**. A model's page (`#/published/<model id>`) shows title, summary, category, author, publication date and release, then **The model** (read-only diagram), **Run it** (**Run this model** → exposed settings with standard values and bounds → **Run the simulation**, progress, **Cancel**; afterwards the full Results view — per-section numbers, pathways, queue and resource tables, charts, statistics — and **Download report** as HTML), **What this model is** (description), **How it's organised** (sections and descriptions), **Where the numbers come from** and **The register** (when the author included them). Visitor runs never contact the author, never change the author's model or history, and never call an AI service. **Open in Flow** in the page header opens `#model/<id>` in the app, which works only if the visitor has access to the model itself.
 
@@ -1345,7 +1345,7 @@ Click **View Results** to jump directly to the Results › Summary tab for the s
 | Free | 500 | 10,000 | 50,000 |
 | Standard | 500 | 50,000 | 250,000 |
 | Pro | 500 | 200,000 | 1,000,000 |
-| Published (visitors to a published model) | 500 | 200,000 | 1,000,000 |
+| Published (visitors to a published model) | No plan limit | No plan limit | No tier cap (estimate-based cycle safety stop only) |
 
 These are defaults; an administrator can change the limits and which tier each plan gets (out of the box: Free → Free, Standard and Pro → Standard, Enterprise and Pro Plus → Pro; administrators always get Pro).
 

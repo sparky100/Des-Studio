@@ -458,6 +458,11 @@ export function PublicExperiments({
   const maxSimTime = runSettings?.maxSimTime ?? null;
   const terminationCondition = runSettings?.terminationCondition ?? null;
   const complexityEstimate = runSettings?.complexityEstimate || {};
+  // Public experiments are not gated by the shared Study budget or a tier scan
+  // ceiling (ADR-027): the release's locked run count/duration apply, with the
+  // estimate-based cycle safety stop passed through by the caller.
+  const maxCycles = runSettings?.maxCycles;
+  const maxCEventScans = runSettings?.maxCEventScans ?? null;
   const busy = mainRunning || runningKind !== null;
 
   const rangeParam = rangeParams.find(param => param.path === rangePath) || rangeParams[0] || null;
@@ -511,6 +516,9 @@ export function PublicExperiments({
         warmupPeriod,
         maxSimTime,
         terminationCondition,
+        maxCycles,
+        maxCEventScans,
+        enforceStudyBudget: false,
         collectTimeSeries: false,
         schedulesMap,
         onProgress: p => {
@@ -596,6 +604,9 @@ export function PublicExperiments({
         warmupPeriod,
         maxSimTime,
         terminationCondition,
+        maxCycles,
+        maxCEventScans,
+        enforceStudyBudget: false,
         collectTimeSeries: false,
         schedulesMap,
         onPointComplete: point => {
@@ -672,6 +683,9 @@ export function PublicExperiments({
         warmupPeriod,
         maxSimTime,
         terminationCondition,
+        maxCycles,
+        maxCEventScans,
+        enforceStudyBudget: false,
         collectTimeSeries: false,
         schedulesMap,
         onPointComplete: (point, meta) => {

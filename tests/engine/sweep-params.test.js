@@ -38,6 +38,11 @@ describe("generateSweepValues", () => {
     expect(() => generateSweepValues(0, 99, 1, 20)).not.toThrow();
   });
 
+  test("enforceBudget:false bypasses the shared Study budget (public experiments, ADR-027)", () => {
+    expect(() => generateSweepValues(0, 2500, 1, 1, { enforceBudget: false })).not.toThrow();
+    expect(generateSweepValues(0, 2500, 1, 1, { enforceBudget: false })).toHaveLength(2501);
+  });
+
   test("returns exactly 1 point when min equals max", () => {
     const values = generateSweepValues(5, 5, 1);
     expect(values).toEqual([5]);
@@ -750,6 +755,9 @@ describe("generate2DSweepValues", () => {
     expect(() =>
       generate2DSweepValues({ min: 0, max: 39, step: 1 }, { min: 0, max: 49, step: 1 }, 2)
     ).toThrow(/2,000 points x 2 replications each/);
+    expect(
+      generate2DSweepValues({ min: 0, max: 39, step: 1 }, { min: 0, max: 49, step: 1 }, 2, { enforceBudget: false })
+    ).toHaveLength(2000);
   });
 });
 
