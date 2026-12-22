@@ -3,19 +3,17 @@
 //
 // This is the page a stranger opens. It is NOT the app: no editor, no tabs
 // to edit, no run history, no owner's other models. It shows the model as a
-// published work in two modes:
-//   Explore — the live, inspectable model, the settings the author exposed,
-//             the working simulator and its outcome-first results.
-//   About   — what the model is, what it assumes, where its numbers come
-//             from, which release it is, and how to cite it.
+// published work: a compact brief at the top, then the live, inspectable
+// model, the settings the author exposed, and the working simulator with its
+// outcome-first results.
 //
 // The thing that makes it different from every other DES tool's public page
 // is the register: the evidence and assumptions behind the model, and how
 // much of it is evidenced. Every other tool publishes parameters; this
 // publishes the provenance of those parameters.
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { fetchPublishedModel, licenceLabel } from "../../db/published.js";
-import { coverageSummary, recordDisplayName } from "../../engine/backing-links.js";
+import { fetchPublishedModel } from "../../db/published.js";
+import { coverageSummary } from "../../engine/backing-links.js";
 import { useTheme } from "../shared/ThemeContext.jsx";
 import { PublicNotFound, PublicShell } from "./publicChrome.jsx";
 import { PublicSimulator } from "./PublicSimulator.jsx";
@@ -36,43 +34,10 @@ const CATEGORY_LABELS = {
   other: "Other",
 };
 
-const EVIDENCE_TYPE_LABELS = {
-  data: "Data",
-  measurement: "Measurement",
-  literature: "Literature",
-  expert_judgment: "Expert judgement",
-  anecdote: "Anecdote",
-};
-
-/**
- * Each section's name, its description when it has one, and what is in it.
- * Members are element ids; they are counted by kind rather than listed, since
- * the diagram above already names every element.
- * @param {Record<string, any>|undefined} model
- */
-export function summariseSections(model) {
-  const sections = Array.isArray(model?.sections) ? model.sections : [];
-  const kinds = [
-    ["queue", "queues", new Set((model?.queues || []).map(q => q.id))],
-    ["activity", "activities", new Set((model?.cEvents || []).map(c => c.id))],
-    ["arrival or event", "arrivals and events", new Set((model?.bEvents || []).map(b => b.id))],
-    ["resource type", "resource types", new Set((model?.entityTypes || []).map(t => t.id))],
-  ];
-  return sections.filter(sec => sec?.name).map(sec => {
-    const members = sec.memberIds || [];
-    const parts = kinds
-      .map(([one, many, ids]) => [one, many, members.filter(id => ids.has(id)).length])
-      .filter(([, , n]) => n > 0)
-      .map(([one, many, n]) => `${n} ${n === 1 ? one : many}`);
-    return { id: sec.id, name: sec.name, color: sec.color, description: sec.description || "", counts: parts.join(" · ") };
-  });
-}
-
 export function PublicModelPage({ modelId, onBack, onOpenInFlow }) {
   const { C } = useTheme();
   const [status, setStatus] = useState("loading");
   const [payload, setPayload] = useState(null);
-  const [mode, setMode] = useState("explore");
 
   const load = useCallback(async () => {
     if (!modelId) { setStatus("missing"); return; }
@@ -131,28 +96,7 @@ export function PublicModelPage({ modelId, onBack, onOpenInFlow }) {
   }
 
   const p = payload;
-  const registers = p.registers || null;
-  const evidence = registers?.evidence || [];
-  const assumptions = registers?.assumptions || [];
-  const contested = assumptions.filter(a => a.contested);
-  const sectionSummaries = summariseSections(p.model);
   const publishedDate = p.published_at ? new Date(p.published_at) : null;
-
-  const citation = [
-    `${p.title}${p.released_version ? `, release v${p.released_version}` : ""}.`,
-    p.author ? `Published by ${p.author}.` : null,
-    publishedDate ? `Published ${publishedDate.toISOString().slice(0, 10)}.` : null,
-  ].filter(Boolean).join(" ");
-
-  const panel = {
-    background: C.panel, border: `1px solid ${C.border}`, borderRadius: 10, padding: 16,
-  };
-
-  const tabStyle = active => ({
-    background: "transparent", border: "none", borderBottom: `2px solid ${active ? C.accent : "transparent"}`,
-    color: active ? C.text : C.muted, fontFamily: SANS, fontSize: 13, fontWeight: active ? 700 : 500,
-    padding: "8px 4px", marginRight: 16, cursor: "pointer",
-  });
 
   return (
     <PublicShell onBack={onBack} onOpenInFlow={onOpenInFlow ? () => onOpenInFlow(modelId) : undefined}>
@@ -214,195 +158,9 @@ export function PublicModelPage({ modelId, onBack, onOpenInFlow }) {
           </span>
         </div>
 
-        <PublicModelBrief payload={p} coverage={coverage} onShowAbout={() => setMode("about")} />
+        <PublicModelBrief payload={p} coverage={coverage} />
 
-        {/* Modes: Explore (the working surface) and About (the document) */}
-        <div role="tablist" aria-label="Model views" style={{ borderBottom: `1px solid ${C.border}`, display: "flex" }}>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mode === "explore"}
-            onClick={() => setMode("explore")}
-            style={tabStyle(mode === "explore")}
-          >
-            Explore
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mode === "about"}
-            onClick={() => setMode("about")}
-            style={tabStyle(mode === "about")}
-          >
-            About this model
-          </button>
-        </div>
-
-        {mode === "explore" && (
-          <div role="tabpanel" aria-label="Explore">
-            <PublicSimulator payload={p} sharedLink={sharedLink} />
-          </div>
-        )}
-
-        {mode === "about" && (
-          <div role="tabpanel" aria-label="About this model" style={{ display: "flex", flexDirection: "column", gap: 18 }}>
-
-            {/* What this model is */}
-            {p.description && (
-              <div style={panel}>
-                <div style={{ fontSize: 10, color: C.muted, fontFamily: SANS, letterSpacing: 1.2, fontWeight: 700, marginBottom: 8 }}>
-                  WHAT THIS MODEL IS
-                </div>
-                <div style={{ fontSize: 13, color: C.text, fontFamily: SANS, lineHeight: 1.75, whiteSpace: "pre-wrap" }}>
-                  {p.description}
-                </div>
-              </div>
-            )}
-
-            {/* How it's organised */}
-            {sectionSummaries.length > 0 && (
-              <div style={panel}>
-                <div style={{ fontSize: 10, color: C.muted, fontFamily: SANS, letterSpacing: 1.2, fontWeight: 700, marginBottom: 10 }}>
-                  HOW IT&apos;S ORGANISED
-                </div>
-                <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-                  {sectionSummaries.map(sec => (
-                    <div key={sec.id} style={{ borderLeft: `3px solid ${sec.color || C.accent}`, paddingLeft: 10 }}>
-                      <div style={{ fontSize: 13, fontWeight: 700, color: C.text, fontFamily: SANS }}>{sec.name}</div>
-                      {sec.description && (
-                        <div style={{ fontSize: 12, color: C.text, fontFamily: SANS, lineHeight: 1.6, marginTop: 2 }}>
-                          {sec.description}
-                        </div>
-                      )}
-                      {sec.counts && (
-                        <div style={{ fontSize: 11, color: C.muted, fontFamily: SANS, marginTop: 2 }}>{sec.counts}</div>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* Where the numbers come from — a fact about the model, not its headline */}
-            {coverage && coverage.total > 0 && (evidence.length > 0 || assumptions.length > 0) && (
-              <div style={{ ...panel, display: "flex", flexDirection: "column", gap: 6 }}>
-                <div style={{ fontSize: 10, color: C.muted, fontFamily: SANS, letterSpacing: 1.2, fontWeight: 700 }}>
-                  WHERE THE NUMBERS COME FROM
-                </div>
-                <div style={{ fontSize: 13, color: C.text, fontFamily: SANS, lineHeight: 1.6 }}>
-                  {coverage.percentEvidenced}% of this model is backed by a source you can check
-                  <span style={{ color: C.muted }}>
-                    {" "}({coverage.evidenced} evidenced, {coverage.assumed} assumption only, {coverage.unbacked} not backed).
-                  </span>
-                </div>
-              </div>
-            )}
-
-            {/* The register */}
-            {registers && (evidence.length > 0 || assumptions.length > 0) && (
-              <div style={panel}>
-                <div style={{ fontSize: 10, color: C.muted, fontFamily: SANS, letterSpacing: 1.2, fontWeight: 700, marginBottom: 10 }}>
-                  THE REGISTER
-                </div>
-
-                {evidence.length > 0 && (
-                  <div style={{ marginBottom: assumptions.length > 0 ? 16 : 0 }}>
-                    <div style={{ fontSize: 12, fontWeight: 700, color: C.text, fontFamily: SANS, marginBottom: 6 }}>
-                      Evidence ({evidence.length})
-                    </div>
-                    <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                      {evidence.map(ev => (
-                        <div key={ev.id} style={{
-                          borderLeft: `2px solid ${C.green}66`, paddingLeft: 10,
-                        }}>
-                          <div style={{ fontSize: 12, fontWeight: 700, color: C.text, fontFamily: SANS, lineHeight: 1.6 }}>
-                            {recordDisplayName(ev)}
-                          </div>
-                          {ev.description && ev.description !== recordDisplayName(ev) && (
-                            <div style={{ fontSize: 12, color: C.text, fontFamily: SANS, lineHeight: 1.6 }}>
-                              {ev.description}
-                            </div>
-                          )}
-                          <div style={{ fontSize: 11, color: C.muted, fontFamily: SANS, marginTop: 3 }}>
-                            {EVIDENCE_TYPE_LABELS[ev.type] || ev.type}
-                            {ev.source ? ` · ${ev.source}` : ""}
-                            {ev.dateCaptured ? ` · captured ${ev.dateCaptured}` : ""}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {assumptions.length > 0 && (
-                  <div>
-                    <div style={{ fontSize: 12, fontWeight: 700, color: C.text, fontFamily: SANS, marginBottom: 6 }}>
-                      Assumptions ({assumptions.length})
-                    </div>
-                    <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                      {assumptions.map(a => (
-                        <div key={a.id} style={{
-                          borderLeft: `2px solid ${a.contested ? C.amber : C.border}`, paddingLeft: 10,
-                        }}>
-                          <div style={{ fontSize: 12, fontWeight: 700, color: C.text, fontFamily: SANS, lineHeight: 1.6 }}>
-                            {recordDisplayName(a)}
-                          </div>
-                          {a.text && a.text !== recordDisplayName(a) && (
-                            <div style={{ fontSize: 12, color: C.text, fontFamily: SANS, lineHeight: 1.6 }}>
-                              {a.text}
-                            </div>
-                          )}
-                          {a.contested && (
-                            <div style={{ fontSize: 11, color: C.amber, fontFamily: SANS, marginTop: 3, fontWeight: 700 }}>
-                              Contested — reasonable people could disagree
-                            </div>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {contested.length > 0 && (
-                  <div style={{ fontSize: 11, color: C.amber, fontFamily: SANS, marginTop: 12, lineHeight: 1.6 }}>
-                    This model contains {contested.length} contested assumption{contested.length !== 1 ? "s" : ""}. A
-                    disagreement about {contested.length !== 1 ? "them" : "it"} is a disagreement about the results.
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* Release notes */}
-            {p.release_notes && (
-              <div style={panel}>
-                <div style={{ fontSize: 10, color: C.muted, fontFamily: SANS, letterSpacing: 1.2, fontWeight: 700, marginBottom: 8 }}>
-                  THIS RELEASE
-                </div>
-                <div style={{ fontSize: 13, color: C.text, fontFamily: SANS, lineHeight: 1.75, whiteSpace: "pre-wrap" }}>
-                  {p.release_notes}
-                </div>
-              </div>
-            )}
-
-            {/* Citation and licence */}
-            <div style={panel}>
-              <div style={{ fontSize: 10, color: C.muted, fontFamily: SANS, letterSpacing: 1.2, fontWeight: 700, marginBottom: 8 }}>
-                CITE THIS MODEL
-              </div>
-              <div style={{
-                fontSize: 12, color: C.text, fontFamily: "'JetBrains Mono','Fira Code',monospace", lineHeight: 1.7,
-                background: C.bg, border: `1px solid ${C.border}`, borderRadius: 6, padding: 10,
-              }}>
-                {citation}
-              </div>
-              <div style={{ fontSize: 11, color: C.muted, fontFamily: SANS, marginTop: 8 }}>
-                {p.licence === "all-rights-reserved"
-                  ? "All rights reserved."
-                  : `Licence: ${licenceLabel(p.licence)}.`}
-              </div>
-            </div>
-          </div>
-        )}
+        <PublicSimulator payload={p} sharedLink={sharedLink} />
       </div>
     </PublicShell>
   );

@@ -43,9 +43,10 @@ visitor-saved attempts compared with the baseline, and a **Two-setting map**).
 Every experiment shows a time estimate, runs on the release's locked run
 settings, supports cancel with partial results kept, and stays in-memory only;
 an experiment link carries the experiment id, values and build fingerprint,
-never the grid. **About this model** holds the description, organisation,
-evidence register, release notes and citation. Visitors cannot change runs,
-seed, run length or warm-up; visitor runs are never persisted, and public runs
+The page is a single working surface with no separate About tab: the title and
+summary sit at the top, followed by the model brief (any extra description,
+flow, run basis without the seed, key inputs with provenance badges and trust)
+and then the simulator. Visitors cannot change runs, seed, run length or warm-up; visitor runs are never persisted, and public runs
 are not gated by plan/tier budgets (time is the only cost). ADR-027 Phase 3
 completes the authored release: the Publish panel curates
 exposed settings with the Business view picker and adds named scenario presets,

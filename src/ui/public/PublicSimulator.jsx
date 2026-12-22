@@ -274,8 +274,9 @@ export function PublicSimulator({ payload, onClose, sharedLink = null }) {
               ? `Baseline — your first run (${changed})`
               : "Baseline — standard settings";
           } else {
-            const runNumber = previous.filter(attempt => !attempt.recorded).length;
-            label = `Run ${runNumber}${changed ? ` · ${changed}` : ""}`;
+            const ownRunsBefore = previous.filter(attempt => !attempt.recorded).length;
+            const ownRunLabel = ownRunsBefore === 0 ? "Your run" : `Your run ${ownRunsBefore + 1}`;
+            label = `${ownRunLabel}${changed ? ` · ${changed}` : ""}`;
           }
           const attempt = {
             id,

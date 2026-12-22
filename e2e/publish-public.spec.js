@@ -74,12 +74,10 @@ test.describe("Publish and public page", () => {
     await expect(publicPage.getByText(summary)).toBeVisible();
     await expect(publicPage.getByText(/release v1/).first()).toBeVisible();
     await expect(publicPage.getByText("by Publish Tester", { exact: true })).toBeVisible();
-    // Explore is the default mode: the working simulator is reachable first.
+    // The page is a single working surface: no separate About tab.
     await expect(publicPage.getByRole("button", { name: /run the simulation/i })).toBeVisible();
-    // About holds the documentation, one click away.
-    await publicPage.getByRole("tab", { name: /about this model/i }).click();
-    await expect(publicPage.getByText(description)).toBeVisible();
-    await publicPage.getByRole("tab", { name: /^explore$/i }).click();
+    await expect(publicPage.getByLabel("Model brief")).toContainText(description);
+    await expect(publicPage.getByRole("tab", { name: /about this model/i })).toHaveCount(0);
 
     // Change the publish settings as a draft and save — the public snapshot
     // must not change until Publish again is pressed.

@@ -1350,7 +1350,7 @@ This is why Task 1 of Sprint 1 (removing `new Function()`) is classified as a se
 
 **Rule:** Adding a field to `public_payload` is a deliberate whitelist change (ADR-025/ADR-027) requiring server-side validation, the payload contract test update (`tests/db/published-models.test.js` / `MODEL_JSON_FIELDS`) and DB round-trip tests. The public page renders payload additions defensively.
 
-**Rule:** The public page stays a visitor bench (Explore / About), not a read-only copy of the app.
+**Rule:** The public page stays a visitor bench with a single working surface (no separate About tab), not a read-only copy of the app.
 
 **Tracking:** Implementation plan with progress status lives at `docs/plans/published-simulator-workbench-plan.md`.
 

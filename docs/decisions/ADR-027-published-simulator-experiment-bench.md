@@ -36,7 +36,9 @@ Flow's differentiator is that a published model is *readable* — its logic and 
 
 ### 1. The published model page has two modes: Explore and About
 
-**Explore** is the working surface, first on the page: the live model, the author's baseline result, the curated settings, the featured experiments, and kept run attempts with comparison. **About** holds what the page already publishes: description, organisation, the evidence and assumption register, release notes, citation and licence. Nothing is removed; provenance remains first-class and one click away.
+**Explore** is the working surface, first on the page: the live model, the author's baseline result, the curated settings, the featured experiments, and kept run attempts with comparison. **About** was initially a second tab holding what the page already publishes: description, organisation, the evidence and assumption register, release notes, citation and licence. Nothing is removed; provenance remains first-class and one click away.
+
+> **Amendment 2026-12-22:** The separate About tab was removed. The page is a single working surface: the title, summary and derived Model brief (any extra description, flow, run basis without the seed, key inputs with provenance badges and trust summary) sit at the top, immediately followed by the simulator. The full register/citation About pane is no longer rendered.
 
 ### 2. The model is alive and inspectable
 
@@ -155,7 +157,7 @@ A compact iframe embed mode and copyable snippet (ADR-025's iframe allowance) is
 - The baseline result is computed in the owner's browser at publish time and stored only in the pinned release snapshot; it is labelled "recorded at publish".
 - Published experiments, scenarios and headline metrics are snapshotted with the release, validated server-side in `publish_model`, and may only reference exposed settings and the fixed experiment menu.
 - The public payload additions in this ADR are an explicit ADR-025 whitelist amendment; any new field needs the same deliberate review and payload contract test update.
-- The public page remains a visitor bench (Explore/About), not a read-only copy of the app.
+- The public page remains a single-surface visitor bench (no separate About tab), not a read-only copy of the app.
 
 ## Open Questions
 
