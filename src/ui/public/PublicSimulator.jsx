@@ -347,7 +347,7 @@ export function PublicSimulator({ payload, onClose, sharedLink = null }) {
         activeAttempt.batch,
         { maxSimTime, warmupPeriod, replications: reportReplications, seed },
         { modelDescriptionText: payload.description || payload.summary || "", version: payload.released_version },
-        { format: "html", includeAi: false, aggregateStats: activeAttempt.batch.aggregateStats }
+        { format: "html", includeAi: false, showConfidenceIntervals: false, aggregateStats: activeAttempt.batch.aggregateStats }
       );
       downloadTextFile(report, "simulation-report.html", "text/html");
     } catch {
