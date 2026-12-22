@@ -384,6 +384,16 @@ export function PublicSimulator({ payload, onClose, sharedLink = null }) {
         activeAttempt.reps?.length || 1
       )
     : [];
+  const settingsChanged = Boolean(changedSettingSummary(resolved, values));
+  const runActionLabel = running
+    ? "Running…"
+    : settingsChanged
+      ? "Run with these settings"
+      : activeAttempt?.recorded
+        ? "Re-run baseline"
+        : activeAttempt
+          ? "Run again"
+          : "Run the simulation";
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
@@ -403,7 +413,7 @@ export function PublicSimulator({ payload, onClose, sharedLink = null }) {
             </div>
           ) : (
             <div style={{ fontSize: 12, color: C.muted, fontFamily: SANS, lineHeight: 1.6, marginBottom: 8 }}>
-              This link changes no settings — it re-runs the author&apos;s baseline settings.
+              This link uses the baseline settings — no settings were changed.
             </div>
           )}
           {shared?.unknown?.length > 0 && (
@@ -416,13 +426,15 @@ export function PublicSimulator({ payload, onClose, sharedLink = null }) {
               These settings were shared from a different version of Flow, so your results may differ slightly.
             </div>
           )}
-          <Btn
-            variant="primary"
-            onClick={handleRun}
-            disabled={running || blocked || schedulesMissing}
-          >
-            {running ? "Running…" : "Re-run this result"}
-          </Btn>
+          {shared?.applied?.length > 0 && (
+            <Btn
+              variant="primary"
+              onClick={handleRun}
+              disabled={running || blocked || schedulesMissing}
+            >
+              {runActionLabel}
+            </Btn>
+          )}
         </div>
       )}
 
@@ -563,13 +575,7 @@ export function PublicSimulator({ payload, onClose, sharedLink = null }) {
       <div style={panel}>
         <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
           <Btn variant="primary" onClick={handleRun} disabled={running || experimentRunning || blocked || schedulesMissing}>
-            {running
-              ? "Running…"
-              : activeAttempt?.recorded
-                ? "Re-run baseline"
-                : activeAttempt
-                  ? "Run again"
-                  : "Run the simulation"}
+            {runActionLabel}
           </Btn>
           {running && <Btn small variant="ghost" onClick={() => cancelRef.current?.cancel?.()}>Cancel</Btn>}
           {onClose && <Btn small variant="ghost" onClick={onClose}>Close</Btn>}

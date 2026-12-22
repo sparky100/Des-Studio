@@ -185,7 +185,7 @@ describe('PublicModelPage', () => {
     const shared = await screen.findByRole('region', { name: /shared settings/i });
     expect(shared).toHaveTextContent(/5/);
     expect(shared).toHaveTextContent(/baseline 3/);
-    expect(screen.getByRole('button', { name: /re-run this result/i })).toBeInTheDocument();
+    expect(within(shared).getByRole('button', { name: /run with these settings/i })).toBeInTheDocument();
   });
 });
 
