@@ -91,6 +91,27 @@ Compare scenarios whose "Use these settings" fills the visitor's settings
 takes the whitelisted model and schedules only — never the baseline,
 experiments or presets.
 
+The published page also carries a derived **model brief**
+(`src/ui/public/PublicModelBrief.jsx`, no payload change): flow summary,
+key inputs (exposed settings, arrivals, services, server capacities and
+queue capacities with plain-English distribution descriptions via
+`formatDistributionDescription`), the run basis in time units
+(`formatRunBasis`, including warm-up), and a trust line from the existing
+coverage summary. Provenance badges (`ProvenanceBadge`) show Evidenced /
+Assumption only / Contested assumption beside key inputs, exposed settings
+and inspected elements, resolved from the published registers' backing links
+with `buildBackableUnits` + `backingStatus` (parameter-level where the link
+names a parameter, element-wide otherwise); they render only when a register
+was published. The element inspector prepends upstream/downstream labels
+attached by `PublicDiagram` from graph edges. An always-visible
+**Open as a viewer in Flow** link (`#model/<id>?view=1`) opens the pinned
+release in the simplified `StakeholderView` without a copy: `App.jsx`
+detects the view flag (persisted across sign-in via session storage), fetches
+the published payload, constructs the viewer model from it, and passes the
+payload's schedules map (`buildPublishedSchedulesMap`) into `StakeholderView`
+via its optional `schedulesMap` prop so the viewer never reads the owner's
+`model_schedules` rows.
+
 **Version:** 7.6.0  
 **Date:** 2026-10-29  
 **Note:** package.json version is 0.9.0-Beta; this document uses an internal engineering version number.  

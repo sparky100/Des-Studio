@@ -27,9 +27,11 @@ import { StakeholderRunCanvas } from "./StakeholderRunCanvas.jsx";
 
 const SANS = "Inter,'Segoe UI',Arial,sans-serif";
 
-export function StakeholderView({ model, plan = "free", isAdmin = false, tierPolicies, onBack }) {
+export function StakeholderView({ model, plan = "free", isAdmin = false, tierPolicies, onBack, schedulesMap: publishedSchedulesMap, subtitle }) {
   const { C, FONT } = useTheme();
-  const [schedulesState, setSchedulesState] = useState({ status: "loading", map: undefined, retryKey: 0 });
+  const [schedulesState, setSchedulesState] = useState(() => (publishedSchedulesMap !== undefined
+    ? { status: "ready", map: publishedSchedulesMap, retryKey: 0 }
+    : { status: "loading", map: undefined, retryKey: 0 }));
   const [values, setValues] = useState({}); // knob overrides keyed by param path
   const [running, setRunning] = useState(false);
   const [progress, setProgress] = useState(null);
@@ -64,8 +66,11 @@ export function StakeholderView({ model, plan = "free", isAdmin = false, tierPol
 
   // ADR-016: resolve named schedules before any run. Prefer the default
   // schedule; if none is marked default, pass every row rather than an empty
-  // map (an empty map silently zeroes scheduled arrivals).
+  // map (an empty map silently zeroes scheduled arrivals). A published-model
+  // viewer passes its pinned schedules map in directly — the visitor cannot
+  // read the owner's model_schedules rows.
   useEffect(() => {
+    if (publishedSchedulesMap !== undefined) return undefined;
     let cancelled = false;
     setSchedulesState(s => ({ ...s, status: "loading", map: undefined }));
     fetchModelSchedules(model.id)
@@ -76,7 +81,7 @@ export function StakeholderView({ model, plan = "free", isAdmin = false, tierPol
       })
       .catch(() => { if (!cancelled) setSchedulesState(s => ({ ...s, status: "error", map: undefined })); });
     return () => { cancelled = true; };
-  }, [model.id, schedulesState.retryKey]);
+  }, [model.id, schedulesState.retryKey, publishedSchedulesMap]);
 
   // Cancel any in-flight run on unmount.
   useEffect(() => () => { cancelRef.current?.cancel?.(); }, []);
@@ -158,7 +163,7 @@ export function StakeholderView({ model, plan = "free", isAdmin = false, tierPol
           <p style={{ fontSize: 14, color: C.muted, fontFamily: SANS, lineHeight: 1.6, margin: "6px 0 0" }}>{model.description}</p>
         )}
         <div style={{ fontSize: 11, color: C.muted, fontFamily: SANS, marginTop: 6 }}>
-          Shared with you — explore what happens when you change the settings below and run the simulation.
+          {subtitle || "Shared with you — explore what happens when you change the settings below and run the simulation."}
         </div>
       </div>
 

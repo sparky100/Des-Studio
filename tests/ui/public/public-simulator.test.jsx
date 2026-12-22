@@ -120,6 +120,17 @@ describe("public simulation", () => {
     expect(screen.getByText(/no plan limit on runs or run length/i)).toBeInTheDocument();
   });
 
+  it("shows provenance beside a setting when the published register backs it", () => {
+    const payload = makePayload();
+    payload.registers = {
+      evidence: [{ id: "ev1", type: "data", description: "Rota counts" }],
+      assumptions: [],
+      backingLinks: [{ id: "l1", recordType: "evidence", recordId: "ev1", targetType: "entity_type", targetId: "et_srv" }],
+    };
+    render(<PublicSimulator payload={payload} />);
+    expect(screen.getByText("Evidenced")).toBeInTheDocument();
+  });
+
   it("shows goal outcomes as plain pass/fail chips", () => {
     const payload = makePayload();
     payload.model.goals = [{ metric: "summary.avgWait", operator: "<", target: 5, label: "Wait under 5" }];

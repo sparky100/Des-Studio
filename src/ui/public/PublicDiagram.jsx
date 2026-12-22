@@ -142,6 +142,15 @@ export function PublicDiagram({ model, snap = null, onSelectNode, selectedNodeId
     .map(([type, n]) => `${n} ${(TYPE_COUNTS[type] || [type, `${type}s`])[n === 1 ? 0 : 1]}`)
     .join(", ");
 
+  // Attach plain upstream/downstream labels so the inspector can place the
+  // element in the end-to-end journey, not just describe it in isolation.
+  const withNeighbours = node => {
+    if (!node) return node;
+    const upstream = [...new Set(edges.filter(edge => edge.to === node.id).map(edge => byId.get(edge.from)?.label).filter(Boolean))];
+    const downstream = [...new Set(edges.filter(edge => edge.from === node.id).map(edge => byId.get(edge.to)?.label).filter(Boolean))];
+    return { ...node, upstreamLabels: upstream, downstreamLabels: downstream };
+  };
+
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
       <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
@@ -152,7 +161,7 @@ export function PublicDiagram({ model, snap = null, onSelectNode, selectedNodeId
             value={selectedNodeId || ""}
             onChange={event => {
               const node = nodes.find(n => n.id === event.target.value);
-              if (node) onSelectNode(node);
+              if (node) onSelectNode(withNeighbours(node));
             }}
             style={{
               background: C.panel, border: `1px solid ${C.border}`, borderRadius: 6, color: C.text,
@@ -216,7 +225,7 @@ export function PublicDiagram({ model, snap = null, onSelectNode, selectedNodeId
               <g
                 key={node.id}
                 style={onSelectNode ? { cursor: "pointer" } : undefined}
-                onClick={onSelectNode ? () => onSelectNode(node) : undefined}
+                onClick={onSelectNode ? () => onSelectNode(withNeighbours(node)) : undefined}
               >
                 <title>{`${TYPE_NAMES[node.type] || node.type}: ${node.label}`}</title>
                 <rect x={node.x} y={node.y} width={NODE_WIDTH} height={BOX_H} rx={8}

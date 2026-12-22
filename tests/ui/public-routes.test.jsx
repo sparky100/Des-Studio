@@ -200,4 +200,44 @@ describe('taking a copy of a published model', () => {
       expect(saved).not.toHaveProperty(key);
     }
   });
+
+  it('opens a published model as a viewer in Flow without taking a copy', async () => {
+    mockFetchPublishedModel.mockResolvedValue({
+      model_id: 'm1',
+      title: 'Published viewer model',
+      summary: 'A published queue',
+      description: 'Viewer description',
+      exposed_params: [{ path: 'entityTypes.et_srv.count', businessLabel: 'Consultants', min: 1, max: 10 }],
+      schedules: [],
+      registers: null,
+      model: {
+        schemaVersion: 1,
+        entityTypes: [
+          { id: 'et_srv', name: 'Consultant', role: 'server', count: 3, attrDefs: [] },
+          { id: 'et_cust', name: 'Patient', role: 'customer', count: 0, attrDefs: [] },
+        ],
+        stateVariables: [],
+        queues: [{ id: 'q1', name: 'Waiting Room', customerType: 'Patient', discipline: 'FIFO' }],
+        bEvents: [
+          { id: 'b1', name: 'Patient Arrives', scheduledTime: '0', effect: ['ARRIVE(Patient, Waiting Room)'], schedules: [{ eventId: 'b1', dist: 'Exponential', distParams: { mean: '5' } }] },
+          { id: 'b2', name: 'Consultation ends', scheduledTime: '9999', effect: ['COMPLETE()'], schedules: [] },
+        ],
+        cEvents: [{
+          id: 'c1', name: 'Start consultation', priority: 1,
+          condition: 'queue(Waiting Room).length > 0 AND idle(Consultant).count > 0',
+          effect: ['ASSIGN(Waiting Room, Consultant)'],
+          cSchedules: [{ eventId: 'b2', dist: 'Exponential', distParams: { mean: '5' }, useEntityCtx: true }],
+        }],
+        containerTypes: [], distances: [], skills: [], goals: [], dataSources: [], sections: [], graph: null,
+        experimentDefaults: { maxSimTime: 100, warmupPeriod: 0, replications: 3 },
+        timeUnit: 'minutes', epoch: null,
+      },
+    });
+    supabase.auth.getSession.mockResolvedValue({ data: { session: { user: { id: 'user-1' } } } });
+    setHash('#model/m1?view=1');
+    render(<App />);
+    expect(await screen.findByText(/Published model — you are viewing the published release in Flow/i, {}, { timeout: 8000 })).toBeInTheDocument();
+    expect(screen.getByLabelText('Consultants')).toHaveValue(3);
+    expect(mockSaveModel).not.toHaveBeenCalled();
+  });
 });
