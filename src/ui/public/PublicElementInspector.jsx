@@ -4,6 +4,7 @@
 import { Btn } from "../shared/components.jsx";
 import { useTheme } from "../shared/ThemeContext.jsx";
 import { serverTypesForActivity } from "./PublicDiagram.jsx";
+import { ProvenanceBadge, provenanceForNode } from "./PublicModelBrief.jsx";
 
 const SANS = "Inter,'Segoe UI',Arial,sans-serif";
 
@@ -135,12 +136,17 @@ export function describeElement(node, model, results = null, replications = 1) {
 }
 
 /**
- * @param {{ model: Record<string, any>, node: any, results?: Record<string, any>|null, replications?: number, onClose?: () => void }} props
+ * @param {{ model: Record<string, any>, node: any, results?: Record<string, any>|null, replications?: number, registers?: Record<string, any>|null, onClose?: () => void }} props
  */
-export function PublicElementInspector({ model, node, results = null, replications = 1, onClose }) {
+export function PublicElementInspector({ model, node, results = null, replications = 1, registers = null, onClose }) {
   const { C } = useTheme();
   if (!node) return null;
   const detail = describeElement(node, model, results, replications);
+  const journeyLines = [];
+  if (node.upstreamLabels?.length) journeyLines.push(`Comes from ${node.upstreamLabels.join(", ")}.`);
+  if (node.downstreamLabels?.length) journeyLines.push(`Goes next to ${node.downstreamLabels.join(", ")}.`);
+  const lines = [...journeyLines, ...detail.lines];
+  const provenance = provenanceForNode(node.type, node.refId, registers);
   return (
     <aside
       role="region"
@@ -155,13 +161,14 @@ export function PublicElementInspector({ model, node, results = null, replicatio
           {detail.typeLabel}
         </span>
         <span style={{ fontSize: 13, fontWeight: 700, color: C.text, fontFamily: SANS }}>{detail.title}</span>
+        <ProvenanceBadge provenance={provenance} C={C} />
         {onClose && (
           <span style={{ marginLeft: "auto" }}>
             <Btn small variant="ghost" ariaLabel="Close element details" onClick={onClose}>Close</Btn>
           </span>
         )}
       </div>
-      {detail.lines.map((line, index) => (
+      {lines.map((line, index) => (
         <div key={index} style={{ fontSize: 12, color: C.text, fontFamily: SANS, lineHeight: 1.6 }}>{line}</div>
       ))}
       {detail.stats.length > 0 ? (

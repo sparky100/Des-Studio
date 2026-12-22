@@ -41,6 +41,8 @@ import { estimatePublicRun, formatRunBasis, formatRunEstimate } from "./publicRu
 import { buildComparisonRows, buildGoalChips, buildHeadlineCards, orderHeadlineCards } from "./publicOutcomes.js";
 import { PublicDiagram } from "./PublicDiagram.jsx";
 import { PublicElementInspector } from "./PublicElementInspector.jsx";
+import { ProvenanceBadge, provenanceForParam } from "./PublicModelBrief.jsx";
+import { buildBackableUnits } from "../../engine/backing-links.js";
 import { PublicExperiments } from "./PublicExperiments.jsx";
 
 const PublicLiveRun = lazy(() => import("./PublicLiveRun.jsx").then(m => ({ default: m.PublicLiveRun })));
@@ -105,6 +107,19 @@ export function PublicSimulator({ payload, onClose, sharedLink = null }) {
   );
 
   const { resolved } = useMemo(() => resolveExposedParams(model), [model]);
+
+  // Published registers (ADR-027 follow-up): provenance badges beside the
+  // exposed settings and in the element inspector. Null when the owner did
+  // not publish any records, in which case no badges are shown.
+  const registers = useMemo(() => {
+    const reg = payload?.registers;
+    if (!reg || (!reg.evidence?.length && !reg.assumptions?.length && !reg.backingLinks?.length)) return null;
+    return reg;
+  }, [payload]);
+  const backingUnits = useMemo(
+    () => (registers ? buildBackableUnits(model, { schedules: payload?.schedules || [] }) : []),
+    [registers, model, payload]
+  );
 
   // Shared settings from a result link: values keyed by parameter path,
   // reconciled against this release's exposed settings (clamped; unknown
@@ -453,6 +468,7 @@ export function PublicSimulator({ payload, onClose, sharedLink = null }) {
                   node={selectedNode}
                   results={activeBatch}
                   replications={activeReplications}
+                  registers={registers}
                   onClose={() => setSelectedNode(null)}
                 />
               </div>
@@ -480,7 +496,10 @@ export function PublicSimulator({ payload, onClose, sharedLink = null }) {
                 <div key={param.path} style={{ display: "flex", flexDirection: "column", gap: 6 }}>
                   <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
                     <div style={{ flex: 1, minWidth: 200 }}>
-                      <div style={{ fontSize: 13, color: C.text, fontFamily: SANS, fontWeight: 600 }}>{param.displayLabel}</div>
+                      <div style={{ fontSize: 13, color: C.text, fontFamily: SANS, fontWeight: 600, display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                        <span>{param.displayLabel}</span>
+                        <ProvenanceBadge provenance={provenanceForParam(param, registers, model, backingUnits)} C={C} />
+                      </div>
                       <div style={{ fontSize: 11, color: C.muted, fontFamily: SANS }}>
                         Standard: {param.currentValue === Infinity ? "unlimited" : param.currentValue}
                         {hasSlider ? ` · between ${param.min} and ${param.max}` : ""}
