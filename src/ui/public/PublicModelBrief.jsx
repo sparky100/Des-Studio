@@ -226,7 +226,7 @@ export function buildKeyInputs(payload) {
     rows.push({
       key: `exposed:${param.path}`,
       label: param.displayLabel || param.label || param.path,
-      detail: `Standard ${current}${range}`,
+      detail: `Baseline ${current}${range}`,
       provenance: provenanceForParam(param, registers, model, units),
     });
     if (param.type === "entityTypeCount") seenServerCounts.add(param.targetId);
@@ -365,7 +365,7 @@ export function PublicModelBrief({ payload, coverage = null }) {
       {keyInputs.length > 0 && (
         <div>
           <div style={{ fontSize: 11, color: C.muted, fontFamily: SANS, fontWeight: 700, marginBottom: 6 }}>
-            Key inputs at standard settings
+            Key inputs at baseline settings
           </div>
           <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
             {keyInputs.map(row => (

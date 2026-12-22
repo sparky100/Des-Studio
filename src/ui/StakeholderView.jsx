@@ -204,7 +204,7 @@ export function StakeholderView({ model, plan = "free", isAdmin = false, tierPol
                       <div style={{ flex: 1, minWidth: 200 }}>
                         <div style={{ fontSize: 13, color: C.text, fontFamily: SANS, fontWeight: 600 }}>{p.displayLabel}</div>
                         <div style={{ fontSize: 11, color: C.muted, fontFamily: SANS }}>
-                          Standard: {p.currentValue === Infinity ? "unlimited" : p.currentValue}
+                          Baseline: {p.currentValue === Infinity ? "unlimited" : p.currentValue}
                           {p.min != null && p.max != null ? ` · between ${p.min} and ${p.max}` : p.min != null ? ` · at least ${p.min}` : p.max != null ? ` · up to ${p.max}` : ""}
                         </div>
                       </div>

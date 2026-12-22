@@ -59,8 +59,19 @@ describe("PublicExperiments — tabs and range experiment", () => {
     expect(screen.getByRole("tab", { name: "Test a range" })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByLabelText("Setting to vary")).toHaveValue("entityTypes.et_srv.count");
     expect(screen.getByLabelText("Number of values")).toHaveValue("5");
+    expect(screen.getByText(/Values tested:/)).toHaveTextContent("1, 2, 3, 4, 5");
     // 5 values x 2 replications = 10 runs
     expect(screen.getByText(/10 runs/)).toBeInTheDocument();
+  });
+
+  it("updates the listed values when the setting or number of values changes", () => {
+    render(<PublicExperiments {...baseProps()} />);
+    fireEvent.change(screen.getByLabelText("Setting to vary"), { target: { value: "queues.q1.capacity" } });
+    expect(screen.getByText(/Values tested:/)).toHaveTextContent("2, 4, 6, 8, 10");
+    fireEvent.change(screen.getByLabelText("Number of values"), { target: { value: "3" } });
+    expect(screen.getByText(/Values tested:/)).toHaveTextContent("2, 6, 10");
+    fireEvent.change(screen.getByLabelText("Setting to vary"), { target: { value: "entityTypes.et_srv.count" } });
+    expect(screen.getByText(/Values tested:/)).toHaveTextContent("1, 3, 5");
   });
 
   it("runs a range sweep with release settings, shows partial results, then the chart and table", () => {

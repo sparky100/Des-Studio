@@ -121,7 +121,7 @@ describe('PublicModelPage', () => {
     expect(within(brief).getByText(/3 runs/)).toBeInTheDocument();
     expect(brief).not.toHaveTextContent(/seed/i);
     expect(within(brief).getByText("Number of Consultant:")).toBeInTheDocument();
-    expect(within(brief).getByText(/Standard 3/)).toBeInTheDocument();
+    expect(within(brief).getByText(/Baseline 3/)).toBeInTheDocument();
     expect(within(brief).getByText(/contested assumption/i)).toBeInTheDocument();
     expect(within(brief).queryByRole('button', { name: /see sources and assumptions/i })).not.toBeInTheDocument();
   });
@@ -184,7 +184,7 @@ describe('PublicModelPage', () => {
     render(<PublicModelPage modelId="m1" onBack={vi.fn()} />);
     const shared = await screen.findByRole('region', { name: /shared settings/i });
     expect(shared).toHaveTextContent(/5/);
-    expect(shared).toHaveTextContent(/standard 3/);
+    expect(shared).toHaveTextContent(/baseline 3/);
     expect(screen.getByRole('button', { name: /re-run this result/i })).toBeInTheDocument();
   });
 });

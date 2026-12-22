@@ -72,7 +72,7 @@ describe('StakeholderView', () => {
     expect(screen.getByText('What happens at the counter')).toBeInTheDocument();
 
     expect(await screen.findByText('Number of tellers')).toBeInTheDocument();
-    expect(screen.getByText(/Standard: 1/)).toBeInTheDocument();
+    expect(screen.getByText(/Baseline: 1/)).toBeInTheDocument();
     expect(screen.getByText(/between 1 and 5/)).toBeInTheDocument();
     // Orphaned entry never renders for the viewer
     expect(screen.queryByText('Ghost knob')).not.toBeInTheDocument();

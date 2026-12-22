@@ -50,7 +50,7 @@ Flow's differentiator is that a published model is *readable* — its logic and 
 A **baseline result snapshot** is computed in the owner's browser at publish time, using the release's own defaults (seed, replications, duration, warmup), and stored inside the pinned release snapshot in `published_models.public_payload`.
 
 - The snapshot is trimmed: summary aggregates, confidence intervals, goal outcomes, per-queue/per-server tables and chart series on the existing coarse time-series grid (150 points). No per-replication, per-entity or log detail.
-- It is labelled **"Baseline — recorded at publish (seed, N runs)"**. The visitor can re-run the baseline locally to check it; that re-run is labelled as the live re-run.
+- It is labelled **"Baseline"** on the page. The visitor can re-run the baseline locally to check it; that re-run is labelled as the live re-run.
 - Existing published releases without a baseline keep today's behaviour (Run first) until the owner re-publishes.
 - Baseline computation is part of the publish action: the Publish panel shows progress and can cancel, and the publish button is disabled while it runs.
 
@@ -111,7 +111,7 @@ This ADR amends ADR-025's public payload field list deliberately. New fields are
 
 ### 12. Release and link fingerprinting
 
-The release snapshot records the app/engine build that produced the baseline; result links record the build they were made on. When a link is opened on a different build, the page states that its settings came from an older run and results may differ slightly. Baseline ("recorded at publish") and live re-run are always distinguished.
+The release snapshot records the app/engine build that produced the baseline; result links record the build they were made on. When a link is opened on a different build, the page states that its settings came from an older run and results may differ slightly. Baseline and live re-run are distinguished by the "Re-run baseline" action and the version note.
 
 ### 13. Results lead with plain-English outcomes
 
@@ -154,7 +154,7 @@ A compact iframe embed mode and copyable snippet (ADR-025's iframe allowance) is
 - Public runs and experiments are not gated by plan/tier budgets; time estimates, progress and cancel replace admission limits, and only non-termination safety ceilings remain.
 - Visitor results are never persisted; result links encode parameter values by path, an experiment id and release/build fingerprint — never results, grids, seed, or UI state — and values are clamped/validated against the release on open.
 - Visitor run settings (replications, seed, duration, warmup) are locked to the published release defaults.
-- The baseline result is computed in the owner's browser at publish time and stored only in the pinned release snapshot; it is labelled "recorded at publish".
+- The baseline result is computed in the owner's browser at publish time and stored only in the pinned release snapshot; it is shown as **Baseline** on the page.
 - Published experiments, scenarios and headline metrics are snapshotted with the release, validated server-side in `publish_model`, and may only reference exposed settings and the fixed experiment menu.
 - The public payload additions in this ADR are an explicit ADR-025 whitelist amendment; any new field needs the same deliberate review and payload contract test update.
 - The public page remains a single-surface visitor bench (no separate About tab), not a read-only copy of the app.
