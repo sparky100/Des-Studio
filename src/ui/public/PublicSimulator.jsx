@@ -709,18 +709,20 @@ export function PublicSimulator({ payload, onClose, sharedLink = null }) {
                 <thead>
                   <tr style={{ color: C.muted, textAlign: "left" }}>
                     <th style={{ padding: "4px 6px" }}>Outcome</th>
-                    <th style={{ padding: "4px 6px" }}>{baselineAttempt.label}</th>
-                    <th style={{ padding: "4px 6px" }}>{activeAttempt.label}</th>
-                    <th style={{ padding: "4px 6px" }}>Change</th>
+                    <th style={{ padding: "4px 6px", whiteSpace: "nowrap" }} title={baselineAttempt.label}>Baseline</th>
+                    <th style={{ padding: "4px 6px", whiteSpace: "nowrap" }} title={activeAttempt.label}>
+                      {String(activeAttempt.label || "").split(" · ")[0].split(" — ")[0].trim() || "This run"}
+                    </th>
+                    <th style={{ padding: "4px 6px", whiteSpace: "nowrap" }}>Change</th>
                   </tr>
                 </thead>
                 <tbody>
                   {comparisonRows.map(row => (
                     <tr key={row.key} style={{ borderTop: `1px solid ${C.border}` }}>
                       <td style={{ padding: "5px 6px", color: C.text }}>{row.label}</td>
-                      <td style={{ padding: "5px 6px", color: C.text }}>{row.baselineText}</td>
-                      <td style={{ padding: "5px 6px", color: C.text }}>{row.activeText}</td>
-                      <td style={{ padding: "5px 6px", color: C.text, fontWeight: 600 }}>{row.deltaText}</td>
+                      <td style={{ padding: "5px 6px", color: C.text, whiteSpace: "nowrap" }}>{row.baselineText}</td>
+                      <td style={{ padding: "5px 6px", color: C.text, whiteSpace: "nowrap" }}>{row.activeText}</td>
+                      <td style={{ padding: "5px 6px", color: C.text, fontWeight: 600, whiteSpace: "nowrap" }}>{row.deltaText}</td>
                     </tr>
                   ))}
                 </tbody>
