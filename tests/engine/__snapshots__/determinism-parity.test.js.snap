@@ -4,7 +4,7 @@ exports[`determinism parity — fixed-seed benchmark scenarios > ae-department (
 {
   "avgSojourn": 79.0957,
   "avgSvc": 55.6949,
-  "avgWIP": 40.536,
+  "avgWIP": 40.5434,
   "avgWait": 25.6941,
   "c_event_scans": 23010,
   "c_events_fired": 2514,
@@ -22,7 +22,7 @@ exports[`determinism parity — fixed-seed benchmark scenarios > glasgow-train-p
 {
   "avgSojourn": 3.3305,
   "avgSvc": 3.3305,
-  "avgWIP": 0.5809,
+  "avgWIP": 0.4282,
   "avgWait": 0,
   "c_event_scans": 81,
   "c_events_fired": 18,
@@ -40,7 +40,7 @@ exports[`determinism parity — fixed-seed benchmark scenarios > large-queues-st
 {
   "avgSojourn": 404.2496,
   "avgSvc": 2.4893,
-  "avgWIP": 971.5153,
+  "avgWIP": 970.916,
   "avgWait": 411.4336,
   "c_event_scans": 3148,
   "c_events_fired": 401,
@@ -76,9 +76,9 @@ exports[`determinism parity — fixed-seed benchmark scenarios > many-c-events-h
 {
   "avgSojourn": 14.7644,
   "avgSvc": 1.2261,
-  "avgWIP": 49.5838,
+  "avgWIP": 49.7368,
   "avgWait": 20.6245,
-  "c_event_scans": 6136,
+  "c_event_scans": 6146,
   "c_events_fired": 817,
   "entities_created": 881,
   "events_processed": 2511,
@@ -94,9 +94,9 @@ exports[`determinism parity — fixed-seed benchmark scenarios > many-c-events-m
 {
   "avgSojourn": 7.4855,
   "avgSvc": 1.5,
-  "avgWIP": 4.723,
+  "avgWIP": 4.9385,
   "avgWait": 5.9606,
-  "c_event_scans": 881,
+  "c_event_scans": 961,
   "c_events_fired": 291,
   "entities_created": 301,
   "events_processed": 881,
@@ -112,7 +112,7 @@ exports[`determinism parity — fixed-seed benchmark scenarios > mm1-high-util (
 {
   "avgSojourn": 8.8036,
   "avgSvc": 1.0442,
-  "avgWIP": 7.9992,
+  "avgWIP": 7.9729,
   "avgWait": 7.765,
   "c_event_scans": 1608,
   "c_events_fired": 533,
@@ -130,7 +130,7 @@ exports[`determinism parity — fixed-seed benchmark scenarios > mm1-small (seed
 {
   "avgSojourn": 2.9839,
   "avgSvc": 0.9436,
-  "avgWIP": 2.9179,
+  "avgWIP": 2.7766,
   "avgWait": 2.0665,
   "c_event_scans": 317,
   "c_events_fired": 104,
@@ -148,7 +148,7 @@ exports[`determinism parity — fixed-seed benchmark scenarios > post-office-mul
 {
   "avgSojourn": 56.5865,
   "avgSvc": 6.5677,
-  "avgWIP": 22.8997,
+  "avgWIP": 22.902,
   "avgWait": 51.2599,
   "c_event_scans": 1215,
   "c_events_fired": 265,
@@ -166,7 +166,7 @@ exports[`determinism parity — fixed-seed benchmark scenarios > queue-depth-sca
 {
   "avgSojourn": 22.7528,
   "avgSvc": 0.982,
-  "avgWIP": 22.8025,
+  "avgWIP": 22.7476,
   "avgWait": 21.4917,
   "c_event_scans": 1805,
   "c_events_fired": 595,
@@ -184,7 +184,7 @@ exports[`determinism parity — fixed-seed benchmark scenarios > queue-depth-sca
 {
   "avgSojourn": 5.1528,
   "avgSvc": 1.0042,
-  "avgWIP": 4.5887,
+  "avgWIP": 4.4794,
   "avgWait": 4.2533,
   "c_event_scans": 1471,
   "c_events_fired": 485,
@@ -202,7 +202,7 @@ exports[`determinism parity — fixed-seed benchmark scenarios > queue-depth-sca
 {
   "avgSojourn": 31.0052,
   "avgSvc": 1.0303,
-  "avgWIP": 30.4793,
+  "avgWIP": 30.4683,
   "avgWait": 29.7261,
   "c_event_scans": 1677,
   "c_events_fired": 539,
@@ -220,7 +220,7 @@ exports[`determinism parity — fixed-seed benchmark scenarios > refugee-displac
 {
   "avgSojourn": 36.8555,
   "avgSvc": 12.8006,
-  "avgWIP": 6528.01,
+  "avgWIP": 6527.8555,
   "avgWait": 33.6564,
   "c_event_scans": 528616,
   "c_events_fired": 30813,
@@ -238,7 +238,7 @@ exports[`determinism parity — fixed-seed benchmark scenarios > stadium-grouped
 {
   "avgSojourn": 1.5504,
   "avgSvc": 1.5504,
-  "avgWIP": 0.7491,
+  "avgWIP": 0.4264,
   "avgWait": 0,
   "c_event_scans": 99,
   "c_events_fired": 22,

@@ -89,7 +89,7 @@ Buffers where customer entities wait for service. Defined in `queues[]` array.
 | overflowDestination | Queue for blocked/balked entities; recursively re-checked at the destination, so overflow chains (A→B→C) are followed at runtime |
 | balkProbability | Probability (0-1) an entity declines to join, checked on every join attempt — ARRIVE, RELEASE, routing, batch/split, preemption (V21) |
 | balkCondition | Predicate object `{variable, operator, value}` checked on every join attempt, same scope as balkProbability |
-| renegeDist / renegeDistParams | Distribution sampled to auto-schedule a patience timer the moment an entity joins — no RENEGE(ctx) Bound event needs to be authored |
+| renegeDist / renegeDistParams | Distribution sampled to auto-schedule a patience timer the moment an entity joins — no RENEGE(ctx) Bound event needs to be authored. The timer covers that wait only: once the entity leaves the queue, it can't expire a later wait |
 
 ### Bound Events (B-Events)
 
@@ -265,6 +265,8 @@ Server entity types can be configured with random failures using `mtbfDist` and 
 - Use `"unit"` scope for realistic individual server unreliability
 - Use `"pool"` scope only for shared-infrastructure failures (power outage, network failure)
 - MTBF should be much larger than MTTR (typical ratios: 10:1 or higher)
+- MTBF is running time: in both scopes it is counted from the end of one repair to the next failure, so availability is about MTBF / (MTBF + MTTR)
+- A server still down when the run ends counts towards its failures and downtime
 - The engine handles warm-up correctly — failures before warm-up don't inflate post-warmup downtime statistics
 
 ### Holding a Resource Across Stages
@@ -561,7 +563,7 @@ Each study has a **Study name**, an **Objective** KPI and a **Direction** (minim
 | balked | Count of entities declining to join a queue on arrival (never entered) | Undersized capacity or an aggressive balk condition/probability | Adequate capacity or a lenient/absent balk rule |
 | totalCost | Cumulative cost from COST macro | High operational cost | Low cost (may indicate under-investment) |
 | costPerServed | totalCost / served | High cost per unit served | Efficient cost utilisation |
-| avgWIP | Time-average work-in-progress (Little's Law integral) | High inventory or queue buildup | Lean operation |
+| avgWIP | Time-average number of entities in the system, waiting or in service (Little's Law integral) | High inventory or queue buildup | Lean operation |
 | servedQuantity | Sum of the quantity attribute over served entities (only when a type sets `quantityAttr`) | High volume delivered | Low volume delivered |
 | quantityInSystem | Sum of the quantity attribute over entities still waiting or in service at the end | Large volume stuck in the system | Little left in progress |
 

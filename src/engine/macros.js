@@ -12,6 +12,7 @@
 
 import { sampleAttrs } from "./distributions.js";
 import { evaluatePredicate } from "./conditions.js";
+import { isMeaningfulRoutingBranch } from "../model/conditionFormat.js";
 import { PREEMPT_ASSIGN_PATTERN, applyPreemptAssign } from "./preemptAssign.js";
 import { claimServerForEntity, releaseServerClaim, clearWaitingState, selectWaiting, listWaiting, preemptCustomer, repairServers, attemptQueueJoin, indexRemove, indexAdd, noteQueueJoin, indexRemoveServer, indexBucket, indexTrackEntity, indexUntrackEntity, findEntityById, flushRetiredServerStats, noteShiftCompletion, selectVictimServer, noteServiceInterrupted, setOutcome, beginTurnaround, endTurnaround, isCarriedClaim, consumeLostClaim, noteServerClaim, mayHoldOtherServers, markTerminal, setServerStatus } from "./entities.js";
 
@@ -212,7 +213,7 @@ function normName(value) {
  * @param {Record<string, any>} ctx
  * @param {string} serverTypeName
  */
-function retireIdleExcessServers(ctx, serverTypeName) {
+export function retireIdleExcessServers(ctx, serverTypeName) {
   const key = normName(serverTypeName);
   const desired = ctx.state?.__desiredServerCapacity?.[key];
   if (!Number.isInteger(desired)) return 0;
@@ -376,7 +377,24 @@ function finishServiceForPair(cust, srv, ctx, { felRef = null, endedBy = "COMPLE
   for (const auxSrv of auxiliaryBusy) {
     releaseServerClaim(null, auxSrv, clock);
     if (!beginTurnaround(auxSrv, ctx)) msgs.push(`Server #${auxSrv.id} (${auxSrv.type}) → idle (COSEIZE release)`);
+    retireIdleExcessServers(ctx, auxSrv.type);
   }
+}
+
+// RELEASE with no target queue, on an event with routing, puts the entity back
+// in its old queue only until that same event's routing picks the real one. That
+// provisional join must not apply the old queue's balking, capacity or patience:
+// a full or balking source queue threw away entities it had already served.
+/**
+ * @param {string|null} targetQueue
+ * @param {Record<string, any>|null|undefined} felRef
+ */
+function releaseJoinOptions(targetQueue, felRef) {
+  const routed = !targetQueue && (
+    (Array.isArray(felRef?.routing) && felRef.routing.some(isMeaningfulRoutingBranch))
+    || (Array.isArray(felRef?.probabilisticRouting) && felRef.probabilisticRouting.length > 0)
+  );
+  return routed ? { skipBalk: true, skipCapacity: true, skipRenege: true } : {};
 }
 
 // Every server, in roster order: the index's server list when there is one
@@ -582,10 +600,12 @@ export const MACROS = [
           containerAmount = evalEntityExpr(rawContainerAmount, { state, clock, entity: cust });
           if (isNaN(containerAmount) || containerAmount <= 0) {
             msgs.push(`ASSIGN(${cType},${sType}): container amount (${rawContainerAmount}) must be a positive number`);
+            ctx.markNoOp?.();
             return;
           }
           if (state[key] < containerAmount) {
             msgs.push(`ASSIGN(${cType},${sType}): container '${containerName}' guard failed — level ${state[key].toFixed(4)} < ${containerAmount}`);
+            ctx.markNoOp?.();
             return;
           }
         }
@@ -693,6 +713,7 @@ export const MACROS = [
         ctx._delayedCustIds = delayedIds;
       } else {
         msgs.push(`DELAY(${queueToken}): no entity waiting`);
+        ctx.markNoOp?.();
       }
     },
   },
@@ -863,7 +884,7 @@ export const MACROS = [
         noteShiftCompletion(srv);
         releaseServerClaim(cust, srv, clock);
         const inTurnaround = beginTurnaround(srv, ctx) > 0;
-        const joined = attemptQueueJoin(cust, destQueue, clock, ctx);
+        const joined = attemptQueueJoin(cust, destQueue, clock, ctx, releaseJoinOptions(targetQueue, felRef));
         const retired = retireIdleExcessServers(ctx, srv.type);
         if (joined) {
           msgs.push(`#${cust.id} released → waiting [queue: ${cust.queue}, stage ${cust.stages.length} done, srv #${srv.id} ${inTurnaround ? "in turnaround" : "idle"}]`);
@@ -880,7 +901,7 @@ export const MACROS = [
         cust.lastStageStart = clock;
         const destQueue = targetQueue || cust.lastQueue || cust.queue;
         delete cust.serviceStart;
-        if (attemptQueueJoin(cust, destQueue, clock, ctx)) {
+        if (attemptQueueJoin(cust, destQueue, clock, ctx, releaseJoinOptions(targetQueue, felRef))) {
           msgs.push(`#${cust.id} released → waiting [queue: ${cust.queue}] — its ${srvType} was lost earlier, nothing to free`);
         }
       } else {
@@ -960,7 +981,7 @@ export const MACROS = [
         beginTurnaround(srv, ctx);
         retired += retireIdleExcessServers(ctx, srv.type);
       }
-      const joined = attemptQueueJoin(cust, destQueue, clock, ctx);
+      const joined = attemptQueueJoin(cust, destQueue, clock, ctx, releaseJoinOptions(targetQueue, felRef));
       if (joined) {
         msgs.push(`#${cust.id} released [${claimedServers.map(s => `#${s.id} (${s.type})`).join(", ")}] → waiting [queue: ${cust.queue}, stage ${cust.stages.length} done]`);
       }
@@ -1034,17 +1055,20 @@ export const MACROS = [
         const attrName = attrMatch[1];
         if (candidates.length === 0) {
           msgs.push(`BATCH(${queueName},${batchSizeArg}): no waiting entities to read attribute from`);
+          ctx.markNoOp?.();
           return;
         }
         const firstEntity = candidates[0];
         const attrValue = firstEntity.attrs?.[attrName];
         if (attrValue == null) {
           msgs.push(`BATCH(${queueName},${batchSizeArg}): entity has no '${attrName}' attribute`);
+          ctx.markNoOp?.();
           return;
         }
         batchSize = parseInt(attrValue, 10);
         if (!Number.isInteger(batchSize) || batchSize < 1) {
           msgs.push(`BATCH(${queueName},${batchSizeArg}): invalid batch size '${attrValue}' (must be integer >= 1)`);
+          ctx.markNoOp?.();
           return;
         }
       } else {
@@ -1057,6 +1081,7 @@ export const MACROS = [
 
       if (candidates.length < batchSize) {
         msgs.push(`BATCH(${queueName},${batchSize}): only ${candidates.length} waiting — insufficient`);
+        ctx.markNoOp?.();
         return;
       }
 
@@ -1233,6 +1258,7 @@ export const MACROS = [
       }
       if (state[key] < amount) {
         msgs.push(`DRAIN(${cName},${amount}): guard failed — level ${state[key].toFixed(4)} < ${amount}`);
+        ctx.markNoOp?.();
         return;
       }
       flushContainerIntegral(state, clock, cName);
@@ -1704,6 +1730,7 @@ export const MACROS = [
       if (!cust) {
         const typeList = serverDefs.map(d => d.skill ? `${d.type}[${d.skill}]` : d.type).join(', ');
         msgs.push(`COSEIZE(${queueName}, ${typeList}): no waiting customer in "${queueName}"`);
+        ctx.markNoOp?.();
         return;
       }
 
@@ -1720,6 +1747,7 @@ export const MACROS = [
         if (matched.length < def.qty) {
           const typeLabel = def.skill ? `${def.type}[${def.skill}]` : def.type;
           msgs.push(`COSEIZE(${queueName}, ...): only ${matched.length} idle ${typeLabel} (need ${def.qty})`);
+          ctx.markNoOp?.();
           return;
         }
         idleServersByType[def.type] = matched.slice(0, def.qty);
@@ -1840,6 +1868,7 @@ export const MACROS = [
       if (!entityA || !entityB) {
         const reason = predicateError ? `predicate error: ${predicateError}` : compatPredicate ? "no compatible pair" : "";
         msgs.push(`MATCH(${typeA},${queueA},${typeB},${queueB},${targetQueue}): no match — A=${candidatesA.length} B=${candidatesB.length}${reason ? ` (${reason})` : ""}`);
+        ctx.markNoOp?.();
         return;
       }
 
@@ -2027,6 +2056,20 @@ export const MACROS = [
 ];
 
 /**
+ * The N in VAR+=N / VAR-=N: a number, or an expression over state variables and
+ * clock (`total += batchSize`), which used to turn VAR into NaN.
+ * @param {string} text
+ * @param {Record<string, any>} state
+ * @param {number} clock
+ */
+function scalarAmount(text, state, clock) {
+  const literal = parseFloat(text);
+  if (Number.isFinite(literal) && Number.isFinite(Number(text))) return literal;
+  const value = Number(evalEntityExpr(text, { state, clock, entity: null }));
+  return Number.isFinite(value) ? value : literal;
+}
+
+/**
  * Apply a single scalar effect part (VAR++, VAR--, VAR+=N, VAR=val).
  * Returns true if handled.
  * @param {string} part
@@ -2055,13 +2098,13 @@ export function applyScalar(part, state, clock, recordChange) {
   }
   if (r3) {
     const from = state[r3[1]];
-    state[r3[1]] = (Number(state[r3[1]]) || 0) + parseFloat(r3[2]);
+    state[r3[1]] = (Number(state[r3[1]]) || 0) + scalarAmount(r3[2], state, clock);
     recordChange?.(r3[1], from, state[r3[1]]);
     return true;
   }
   if (r4) {
     const from = state[r4[1]];
-    state[r4[1]] = (Number(state[r4[1]]) || 0) - parseFloat(r4[2]);
+    state[r4[1]] = (Number(state[r4[1]]) || 0) - scalarAmount(r4[2], state, clock);
     recordChange?.(r4[1], from, state[r4[1]]);
     return true;
   }

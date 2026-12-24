@@ -1,11 +1,12 @@
 # simmodlr — Model Schema Reference for LLM Generation
 
-**Version:** 2.11.0
-**Date:** 2026-11-29
+**Version:** 2.11.1
+**Date:** 2026-12-24
 **Sprint baseline:** Sprint 99
 
 | Version | Date | Sprint | Changes |
 |---------|------|--------|---------|
+| v2.11.1 | 2026-12-24 | Engine review | Behaviour fixes, no new fields. MTBF runs from the end of each repair in `pool` scope too. A queue's `renegeDist` timer covers only the wait it was set for. `RELEASE(Server)` followed by `routing[]`/`probabilisticRouting[]` no longer applies the old queue's balking or capacity. A completion B-event left at `scheduledTime: "9999"` never fires on its own. `VAR += x` accepts a state variable. |
 | v2.11.0 | 2026-11-29 | AI collaborator notes | Added **Step 6 — Leave context for collaborators** to the MANDATORY GENERATION PROTOCOL: AI authors maintain the top-level `notes` string for collaborator handover (purpose and scope, assumptions and sources, changes and reasons, checks actually performed, limitations and open questions), preserving existing notes and appending concise handovers. Added `notes` to the §1 top-level field list and example JSON. Clarified §12.2 response-envelope `notes` is reply guidance, distinct from the persisted model `notes`. |
 | v2.10.0 | 2026-10-15 | Preemption (Sprint 99) | **Interrupted service is correct for every model:** when PREEMPT, FAIL, an MTBF breakdown or a shift close interrupts service, the entity's original completion B-event never fires (none of its effects run, it is not counted as a firing); the entity resumes with exactly its remaining time for every service distribution; service received before the interruption counts as service, not wait. **New `ASSIGN(QueueName, ServerType, PREEMPT[, Criterion][, Policy][, MAX:n][, MINSERVICE:t])` (§6):** preempt-and-assign — the preferred way to model preemptive priority; no counter or gating C-event. New worked pattern "Preemptive priority" (§12). New warning **V81**. New TOP LLM MISTAKES #29. |
 | v2.9.0 | 2026-10-13 | Weighted service-mix authoring | Added a worked example "Weighted service-type mix (single stream + per-class C-events)" (in the worked-examples area, after the acuity-splitting pattern) — a Post Office with ONE arrival stream and three service types at 40/30/30 drawn from a `Categorical` entity attribute, served by one shared clerk pool via per-class C-events that each select their class with `entityFilter`. Clarified that a `Categorical` entity attribute must have a non-empty `distParams.options` (V5 — an empty/missing array is blocking and samples every entity to `null`) and can never supply a service duration. Clarifies that one `ARRIVE` stream per class is correct only when the arrival *patterns* themselves differ per class (different distribution shape, scheduled vs random, time-varying, or externally triggered); classes that differ only by Poisson rate merge into one stream. Mirrored as model-builder FATAL ERROR #24. |

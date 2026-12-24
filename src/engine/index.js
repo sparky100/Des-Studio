@@ -15,7 +15,7 @@ import { buildTraceFromLog } from "../simulation/traceCollector.js";
 import { makeHelpers, createServerEntities, releaseServerClaim, clearWaitingState, markEntityWaiting, preemptCustomer, repairServers, pruneTerminalEntities, createQueueIndex, indexBucket, indexJoinCount, indexTrackEntity, indexUntrackEntity, findEntityById, endTurnaround, turnaroundSpecFor, isCarriedClaim, isInSystem, setServerStatus, serverCountsOfType, serversOfType } from "./entities.js";
 import { compilePredicate, getPredicateDependencies } from "./conditions.js";
 import { fireBEvent, fireCEvent, applyShiftChange } from "./phases.js";
-import { setStageRecordSink } from "./macros.js";
+import { setStageRecordSink, retireIdleExcessServers } from "./macros.js";
 import { makeSingleRunProgress } from "./progress-contract.js";
 import { nullRegistry }                        from "./adapters/index.js";
 import { expandWeeklyPatternToEvents, getPatternInitialCapacity, buildShiftPeriodLabels, resolveSchedulePattern, compileArrivalRatePeriods } from "./schedule-pattern.js";
@@ -1010,6 +1010,18 @@ export function buildEngine(model, seed, warmupPeriod = 0, maxSimTime = null, te
   const bEventImpactTemplates = enableFilteredPhaseC
     ? new Map((runtimeModel.bEvents || []).map((/** @type {any} */ event) => [event.id, compileEventImpactTemplate(event)]))
     : null;
+  // What actually changed since the last look, as recorded by the queue index.
+  if (enableFilteredPhaseC) queueIndex.touched = { queues: new Set(), resources: new Set(), builtins: new Set() };
+  const takeTouched = (/** @type {DirtySet} */ dirty) => {
+    const touched = queueIndex.touched;
+    if (!touched) return;
+    for (const q of touched.queues) dirty.queues.add(q);
+    for (const r of touched.resources) dirty.resources.add(r);
+    for (const b of touched.builtins) dirty.builtins.add(b);
+    touched.queues.clear();
+    touched.resources.clear();
+    touched.builtins.clear();
+  };
   const compiledTerminationCondition = terminationCondition ? compilePredicate(terminationCondition) : null;
   /** @type {Record<string, any>} */
   const predicateState = {
@@ -1344,7 +1356,21 @@ export function buildEngine(model, seed, warmupPeriod = 0, maxSimTime = null, te
   // G11 — WIP time-average tracking (Little's Law: avgWIP = ∫ WIP dt / T)
   let _wipIntegral = 0;
   let _lastWipSnapTime = 0;
+  // Called as the clock reaches an event, before that event changes anything:
+  // the count so far is the one that held since the previous event.
+  const accountWip = () => {
+    const dt = clock - _lastWipSnapTime;
+    if (dt > 0) _wipIntegral += queueIndex.inSystem * dt;
+    _lastWipSnapTime = clock;
+  };
 
+  // "9999" is the editors' and schema docs' placeholder time for a B-event that
+  // another event schedules (service completions, patience timers).
+  /** @type {Set<any>} */
+  const scheduledByOthers = new Set([
+    ...(runtimeModel.cEvents || []).flatMap((/** @type {any} */ c) => (c.cSchedules || []).map((/** @type {any} */ s) => s.eventId)),
+    ...(runtimeModel.bEvents || []).flatMap((/** @type {any} */ b) => (b.schedules || []).map((/** @type {any} */ s) => s.eventId).filter((/** @type {any} */ id) => id !== b.id)),
+  ]);
   /** @type {Record<string, any>[]} */
   let fel = (runtimeModel.bEvents || [])
     .map((/** @type {any} */ ev) => {
@@ -1384,6 +1410,7 @@ export function buildEngine(model, seed, warmupPeriod = 0, maxSimTime = null, te
       return {
         ...ev,
         scheduledTime,
+        ...(scheduledTime === 9999 && scheduledByOthers.has(ev.id) ? { _isPlaceholder: true } : {}),
         ...(_scheduleRowAttrs !== undefined ? {
           _scheduleRowAttrs,
           // rows[0] entity is planned for scheduledTime; set so ARRIVE() stores _plannedTime
@@ -1564,6 +1591,7 @@ const cycleLog = [];
     if (maxSimTime !== null && nextTime > maxSimTime) {
       accountStarvation(clock, maxSimTime);
       clock = maxSimTime;
+      accountWip();
       _terminationConditionMet = true;
       const msg = `Run limit reached (t=${maxSimTime.toFixed(3)}) — simulation complete`;
       log.push(_trace("END", { message: msg }));
@@ -1572,6 +1600,7 @@ const cycleLog = [];
 
     accountStarvation(clock, nextTime);
     clock = nextTime;
+    accountWip();
 
     // Condition-based termination check
     {
@@ -1590,6 +1619,9 @@ const cycleLog = [];
     // Phase B — fire all due events
     fel.splice(0, dueCount);
     let phaseCDirty = enableFilteredPhaseC ? createDirtySet() : null;
+    // Conditions true from the start haven't been evaluated yet, and warm-up
+    // can reset any state variable.
+    if (phaseCDirty && (_cycleCount === 1 || due.some(ev => ev.type === "WARMUP"))) phaseCDirty.all = true;
 
     for (const ev of due) {
       _runtimeMetrics.eventsProcessed++;
@@ -1776,6 +1808,8 @@ const cycleLog = [];
           endTurnaround(srv, clock);
           setServerStatus(srv, "idle");
           srv._starvationStart = clock;
+          // Capacity may have dropped while this server was away.
+          retireIdleExcessServers(makeCtx(), srv.type);
           if (enableFilteredPhaseC) markDirtyResource(/** @type {DirtySet} */ (phaseCDirty), srv.type);
         }
         if (collectTrace) {
@@ -1798,6 +1832,7 @@ const cycleLog = [];
           );
           if (srv) {
             repairServers([srv], clock);
+            retireIdleExcessServers(makeCtx(), srv.type);
             const et = (runtimeModel.entityTypes || []).find((/** @type {any} */ et) => et.role === "server" && String(et.name || "").trim().toLowerCase() === key);
             if (et && (et.mtbfDist || et.failureDist) && (et.mtbfDistParams || et.failureDistParams)) {
               const nextFailTime = clock + sample(
@@ -1833,6 +1868,7 @@ const cycleLog = [];
             e.role === "server" && e.type.trim().toLowerCase() === key && e.status === "failed"
           );
           const repairedCount = repairServers(failedServers, clock);
+          if (repairedCount) retireIdleExcessServers(makeCtx(), sType);
           if (collectTrace) {
             const msg = `REPAIR: ${repairedCount} ${sType} server(s) restored at t=${clock.toFixed(3)}`;
             cycleLog.push({ phase: "B", time: clock, message: msg });
@@ -1880,6 +1916,7 @@ const cycleLog = [];
     let cFired = true, cPass = 0;
     while (cFired && cPass < maxCPasses) {
       cFired = false; cPass++;
+      if (phaseCDirty) takeTouched(phaseCDirty);
       const h = makeHelpers(entities, runtimeModel, queueIndex);
       const predicateCtx = usePredicateState(h);
       const queueWaitingCache = enableFilteredPhaseC ? new Map() : null;
@@ -2151,42 +2188,36 @@ const cycleLog = [];
       }
     }
 
-    // G11 — WIP time-average: integrate WIP count over time
-    const dt = clock - _lastWipSnapTime;
-    if (dt > 0) {
+    if (verifyInSystemCounter) {
       // Exact running count kept by the queue index (see isInSystem in entities.js).
       const wipCount = queueIndex.inSystem;
-      if (verifyInSystemCounter) {
-        let scanned = 0;
-        for (const e of entities) if (isInSystem(e)) scanned++;
-        if (scanned !== wipCount || (wipThisCycle != null && wipThisCycle !== wipCount)) {
-          throw new Error(`in-system counter drift at t=${clock}: counter ${wipCount}, scan ${scanned}, sample ${wipThisCycle}`);
-        }
-        /** @type {Map<string, Record<string, any>>} */
-        const scannedByType = new Map();
-        for (const e of queueIndex.servers) {
-          const key = e.type.trim().toLowerCase();
-          if (!scannedByType.has(key)) scannedByType.set(key, { type: e.type, idle: 0, busy: 0, snapIdle: 0, snapBusy: 0, snapFailed: 0, total: 0 });
-          const c = /** @type {Record<string, any>} */ (scannedByType.get(key));
-          c.total++;
-          if (e.status === "idle") c.snapIdle++;
-          else if (e.status === "busy" || e.status === "serving" || e.status === "turnaround") c.snapBusy++;
-          else if (e.status === "failed") c.snapFailed++;
-          if (e._suspended) continue;
-          if (e.status === "idle") c.idle++;
-          else if (e.status === "busy" || e.status === "serving") c.busy++;
-        }
-        for (const c of scannedByType.values()) {
-          const counts = /** @type {Record<string, any>} */ (serverCountsOfType(queueIndex, c.type));
-          for (const field of ["idle", "busy", "snapIdle", "snapBusy", "snapFailed", "total"]) {
-            if (counts[field] !== c[field]) {
-              throw new Error(`server count drift for ${c.type} at t=${clock}: ${field} ${counts[field]}/${c[field]}`);
-            }
+      let scanned = 0;
+      for (const e of entities) if (isInSystem(e)) scanned++;
+      if (scanned !== wipCount || (wipThisCycle != null && wipThisCycle !== wipCount)) {
+        throw new Error(`in-system counter drift at t=${clock}: counter ${wipCount}, scan ${scanned}, sample ${wipThisCycle}`);
+      }
+      /** @type {Map<string, Record<string, any>>} */
+      const scannedByType = new Map();
+      for (const e of queueIndex.servers) {
+        const key = e.type.trim().toLowerCase();
+        if (!scannedByType.has(key)) scannedByType.set(key, { type: e.type, idle: 0, busy: 0, snapIdle: 0, snapBusy: 0, snapFailed: 0, total: 0 });
+        const c = /** @type {Record<string, any>} */ (scannedByType.get(key));
+        c.total++;
+        if (e.status === "idle") c.snapIdle++;
+        else if (e.status === "busy" || e.status === "serving" || e.status === "turnaround") c.snapBusy++;
+        else if (e.status === "failed") c.snapFailed++;
+        if (e._suspended) continue;
+        if (e.status === "idle") c.idle++;
+        else if (e.status === "busy" || e.status === "serving") c.busy++;
+      }
+      for (const c of scannedByType.values()) {
+        const counts = /** @type {Record<string, any>} */ (serverCountsOfType(queueIndex, c.type));
+        for (const field of ["idle", "busy", "snapIdle", "snapBusy", "snapFailed", "total"]) {
+          if (counts[field] !== c[field]) {
+            throw new Error(`server count drift for ${c.type} at t=${clock}: ${field} ${counts[field]}/${c[field]}`);
           }
         }
       }
-      _wipIntegral += wipCount * dt;
-      _lastWipSnapTime = clock;
     }
 
     if (_cycleCount >= maxCycles) {
@@ -2601,8 +2632,11 @@ const cycleLog = [];
       );
       if (turnaroundTime > 0) perResource[srv.type].turnaroundTimeSum = (perResource[srv.type].turnaroundTimeSum || 0) + turnaroundTime;
       if (srv._turnaroundCount) perResource[srv.type].turnaroundCount = (perResource[srv.type].turnaroundCount || 0) + srv._turnaroundCount;
-      perResource[srv.type].downtimeSum  += srv._totalDowntime || 0;
-      perResource[srv.type].failureCount += srv._failureCount  || 0;
+      // A server still down at the end counts too; repairServers only books a
+      // failure once it is repaired.
+      const stillDown = srv.status === "failed" && srv._failedAt != null;
+      perResource[srv.type].downtimeSum  += (srv._totalDowntime || 0) + (stillDown ? Math.max(0, clock - srv._failedAt) : 0);
+      perResource[srv.type].failureCount += (srv._failureCount  || 0) + (stillDown ? 1 : 0);
 
       // Per-skill busy time accumulation
       if (srv._skillBusyTime) {
