@@ -296,35 +296,36 @@ describe('G04 — Resource Breakdowns / Failures', () => {
   });
 
   test('perResource reports failureCount/totalDowntime/availability for fixed MTBF/MTTR', () => {
-    // mtbf=8, mttr=3 (fixed) over maxSimTime=20: failures at 8 & 16, repairs at 11 & 19.
+    // mtbf=8, mttr=3 (fixed) over maxSimTime=25: the 8 runs from each repair, so
+    // failures at 8 & 19, repairs at 11 & 22.
     const model = makeFactoryModel();
-    const engine = buildEngine(model, 42, 0, 20);
+    const engine = buildEngine(model, 42, 0, 25);
     const result = engine.runAll();
 
     const machine = result.summary.perResource.Machine;
     expect(machine.failureCount).toBe(2);
     expect(machine.totalDowntime).toBeCloseTo(6, 4);
-    expect(machine.availability).toBeCloseTo(1 - 6 / 20, 4);
+    expect(machine.availability).toBeCloseTo(1 - 6 / 25, 4);
     expect(machine.meanDowntimePerFailure).toBeCloseTo(3, 4);
   });
 
   test('Failures before warmup completes are excluded from perResource stats', () => {
     // First failure/repair cycle (8 -> 11) finishes before warmupPeriod=12, so it's
-    // wiped by the warmup reset. Two more full cycles (16->19, 24->27) land after
-    // warmup and within maxSimTime=28, so only those should be counted.
+    // wiped by the warmup reset. Two more full cycles (19->22, 30->33) land after
+    // warmup and within maxSimTime=36, so only those should be counted.
     const model = makeFactoryModel();
-    const engine = buildEngine(model, 42, 12, 28);
+    const engine = buildEngine(model, 42, 12, 36);
     const result = engine.runAll();
 
     const machine = result.summary.perResource.Machine;
     expect(machine.failureCount).toBe(2);
     expect(machine.totalDowntime).toBeCloseTo(6, 4);
-    expect(machine.availability).toBeCloseTo(1 - 6 / 16, 4);
+    expect(machine.availability).toBeCloseTo(1 - 6 / 24, 4);
   });
 
   test('makeBatchResult averages failureCount/totalDowntime/availability across replications (mean, not sum)', () => {
     const model = makeFactoryModel();
-    const result1 = buildEngine(model, 1, 0, 20).runAll();   // 2 failures, 6 downtime (fixed dist, seed-independent)
+    const result1 = buildEngine(model, 1, 0, 25).runAll();   // 2 failures, 6 downtime (fixed dist, seed-independent)
     const result2 = buildEngine(model, 2, 0, 16).runAll();   // 1 failure (at t=8, repaired at t=11), 3 downtime
 
     const machine1 = result1.summary.perResource.Machine;

@@ -562,7 +562,10 @@ function makeFailureEvents(model, rng, streamRegistry) {
           scheduledTime: repairTime,
           failureScope: "pool",
         });
-        t += sample(mtbfDist, mtbfParams, rng, null, { streamName: `mtbf:${serverName}`, streamRegistry });
+        // MTBF is operating time between failures, so it runs from the end of
+        // the repair (as unit scope does at REPAIR) — not from the previous
+        // failure's start, which let a pool fail again while still down.
+        t = repairTime + sample(mtbfDist, mtbfParams, rng, null, { streamName: `mtbf:${serverName}`, streamRegistry });
         count++;
       }
     } else {
