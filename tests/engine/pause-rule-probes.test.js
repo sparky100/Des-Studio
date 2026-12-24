@@ -140,3 +140,54 @@ describe("join counts with routing", () => {
     expect(engine.getQueueJoins("ICU Queue")).toBe(1);
   });
 });
+
+describe("pause rules — edge cases", () => {
+  const fakeEngine = (state) => ({
+    getClock: () => state.clock,
+    getQueueDepth: () => state.depth,
+    getQueueJoins: () => state.joins,
+  });
+
+  test("a rule naming a queue that no longer exists never fires and does not throw", () => {
+    const state = { clock: 0, depth: 0, joins: 0 };
+    const w = createPauseWatcher([{ id: "r", kind: "depth", queue: "Gone", count: 1, enabled: true }], fakeEngine(state));
+    expect(w.check()).toBeNull();
+  });
+
+  test("a disabled or incomplete rule is not watched", () => {
+    const state = { clock: 0, depth: 0, joins: 0 };
+    const w = createPauseWatcher([
+      { id: "a", kind: "time", time: "5", enabled: false },
+      { id: "b", kind: "depth", queue: "", count: 3, enabled: true },
+      { id: "c", kind: "time", time: "", enabled: true },
+    ], fakeEngine(state));
+    expect(w.size).toBe(0);
+  });
+
+  test("a time rule fires once, when the clock crosses it, and not again", () => {
+    const state = { clock: 0, depth: 0, joins: 0 };
+    const w = createPauseWatcher([{ id: "t", kind: "time", time: "5", enabled: true }], fakeEngine(state));
+    state.clock = 4; expect(w.check()).toBeNull();
+    state.clock = 5.5; expect(w.check()?.message).toMatch(/simulation time reached 5/);
+    state.clock = 9; expect(w.check()).toBeNull();
+  });
+
+  test("a depth rule already true at start waits for the next upward crossing", () => {
+    const state = { clock: 0, depth: 6, joins: 0 };
+    const w = createPauseWatcher([{ id: "d", kind: "depth", queue: "Q", count: 5, enabled: true }], fakeEngine(state));
+    state.depth = 7; expect(w.check()).toBeNull();
+    state.depth = 2; expect(w.check()).toBeNull();
+    state.depth = 5; expect(w.check()?.value).toBe(5);
+  });
+
+  test("when two rules fire on the same step the first wins but both baselines move on", () => {
+    const state = { clock: 0, depth: 0, joins: 0 };
+    const w = createPauseWatcher([
+      { id: "e", kind: "enter", queue: "Q", enabled: true },
+      { id: "t", kind: "time", time: "1", enabled: true },
+    ], fakeEngine(state));
+    state.clock = 2; state.joins = 1;
+    expect(w.check()?.rule.id).toBe("e");
+    expect(w.check()).toBeNull();
+  });
+});
