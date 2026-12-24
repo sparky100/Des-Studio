@@ -87,10 +87,79 @@ const T_CRITICAL_95 = {
   30: 2.042,
 };
 
+/**
+ * Regularised incomplete beta I_x(a, b) via Lentz's continued fraction
+ * (Numerical Recipes betacf). Deterministic, no randomness.
+ * @param {number} x
+ * @param {number} a
+ * @param {number} b
+ */
+function regIncBeta(x, a, b) {
+  if (x <= 0) return 0;
+  if (x >= 1) return 1;
+  const lgamma = (/** @type {number} */ z) => {
+    const c = [76.18009172946, -86.50532032942, 24.01409824083, -1.2317395724502, 0.001208650973866179, -0.000005395239385];
+    let y = z, tmp = z + 5.5;
+    tmp -= (z + 0.5) * Math.log(tmp);
+    let ser = 1.000000000190015;
+    for (let j = 0; j < 6; j++) ser += c[j] / ++y;
+    return -tmp + Math.log(2.506628274631 * ser / z);
+  };
+  const lnBeta = lgamma(a + b) - lgamma(a) - lgamma(b) + a * Math.log(x) + b * Math.log(1 - x);
+  const front = Math.exp(lnBeta);
+  const cf = (/** @type {number} */ xx, /** @type {number} */ aa, /** @type {number} */ bb) => {
+    const TINY = 1e-300;
+    const qab = aa + bb, qap = aa + 1, qam = aa - 1;
+    let c = 1, d = 1 - qab * xx / qap;
+    if (Math.abs(d) < TINY) d = TINY;
+    d = 1 / d;
+    let h = d;
+    for (let m = 1; m <= 300; m++) {
+      const m2 = 2 * m;
+      let aaN = m * (bb - m) * xx / ((qam + m2) * (aa + m2));
+      d = 1 + aaN * d; if (Math.abs(d) < TINY) d = TINY;
+      c = 1 + aaN / c; if (Math.abs(c) < TINY) c = TINY;
+      d = 1 / d; h *= d * c;
+      aaN = -(aa + m) * (qab + m) * xx / ((aa + m2) * (qap + m2));
+      d = 1 + aaN * d; if (Math.abs(d) < TINY) d = TINY;
+      c = 1 + aaN / c; if (Math.abs(c) < TINY) c = TINY;
+      d = 1 / d;
+      const del = d * c;
+      h *= del;
+      if (Math.abs(del - 1) < 1e-14) break;
+    }
+    return h;
+  };
+  return x < (a + 1) / (a + b + 2)
+    ? front * cf(x, a, b) / a
+    : 1 - front * cf(1 - x, b, a) / b;
+}
+
+/**
+ * Exact two-sided Student-t critical value: the t with P(|T| > t) = alpha at
+ * `df` degrees of freedom (bisection on the incomplete-beta tail).
+ * @param {number} df
+ * @param {number} alpha two-sided tail probability, 0 < alpha < 1
+ */
+export function tCriticalTwoSided(df, alpha) {
+  if (!(df > 0) || !(alpha > 0) || alpha >= 1) return NaN;
+  const tail = (/** @type {number} */ t) => regIncBeta(df / (df + t * t), df / 2, 0.5);
+  let lo = 0, hi = 1;
+  while (tail(hi) > alpha && hi < 1e12) hi *= 2;
+  for (let i = 0; i < 200; i++) {
+    const mid = (lo + hi) / 2;
+    if (tail(mid) > alpha) lo = mid; else hi = mid;
+  }
+  return (lo + hi) / 2;
+}
+
 /** @param {number} df */
 export function tCritical95(df) {
   const rounded = Math.floor(df);
-  return T_CRITICAL_95[rounded] || 1.96;
+  if (T_CRITICAL_95[rounded]) return T_CRITICAL_95[rounded];
+  // Beyond the table (df > 30) the normal 1.96 understates the critical value
+  // (e.g. 2.040 at df = 31), narrowing every CI built from 32+ replications.
+  return rounded > 30 ? tCriticalTwoSided(rounded, 0.05) : 1.96;
 }
 
 /** @param {any[]} [values] */
@@ -515,7 +584,7 @@ export function bonferroniCI(comparisons = [], alpha = 0.05) {
     // For alpha=0.05 -> alpha/m, use a simple lookup-based adjustment.
     const df = c.n - 1;
     const baseT = tCritical95(df);
-    const correctedT = tCriticalBonferroni(df, m);
+    const correctedT = tCriticalBonferroni(df, m, alpha);
 
     // Compute the corrected half-width
     const bonferroniHalfWidth = c.halfWidth * (correctedT / baseT);
@@ -526,7 +595,6 @@ export function bonferroniCI(comparisons = [], alpha = 0.05) {
     const significant95 = lower95 > 0 || upper95 < 0;
 
     // 99% family-wise: use alpha = 0.01 / m
-    const alpha99 = 0.01 / m;
     const correctedT99 = tCriticalBonferroni(df, m, 0.01);
     const halfWidth99 = c.halfWidth * (correctedT99 / baseT);
     const lower99 = c.meanDiff - halfWidth99;
@@ -546,35 +614,18 @@ export function bonferroniCI(comparisons = [], alpha = 0.05) {
 }
 
 /**
- * Approximate t-critical value with Bonferroni correction.
+ * Exact t-critical value with Bonferroni correction: corrected alpha = alpha / m.
  *
- * For m comparisons, the corrected alpha = alpha/m.
- * We scale the base t-critical value using a conservative multiplier:
- *   multiplier = 1 + 0.5 * log2(m)
- * This approximates the inflation of the critical value for small-to-moderate m
- * and avoids requiring a full inverse-t distribution.
- *
- * @param {number} df - degrees of freedom
- * @param {number} m - number of comparisons
- * @param {number} [alpha=0.05] - uncorrected alpha
- * @returns {number} Bonferroni-corrected t-critical value
- */
-/**
  * @param {number} df
  * @param {number} m
  * @param {number} [alpha]
  */
 function tCriticalBonferroni(df, m, alpha = 0.05) {
-  const baseT = tCritical95(df); // base for alpha=0.05
-  if (m <= 1) return baseT;
-
-  // Scale factor: approximately sqrt( -log2(alpha/m) / -log2(alpha) )
-  // For alpha=0.05, this gives a multiplier of ~sqrt(log2(20*m)/log2(20))
-  const targetAlpha = alpha / m;
-  const ratio = Math.log(targetAlpha) / Math.log(alpha);
-  const multiplier = Math.sqrt(ratio);
-
-  return baseT * Math.max(1, multiplier);
+  // Exact Student-t quantile at the Bonferroni-corrected level alpha / m.
+  // (The previous sqrt-log "multiplier" was scaled from the 95% value even
+  // for alpha = 0.01, so the 99% interval was barely wider than the 95% one
+  // and "significant at 99%" was reported far too easily.)
+  return tCriticalTwoSided(df, alpha / Math.max(1, m));
 }
 
 /**
