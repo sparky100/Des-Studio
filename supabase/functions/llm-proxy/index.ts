@@ -542,11 +542,18 @@ export function isBlockedHostname(hostname: string): boolean {
     if (a === 172 && b >= 16 && b <= 31) return true; // 172.16.0.0/12
     if (a === 192 && b === 168) return true; // 192.168.0.0/16
     if (a === 169 && b === 254) return true; // 169.254.0.0/16 (incl. cloud metadata)
+    if (a === 0) return true; // 0.0.0.0/8 ("this network")
+    if (a === 100 && b >= 64 && b <= 127) return true; // 100.64.0.0/10 carrier-grade NAT
     return false;
   }
 
+  if (h === "metadata.google.internal" || h.endsWith(".internal")) return true;
+
   const ipv6 = h.replace(/^\[|\]$/g, "");
-  if (ipv6 === "::1") return true; // loopback
+  if (ipv6 === "::1" || ipv6 === "::") return true; // loopback / unspecified
+  // IPv4-mapped (::ffff:a.b.c.d, which URL parsing normalises to ::ffff:xxxx:xxxx)
+  // and IPv4-compatible forms reach the same private IPv4 space.
+  if (/^(0{0,4}:){2,5}(ffff:)?[0-9a-f]{1,4}:[0-9a-f]{1,4}$/i.test(ipv6) || /^::ffff:/i.test(ipv6)) return true;
   if (/^fe80:/i.test(ipv6)) return true; // link-local
   if (/^f[cd][0-9a-f]{2}:/i.test(ipv6)) return true; // fc00::/7 unique local
 
@@ -605,6 +612,7 @@ export function extractReadableContent(html: string): ExtractedContent {
 
 const FETCH_URL_TIMEOUT_MS = 15000;
 const FETCH_URL_MAX_BYTES = 5 * 1024 * 1024; // 5MB
+const FETCH_URL_MAX_REDIRECTS = 5;
 const FETCH_URL_USER_AGENT = "Mozilla/5.0 (compatible; LensURLImport/1.0; +https://github.com/sparky100/lens)";
 
 async function handleFetchUrl(rawUrl: unknown): Promise<Response> {
@@ -614,12 +622,33 @@ async function handleFetchUrl(rawUrl: unknown): Promise<Response> {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), FETCH_URL_TIMEOUT_MS);
   let upstream: Response;
+  let finalUrl: URL = validated;
   try {
-    upstream = await fetch(validated.toString(), {
-      signal: controller.signal,
-      headers: { "User-Agent": FETCH_URL_USER_AGENT, Accept: "text/html,text/plain;q=0.9,*/*;q=0.5" },
-      redirect: "follow",
-    });
+    // Redirects are followed by hand so every hop is checked against the
+    // blocked-address list. With redirect: "follow" an attacker-controlled
+    // public URL could answer 302 -> http://169.254.169.254/... and the
+    // check above would never see the second address.
+    let hops = 0;
+    for (;;) {
+      upstream = await fetch(finalUrl.toString(), {
+        signal: controller.signal,
+        headers: { "User-Agent": FETCH_URL_USER_AGENT, Accept: "text/html,text/plain;q=0.9,*/*;q=0.5" },
+        redirect: "manual",
+      });
+      if (upstream.status < 300 || upstream.status >= 400) break;
+      const location = upstream.headers.get("location");
+      try { await upstream.body?.cancel(); } catch { /* ignore */ }
+      if (!location) return fetchUrlError(502, "The page redirected without saying where");
+      if (++hops > FETCH_URL_MAX_REDIRECTS) return fetchUrlError(502, "This URL redirected too many times");
+      let next: URL | Response;
+      try {
+        next = validateFetchUrl(new URL(location, finalUrl).toString());
+      } catch {
+        return fetchUrlError(502, "The page redirected to an invalid address");
+      }
+      if (next instanceof Response) return next;
+      finalUrl = next;
+    }
   } catch (e) {
     const message = e instanceof Error && e.name === "AbortError"
       ? "Timed out fetching this URL"
@@ -657,7 +686,7 @@ async function handleFetchUrl(rawUrl: unknown): Promise<Response> {
   // how much boilerplate follows.
   if (raw.length > FETCH_URL_MAX_BYTES) raw = raw.slice(0, FETCH_URL_MAX_BYTES);
 
-  const sourceUrl = upstream.url || validated.toString();
+  const sourceUrl = finalUrl.toString();
 
   if (isPlainText) {
     const text = raw.trim();
