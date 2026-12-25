@@ -265,6 +265,14 @@ const assignOptions = (entityTypes, stateVariables=[], queues=[], contextName=""
       opts.push({label:`Finish ${s}'s current service immediately`,value:`FINISH(${s})`});
     });
   }
+  // RENEGE_OLDEST — remove the entity at the front of a queue when the
+  // condition holds (e.g. a maximum queue length).
+  if(queues.length>0){
+    opts.push({label:'── Remove the oldest waiting entity ──',value:'',disabled:true});
+    queues.forEach(q=>{
+      opts.push({label:`Cancel oldest waiting in ${queueDisplayName(q.name)}`,value:`RENEGE_OLDEST(${q.name})`});
+    });
+  }
   return opts;
 };
 
@@ -409,7 +417,7 @@ const categorizeEffect = (value) => {
   if (/^SET_ATTR\s*\(/i.test(v)||/^SET\s*\(/i.test(v)||/^ROUND_ROBIN\s*\(/i.test(v)||/(\+\+|--|[+\-]=\s*\d|=\s*\d)/.test(v)) return 'state';
   if (/^COST\s*\(/i.test(v)) return 'cost';
   if (/^(PREEMPT|FAIL|REPAIR)\s*\(/i.test(v)) return 'server';
-  if (/^(DRAIN|FILL)\s*\(/i.test(v)) return 'container';
+  if (/^(DRAIN|DRAIN_PARTIAL|FILL)\s*\(/i.test(v)) return 'container';
   return 'other';
 };
 
@@ -470,6 +478,7 @@ const EffectPicker = ({effects, options, onChange, expressionContext}) => {
   const [assignPreemptPolicy, setAssignPreemptPolicy] = useState('RESUME'); // RESUME | RESTART | RESAMPLE | DROP
   const [assignPreemptDrop, setAssignPreemptDrop] = useState('');
   const [assignPreemptMax, setAssignPreemptMax] = useState('');
+  const [assignPreemptMinService, setAssignPreemptMinService] = useState('');
   // C — DRAIN_PARTIAL's optional shortfall container ('' = none).
   const [partialShortfall, setPartialShortfall] = useState('');
   const [assignAmount, setAssignAmount] = useState('1');
@@ -591,10 +600,14 @@ const EffectPicker = ({effects, options, onChange, expressionContext}) => {
         const max = assignPreemptMax.trim();
         if (max && !/^[1-9]\d*$/.test(max)) return;
         const opts = [];
-        if (assignPreemptRank) opts.push(`PRIORITY(${assignPreemptRank})`);
+        const minService = assignPreemptMinService.trim();
+        if (minService && !isPositiveNumber(minService)) return;
+        if (assignPreemptRank === '#LONGEST' || assignPreemptRank === '#SHORTEST') opts.push(assignPreemptRank.slice(1));
+        else if (assignPreemptRank) opts.push(`PRIORITY(${assignPreemptRank})`);
         if (assignPreemptPolicy === 'DROP') opts.push(`DROP:${assignPreemptDrop || matchQueues.find(q => q.name !== assignSource)?.name || assignSource}`);
         else if (assignPreemptPolicy !== 'RESUME') opts.push(assignPreemptPolicy);
         if (max) opts.push(`MAX:${max}`);
+        if (minService) opts.push(`MINSERVICE:${Number(minService)}`);
         add(`ASSIGN(${assignSource}, ${assignServer}, PREEMPT${opts.map(o => `, ${o}`).join('')})`);
         return;
       }
@@ -1015,6 +1028,8 @@ const EffectPicker = ({effects, options, onChange, expressionContext}) => {
                           style={{background:C.bg,border:`1px solid ${C.green}55`,borderRadius:4,color:C.green,fontFamily:FONT,fontSize:12,padding:'6px 8px'}}>
                           <option value="">the queue's priority discipline</option>
                           {numericAttrs.map(a=><option key={a} value={a}>Entity.{a} (lower = more urgent)</option>)}
+                          <option value="#LONGEST">the queue's priority; interrupt the longest in service</option>
+                          <option value="#SHORTEST">the queue's priority; interrupt the shortest in service</option>
                         </select>
                         <span style={{fontSize:10,color:C.muted,fontFamily:FONT}}>Interrupted job:</span>
                         <select value={assignPreemptPolicy} onChange={e=>setAssignPreemptPolicy(e.target.value)} aria-label="What the interrupted job gets"
@@ -1033,6 +1048,10 @@ const EffectPicker = ({effects, options, onChange, expressionContext}) => {
                         <input value={assignPreemptMax} onChange={e=>setAssignPreemptMax(e.target.value)}
                           placeholder="max per job (optional)" aria-label="Most times one job can be interrupted"
                           style={{width:150,background:C.bg,border:`1px solid ${C.border}`,borderRadius:4,color:C.text,fontFamily:FONT,fontSize:12,padding:'6px 8px'}}
+                        />
+                        <input value={assignPreemptMinService} onChange={e=>setAssignPreemptMinService(e.target.value)}
+                          placeholder="min time served first (optional)" aria-label="Least service before a job can be interrupted"
+                          style={{width:190,background:C.bg,border:`1px solid ${C.border}`,borderRadius:4,color:C.text,fontFamily:FONT,fontSize:12,padding:'6px 8px'}}
                         />
                       </>
                     )}
@@ -1059,7 +1078,7 @@ const EffectPicker = ({effects, options, onChange, expressionContext}) => {
                 )}
                 <div>
                   <Btn small variant="ghost" onClick={addExpr}
-                    disabled={!assignSource||!assignServer||(assignContainer&&!(isPositiveNumber(assignAmount.trim())||isValidAmountExpr(assignAmount.trim(),stateVars)))||(assignSkill&&assignScan&&assignScanLimit.trim()!==''&&!/^[1-9]\d*$/.test(assignScanLimit.trim()))||(assignPreempt&&assignPreemptMax.trim()!==''&&!/^[1-9]\d*$/.test(assignPreemptMax.trim()))}>Add</Btn>
+                    disabled={!assignSource||!assignServer||(assignContainer&&!(isPositiveNumber(assignAmount.trim())||isValidAmountExpr(assignAmount.trim(),stateVars)))||(assignSkill&&assignScan&&assignScanLimit.trim()!==''&&!/^[1-9]\d*$/.test(assignScanLimit.trim()))||(assignPreempt&&assignPreemptMax.trim()!==''&&!/^[1-9]\d*$/.test(assignPreemptMax.trim()))||(assignPreempt&&assignPreemptMinService.trim()!==''&&!isPositiveNumber(assignPreemptMinService.trim()))}>Add</Btn>
                 </div>
               </div>
             )}
