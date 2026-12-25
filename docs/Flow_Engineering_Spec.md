@@ -313,6 +313,7 @@ interface ModelJson {
     warmupPeriod: number;
     maxSimTime: number;
     terminationCondition?: string;      // predicate expression string
+    purgePeriod?: { enabled: boolean }; // let entities in progress finish after maxSimTime
   };
 
   graph?: GraphMetadata;                // @xyflow/react layout (ADR-010)
@@ -676,15 +677,19 @@ Every interruption of service — `PREEMPT`, `FAIL`, an automatic MTBF/MTTR brea
 
 #### 3.1.1 Wait time computation (Sprint 83)
 
-The engine's `getSummary()` computes `avgWait` as a weighted average across three entity pools:
+The engine's `getSummary()` computes `avgWait` as a plain average across three entity pools:
 
-| Pool | Entities | Weight | Description |
-|------|----------|--------|-------------|
-| `served` | `status === "done"` | 1.0 | Full wait from all completed stages |
-| `reneged` | `status === "reneged"` | 1.0 | Wait until renege (Sprint 83: now captured via `buildStageRecord()` in RENEGE macro) |
-| `inProgress` | `status === "waiting"` at termination | 0.5 | Partial wait from `lastStageStart ?? arrivalTime` to termination clock. Half-weighted per standard DES practice. |
+| Pool | Entities | Description |
+|------|----------|-------------|
+| `served` | `status === "done"` (merged entities included) | Full wait from all completed stages |
+| `reneged` | `status === "reneged"` | Wait until renege (Sprint 83: now captured via `buildStageRecord()` in RENEGE macro) |
+| `inProgress` | `status === "waiting"` at termination | Partial wait from `lastStageStart ?? arrivalTime` to termination clock, counted in full. |
 
-`avgWait = (sumServed + sumRenege + 0.5 * sumInProgress) / (nServed + nRenege + 0.5 * nInProgress)`
+`avgWait = (sumServed + sumRenege + sumInProgress) / (nServed + nRenege + nInProgress)`
+
+Unfinished waits were half-weighted until 2026-12. A wait still in progress is a lower bound on the real one, so weighting it down (or leaving it out) understates the average when a queue is falling behind or a low-priority class is passed over. In a steady queue the three choices agree. `avgTimeInSystem` follows the same rule.
+
+**Counts take each piece of work once.** `MATCH` sides, merged `JOIN` members and batches opened by `UNBATCH` end with `outcome.status: "merged"` (`isMerged()` in `entities.js`). `total`, `served`, `servedRatio`, `costPerServed` and `servedQuantity` leave them out, because what they became is counted. They stay in the time averages, `waitDist`, `outcomes` and the Little's Law rate: their waiting did happen. A `MATCH` pair carries the sum of its sides' quantities.
 
 The summary also includes:
 - `avgTimeInSystemByLittle`: Little's Law estimate of time in system (`avgWIP / throughput`, post-warm-up). Replaced `avgWaitByLittle` (2026-10): avgWIP counts entities in service as well as waiting, so L/λ is time in system and was wrongly compared with queue wait

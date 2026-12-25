@@ -77,6 +77,27 @@ describe("AdaptiveBatchPanel", () => {
     vi.mocked(streamNarrative).mockReset();
   });
 
+  it("runs with the model's own stop condition and purge setting", async () => {
+    vi.mocked(runAdaptiveBatch).mockReturnValue(new Promise(() => {}));
+    const terminationCondition = { variable: "served", operator: ">=", value: 5 };
+    render(
+      <AdaptiveBatchPanel
+        model={validModel}
+        experimentConfig={{ maxSimTime: 100, warmupPeriod: 0, terminationMode: "condition", terminationCondition, purgePeriod: { enabled: true } }}
+        onApply={vi.fn()}
+        onClose={vi.fn()}
+      />
+    );
+    expect(screen.getByText(/until the stop condition is met/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /^proceed/i }));
+    // A stop condition makes the run length unpredictable, so it asks first.
+    fireEvent.click(await screen.findByRole("button", { name: /run with chart data anyway/i }));
+    await waitFor(() => expect(runAdaptiveBatch).toHaveBeenCalled());
+    expect(vi.mocked(runAdaptiveBatch).mock.calls[0][0]).toMatchObject({
+      maxSimTime: null, terminationCondition, purgePeriod: { enabled: true, maxPurgeTime: 200 },
+    });
+  });
+
   it("uses plain Explore copy without plan text in the opening description", () => {
     const { container } = render(
       <AdaptiveBatchPanel

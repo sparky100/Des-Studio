@@ -302,7 +302,7 @@ export function ExperimentControls({
                 <input
                   type="checkbox"
                   checked={!!purgePeriodEnabled}
-                  onChange={e => setPurgePeriodEnabled?.(e.target.checked)}
+                  onChange={e => { setPurgePeriodEnabled?.(e.target.checked); persistExperimentDefaults?.({ purgePeriod: { enabled: e.target.checked } }); }}
                   style={{ accentColor: C.server }}
                 />
                 Let in-flight entities complete

@@ -4,6 +4,7 @@ import { TOKEN_COLORS } from "../shared/tokens.js";
 import { Tag, PhaseTag, Btn, Empty } from "../shared/components.jsx";
 import { tokenColor } from "./executeHelpers.js";
 import { formatSimWallTime } from "../../engine/clockUtils.js";
+import { isMerged } from "../../engine/entities.js";
 import { useTheme } from "../shared/ThemeContext.jsx";
 
 export const CustomerToken = ({ entity, size = 36, showId = true }) => {
@@ -69,7 +70,7 @@ export const VisualView = ({ snap, model, summary }) => {
   const servers = allEntities.filter(e => e.role === "server");
   const customers = allEntities.filter(e => e.role !== "server");
   const waiting = customers.filter(e => e.status === "waiting");
-  const totalArrived = summary?.total ?? customers.length;
+  const totalArrived = summary?.total ?? customers.filter(e => !isMerged(e)).length;
   const totalServed = summary?.served ?? snap.served ?? 0;
   const totalReneged = summary?.reneged ?? snap.reneged ?? 0;
   const definedQueues = model.queues || [];

@@ -7,7 +7,7 @@ import { runReplications } from "../../engine/replication-runner.js";
 import { buildBatchAnalysisPrompt, buildApplyOpportunityPrompt, parseSuggestionResponse, applySuggestionPatch, buildGoalGapsFromResults, buildKpis, buildUtilisationMap, correctUtilisationFigures } from "../../llm/prompts.js";
 import { streamNarrative, streamModelBuilder, callLLMOnce } from "../../llm/apiClient.js";
 import { buildModelBuilderSystemPrompt, buildModelBuilderUserMessage } from "../../llm/model-builder-prompts.js";
-import { makeBatchResult, CI_METRICS, formatRunTimestamp, makeTimeSeriesAccumulator, TIME_SERIES_GRID_POINTS } from "./executeHelpers.js";
+import { makeBatchResult, CI_METRICS, formatRunTimestamp, makeTimeSeriesAccumulator, TIME_SERIES_GRID_POINTS, purgePeriodOption } from "./executeHelpers.js";
 import { summarizeReplicationResults, compareScenarios } from "../../engine/statistics.js";
 import { RUN_ADMISSION_TIERS, getRunAdmission } from "../../engine/run-admission.js";
 import { estimateMaxCycles } from "../../engine/complexity-estimator.js";
@@ -115,7 +115,13 @@ export function AdaptiveBatchPanel({
 
   const tierPolicy = RUN_ADMISSION_TIERS[tier] || RUN_ADMISSION_TIERS.free;
   const tierMax = tierPolicy.maxReplications;
-  const maxSimTime = experimentConfig.maxSimTime ?? 500;
+  // The same settings a normal run of this model uses: it ends either at a
+  // time or on a condition, and may let entities in progress finish.
+  const terminationMode = experimentConfig.terminationMode === "condition" ? "condition" : "time";
+  const terminationCondition = terminationMode === "condition" ? (experimentConfig.terminationCondition ?? null) : null;
+  const maxSimTime = terminationMode === "time" ? (experimentConfig.maxSimTime ?? 500) : null;
+  const purgeEnabled = !!experimentConfig.purgePeriod?.enabled;
+  const purgePeriod = useMemo(() => purgePeriodOption(purgeEnabled, experimentConfig.maxSimTime), [purgeEnabled, experimentConfig.maxSimTime]);
   const warmupPeriod = experimentConfig.warmupPeriod ?? 0;
 
   // Run pre-flight admission check synchronously — no simulation started yet
@@ -124,9 +130,10 @@ export function AdaptiveBatchPanel({
     replications: tierMax,
     maxSimTime,
     warmupPeriod,
-    terminationMode: "time",
+    terminationMode,
+    terminationCondition,
     collectTimeSeries: collectCharts,
-  }), [model, tier, tierMax, maxSimTime, warmupPeriod, collectCharts]);
+  }), [model, tier, tierMax, maxSimTime, terminationMode, terminationCondition, warmupPeriod, collectCharts]);
 
   // Complexity label uses single-rep estimate — the multi-rep multiplier (500) inflates
   // the scan count and makes all non-trivial models appear "Very high"
@@ -135,9 +142,10 @@ export function AdaptiveBatchPanel({
     replications: 1,
     maxSimTime,
     warmupPeriod,
-    terminationMode: "time",
+    terminationMode,
+    terminationCondition,
     collectTimeSeries: false,
-  }), [model, tier, maxSimTime, warmupPeriod]);
+  }), [model, tier, maxSimTime, terminationMode, terminationCondition, warmupPeriod]);
 
   const riskLevel = singleRepAdmission.complexityEstimate?.riskLevel || "small";
   const riskColor = (RISK_COLORS[riskLevel] || (C => C.muted))(C);
@@ -255,6 +263,8 @@ export function AdaptiveBatchPanel({
         baseSeed: baseSeedRef.current,
         warmupPeriod,
         maxSimTime,
+        terminationCondition,
+        purgePeriod,
         schedulesMap,
         collectTimeSeries: effectiveCollectCharts,
         maxCycles: estimateMaxCycles(admission.complexityEstimate),
@@ -312,7 +322,8 @@ export function AdaptiveBatchPanel({
               maxSimTime,
               warmupPeriod,
               seed: baseSeedRef.current,
-              terminationMode: 'time',
+              terminationMode,
+              terminationCondition,
             },
             replicationResults: adaptiveResult.results.map(p => ({
               replicationIndex: p.replicationIndex,
@@ -442,6 +453,8 @@ export function AdaptiveBatchPanel({
           baseSeed: baseSeedRef.current,
           warmupPeriod,
           maxSimTime,
+          terminationCondition,
+          purgePeriod,
           schedulesMap,
           collectTimeSeries: false,
           maxCycles: estimateMaxCycles(admission.complexityEstimate),
@@ -562,8 +575,9 @@ export function AdaptiveBatchPanel({
                     Run duration
                   </div>
                   <div style={{ fontFamily: FONT, fontSize: 12, color: C.text, marginTop: 2 }}>
-                    {maxSimTime.toLocaleString()} time units
+                    {maxSimTime == null ? "Until the stop condition is met" : `${maxSimTime.toLocaleString()} time units`}
                     {warmupPeriod > 0 && ` (+${warmupPeriod} warmup)`}
+                    {purgeEnabled && ", then entities in progress finish"}
                   </div>
                 </div>
                 <div style={{ flex: 1 }}>

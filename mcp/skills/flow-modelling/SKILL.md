@@ -83,7 +83,7 @@ If a tool named here isn't available (an older version of the server), do that s
 16. **Resource-free waits use `DELAY(Queue)`** as the whole effect; never invent a server type for cooling, recovery or paperwork.
 17. **Preemptive priority is one C-event**: condition `queue(Urgent).length > 0`, effect `["ASSIGN(Urgent, ServerType, PREEMPT, PRIORITY(attr))"]`. No `PREEMPT(ServerType)` C-event and no counter.
 18. **Routine breakdowns use MTBF/MTTR** on the server type (`mtbfDist`, `mttrDist`, `failureScope`), not hand-wired FAIL/REPAIR events. Time away after each job uses `turnaroundDist`, not a SPLIT clone.
-19. **`MATCH(TypeA, QueueA, TypeB, QueueB, TargetQueue)`** takes five arguments; QueueB's attributes win on name clashes.
+19. **`MATCH(TypeA, QueueA, TypeB, QueueB, TargetQueue)`** takes five arguments; QueueB's attributes win on name clashes. The pair obeys TargetQueue's capacity, balking and patience, and counts as one served entity.
 20. **`SPLIT(EntityType, N, Queue)`** takes three arguments and fires only from a one-shot B-event, never a C-event whose condition stays true.
 21. **Patience-based abandonment uses `renegeDist` on the Queue**; keep manual `RENEGE(ctx)` events for conditional reneging.
 22. **Mixed skills at one station: one queue, one C-event with `SCAN`**, e.g. `ASSIGN(Queue, Unit, Entity.grade, SCAN)` with per-instance `skillProfiles`, not one queue per skill.

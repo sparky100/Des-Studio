@@ -14,7 +14,7 @@ import { sampleAttrs } from "./distributions.js";
 import { evaluatePredicate } from "./conditions.js";
 import { isMeaningfulRoutingBranch } from "../model/conditionFormat.js";
 import { PREEMPT_ASSIGN_PATTERN, applyPreemptAssign } from "./preemptAssign.js";
-import { claimServerForEntity, releaseServerClaim, clearWaitingState, selectWaiting, listWaiting, preemptCustomer, repairServers, attemptQueueJoin, indexRemove, indexAdd, noteQueueJoin, indexRemoveServer, indexBucket, indexTrackEntity, indexUntrackEntity, findEntityById, flushRetiredServerStats, noteShiftCompletion, selectVictimServer, noteServiceInterrupted, setOutcome, beginTurnaround, endTurnaround, isCarriedClaim, consumeLostClaim, noteServerClaim, mayHoldOtherServers, markTerminal, setServerStatus, waitedSoFar } from "./entities.js";
+import { claimServerForEntity, releaseServerClaim, clearWaitingState, selectWaiting, listWaiting, preemptCustomer, repairServers, attemptQueueJoin, indexRemove, indexRemoveServer, indexBucket, indexTrackEntity, indexUntrackEntity, findEntityById, flushRetiredServerStats, noteShiftCompletion, selectVictimServer, noteServiceInterrupted, setOutcome, MERGED, beginTurnaround, endTurnaround, isCarriedClaim, consumeLostClaim, noteServerClaim, mayHoldOtherServers, markTerminal, setServerStatus, waitedSoFar } from "./entities.js";
 
 // ctx is an intentionally loose bag — see the EXTENDING note above and the
 // per-macro usages below for the (large, and macro-specific) set of fields
@@ -1183,7 +1183,7 @@ export const MACROS = [
       markTerminal(ctx.index, parent, "done");
       parent.completionTime = clock;
       setOutcome(parent, {
-        status: "completed",
+        status: MERGED,
         routeId: "macro:UNBATCH",
         routeLabel: "Unbatched",
         endedBy: "UNBATCH",
@@ -1676,7 +1676,7 @@ export const MACROS = [
           markTerminal(ctx.index, member, "done");
           member.completionTime = clock;
           setOutcome(member, {
-            status: "completed",
+            status: MERGED,
             routeId: "macro:JOIN",
             // A stable, model-level label (the merge destination), not the
             // per-instance survivor id — outcomes are aggregated by routeId
@@ -1853,7 +1853,7 @@ export const MACROS = [
       const queueB = match[4].trim();
       const targetQueue = match[5].trim();
       const compatPredicate = match[6] ? match[6].trim() : null;
-      const { entities, helpers, clock, msgs, nextId, noteEntityCreated } = ctx;
+      const { helpers, clock, msgs, nextId, quantityOf } = ctx;
 
       const disciplineA = helpers.findQueueConfig?.(queueA)?.discipline || "FIFO";
       const disciplineB = helpers.findQueueConfig?.(queueB)?.discipline || "FIFO";
@@ -1898,27 +1898,6 @@ export const MACROS = [
       }
 
       const parentId = nextId();
-      const parent = {
-        id: parentId,
-        type: `${typeA}+${typeB}`,
-        role: "batch",
-        status: "waiting",
-        arrivalTime: clock,
-        attrs: { ...entityA.attrs, ...entityB.attrs },
-        queue: targetQueue,
-        lastQueue: targetQueue,
-        stages: [],
-        loopCount: 0,
-        _matchedFrom: [entityA.id, entityB.id],
-      };
-      entities.push(parent);
-      noteEntityCreated?.(parent);
-      // parent is born directly into "waiting" status (bypassing markEntityWaiting/
-      // attemptQueueJoin), so the index must be updated explicitly here too.
-      indexAdd(ctx.index, targetQueue, parent);
-      noteQueueJoin(ctx.index, targetQueue);
-      indexTrackEntity(ctx.index, parent);
-
       // The time each side waited for its partner ends here (as JOIN records it).
       for (const e of [entityA, entityB]) {
         if (!e.stages) e.stages = [];
@@ -1929,7 +1908,7 @@ export const MACROS = [
       markTerminal(ctx.index, entityA, "done");
       entityA.completionTime = clock;
       setOutcome(entityA, {
-        status: "completed",
+        status: MERGED,
         routeId: "macro:MATCH",
         routeLabel: `Matched into ${targetQueue}`,
         endedBy: "MATCH",
@@ -1941,7 +1920,7 @@ export const MACROS = [
       markTerminal(ctx.index, entityB, "done");
       entityB.completionTime = clock;
       setOutcome(entityB, {
-        status: "completed",
+        status: MERGED,
         routeId: "macro:MATCH",
         routeLabel: `Matched into ${targetQueue}`,
         endedBy: "MATCH",
@@ -1949,7 +1928,26 @@ export const MACROS = [
       });
       entityB._matchedInto = parentId;
 
-      msgs.push(`MATCH: #${entityA.id} (${typeA}) + #${entityB.id} (${typeB}) → #${parentId} → "${targetQueue}"`);
+      const quantity = (quantityOf?.(entityA) || 0) + (quantityOf?.(entityB) || 0);
+      const parent = {
+        id: parentId,
+        type: `${typeA}+${typeB}`,
+        role: "batch",
+        arrivalTime: clock,
+        attrs: { ...entityA.attrs, ...entityB.attrs },
+        stages: [],
+        lastStageStart: null,
+        loopCount: 0,
+        _matchedFrom: [entityA.id, entityB.id],
+        // "A+B" is not an entity type, so it has no quantity attribute of its
+        // own: the pair carries what its two sides held.
+        ...(quantity ? { _quantity: quantity } : {}),
+      };
+      // The pair enters its queue as any other entity does, so the queue's
+      // capacity, balking, overflow and patience apply to it.
+      const joined = attemptQueueJoin(parent, targetQueue, clock, ctx);
+
+      msgs.push(`MATCH: #${entityA.id} (${typeA}) + #${entityB.id} (${typeB}) → #${parentId} → "${targetQueue}"${joined ? "" : " (blocked/balked at target)"}`);
     },
   },
 

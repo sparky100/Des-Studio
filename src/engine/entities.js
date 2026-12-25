@@ -1375,6 +1375,16 @@ export function attemptQueueJoin(entity, queueName, clock, ctx, opts = {}) {
 }
 
 /**
+ * Outcome status of an entity that did not leave the system but became part of
+ * another one: a MATCH side, a JOIN member folded into the survivor, or a batch
+ * that UNBATCH opened up. What it became is counted, so it is not counted too.
+ */
+export const MERGED = "merged";
+
+/** @param {Record<string, any>} entity */
+export const isMerged = entity => entity?.outcome?.status === MERGED;
+
+/**
  * Records an entity's terminal outcome — how and why it left the system.
  * Shared by every macro/mechanism that ends an entity's journey (RENEGE,
  * RENEGE_OLDEST, COMPLETE/FINISH family, JOIN/MATCH family-completion, and

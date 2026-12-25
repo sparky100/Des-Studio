@@ -143,7 +143,7 @@ export const EXACT_MODELS = [
         when('Rest', 'queue(Out).length > 0', 'DELAY(Out)', [['Rested', fixed(1)]]),
       ],
     }),
-    expected: { 'waitDist.Line.p99': 4, 'waitDist.Line.mean': 1.3333, 'waitDist.Out.mean': 0, 'summary.perResource.Clerk.utilisation': 0.25 },
+    expected: { 'summary.total': 2, 'summary.served': 2, 'waitDist.Line.p99': 4, 'waitDist.Line.mean': 1.3333, 'waitDist.Out.mean': 0, 'summary.perResource.Clerk.utilisation': 0.25 },
     jobs: { Job: { count: 2, done: 2, finishedAt: [10, 10] } },
   },
   {
@@ -159,7 +159,7 @@ export const EXACT_MODELS = [
         when('Serve', 'queue(Kits).length > 0 AND idle(Clerk).count > 0', 'ASSIGN(Kits, Clerk)', [['Done', fixed(3)]]),
       ],
     }),
-    expected: { 'waitDist.Orders.mean': 6, 'waitDist.Parts.mean': 0, 'summary.perResource.Clerk.utilisation': 0.15 },
+    expected: { 'summary.total': 1, 'summary.served': 1, 'waitDist.Orders.mean': 6, 'waitDist.Parts.mean': 0, 'summary.perResource.Clerk.utilisation': 0.15 },
   },
   {
     id: 'fork-join', name: 'KA 08 Split into parallel work and rejoin',
@@ -179,7 +179,7 @@ export const EXACT_MODELS = [
         when('Rest', 'queue(Out).length > 0', 'DELAY(Out)', [['Rested', fixed(2)]]),
       ],
     }),
-    expected: { 'summary.perResource.Tester.utilisation': n4(10 / 28), 'summary.maxSojourn': 7, 'waitDist.Rejoin.p99': 0, 'waitDist.Out.mean': 0 },
+    expected: { 'summary.total': 1, 'summary.served': 1, 'summary.perResource.Tester.utilisation': n4(10 / 28), 'summary.maxSojourn': 7, 'waitDist.Rejoin.p99': 0, 'waitDist.Out.mean': 0 },
   },
   {
     id: 'co-seize', name: 'KA 09 Several resources at once',
