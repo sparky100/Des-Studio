@@ -55,9 +55,8 @@ export const EXACT_MODELS = [
   },
   {
     id: 'warm-up', name: 'KA 02 Warm-up is left out',
-    working: 'Three jobs arrive together every 10; one is served (3), one waits, one is turned away (room for 1). '
-      + 'With warm-up 50 the steady pattern is: one in service from t to t+3, the waiting one from t+3 to t+6. '
-      + 'After t=50 only the arrivals at 50, 60, 70, 80 and 90 count: 10 served, 5 turned away, cost 10 x 5.',
+    working: 'Every 10, one job arrives and is served at once for 3. Half a unit later two more arrive: one waits 2.5, the other is turned away (room for 1). '
+      + 'With warm-up 49 only the groups at 50, 60, 70, 80 and 90 count: 10 served, 5 turned away, cost 10 x 5, clerk busy 30 of 50.',
     run: { maxSimTime: 99, warmupPeriod: 49 },
     model: model({
       entityTypes: [customer('Job'), server('Clerk')],
@@ -69,7 +68,6 @@ export const EXACT_MODELS = [
       ],
       cEvents: [when('Serve', SERVE, 'ASSIGN(Line, Clerk)', [['Done', fixed(3)]])],
     }),
-    // Second job arrives at +0.5 and starts at +3: waits 2.5. Mean wait (0 + 2.5) / 2.
     expected: {
       'summary.served': 10, 'summary.balked': 5, 'summary.totalCost': 50, 'summary.costPerServed': 5,
       'summary.avgSvc': 3, 'summary.perResource.Clerk.utilisation': n4(30 / 50),
