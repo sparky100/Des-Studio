@@ -27,6 +27,7 @@ import { sample } from "./distributions.js";
  *   serverCountsByType: Map<string, ServerTypeCounts>|null,
  *   inSystem: number,
  *   joinsByQueue: Map<string, number>,
+ *   touched: { queues: Set<string>, resources: Set<string>, builtins: Set<string> }|null,
  * }} QueueIndex
  */
 
@@ -170,8 +171,14 @@ export function sortWaitingEntities(waiting, discipline = "FIFO") {
 // same object reference, so no add/remove bookkeeping is needed for those.
 /** @returns {QueueIndex} */
 export function createQueueIndex() {
-  return { waitingByQueue: new Map(), servers: [], fifoSortedByQueue: new Map(), byId: new Map(), serversByType: null, serverCountsByType: null, inSystem: 0, joinsByQueue: new Map() };
+  return { waitingByQueue: new Map(), servers: [], fifoSortedByQueue: new Map(), byId: new Map(), serversByType: null, serverCountsByType: null, inSystem: 0, joinsByQueue: new Map(), touched: null };
 }
+
+// `touched` (off unless the engine sets it) records every queue, entity type,
+// server type and terminal count that actually changed. The Phase C dirty
+// filter reads it: guessing changes from an event's effect text misses the
+// ones the text doesn't name (overflow reroutes, a breakdown re-queuing its
+// job, co-seized servers freed on completion).
 
 // O(1) replacement for the dozens of `entities.find(e => e.id === id)` call
 // sites used to resolve "the customer"/"the server" referenced by a firing
@@ -224,6 +231,7 @@ export function markTerminal(index, entity, status) {
   const counted = !!index && index.byId.get(entity.id) === entity && isInSystem(entity);
   entity.status = status;
   if (counted) index.inSystem--;
+  index?.touched?.builtins.add(status === "done" ? "served" : status);
 }
 
 // Unregisters an entity from the byId index. Call at every site that removes
@@ -287,6 +295,7 @@ function readSortedBucket(index, queueName, discipline) {
 export function indexAddServer(index, server) {
   if (!index || !server) return;
   index.servers.push(server);
+  index.touched?.resources.add(norm(server.type));
   index.serversByType = null;
   index.serverCountsByType = null;
 }
@@ -301,6 +310,7 @@ export function indexRemoveServer(index, server) {
   if (i !== -1) index.servers.splice(i, 1);
   index.serversByType = null;
   index.serverCountsByType = null;
+  index.touched?.resources.add(norm(server.type));
   _serverMeta.delete(server);
 }
 
@@ -391,6 +401,7 @@ function changeServer(srv, change) {
   const before = counts ? serverCountClass(srv) : null;
   const snapBefore = counts ? serverSnapshotClass(srv) : null;
   change();
+  meta?.index.touched?.resources.add(meta.key);
   if (!counts) return;
   const after = serverCountClass(srv);
   if (before !== after) {
@@ -432,6 +443,7 @@ export function setServerSuspended(srv, suspended) {
 export function indexAdd(index, queueName, entity) {
   if (!index || !queueName) return;
   const key = norm(queueName);
+  if (index.touched) index.touched.queues.add(key).add(norm(entity.type));
   let bucket = index.waitingByQueue.get(key);
   if (!bucket) {
     bucket = [];
@@ -454,6 +466,7 @@ export function indexRemove(index, queueName, entity) {
   if (!bucket) return;
   const i = bucket.indexOf(entity);
   if (i !== -1) bucket.splice(i, 1);
+  if (index.touched) index.touched.queues.add(norm(queueName)).add(norm(entity.type));
 }
 
 // Cumulative joins per queue, for "pause when an entity enters" run rules.
@@ -1188,7 +1201,9 @@ export function findQueueConfig(model, token) {
  *
  * opts:
  *   skipBalk        — preempted entities resume an interrupted wait, not a fresh join
- *   skipCapacity     — kept for symmetry; unused today
+ *   skipCapacity     — with skipBalk and skipRenege: a provisional join, where the same
+ *                      event's routing is about to choose the entity's real queue
+ *   skipRenege       — don't start the queue's patience timer (see skipCapacity)
  *   legacyBalkCondition / legacyBalkProbability — ARRIVE's backward-compat fallback to
  *                      B-event-level balk fields, for models authored before balking moved
  *                      to the Queue
@@ -1262,7 +1277,10 @@ export function attemptQueueJoin(entity, queueName, clock, ctx, opts = {}) {
     ctx.noteQueueDepth?.(queueName);
   }
   ctx.setLastCustId?.(entity.id);
-  if (qDef?.renegeDist) scheduleAutoRenege(entity, qDef, clock, ctx);
+  // Each wait has its own number, so a patience timer from an earlier wait
+  // can't expire a later one (fireBEvent's reneging guard).
+  entity._waitSeq = (entity._waitSeq || 0) + 1;
+  if (qDef?.renegeDist && !opts.skipRenege) scheduleAutoRenege(entity, qDef, clock, ctx);
   return true;
 }
 
@@ -1343,6 +1361,15 @@ function discardFailedJoin(entity, ctx, msg, { clock, queueName, routeId, routeL
     indexTrackEntity(ctx.index, entity);
     ctx.noteEntityCreated?.(entity);
   }
+  // An entity routed on from a queue it was already waiting in must leave that
+  // queue: left there, it blocks the head of the line for everyone behind it.
+  if (entity.status === "waiting" && entity.queue) {
+    const leftQueue = entity.queue;
+    if (entity.waitingSince === clock) noteQueueJoin(ctx.index, leftQueue, -1);
+    clearWaitingState(entity, ctx.index);
+    entity.lastQueue = leftQueue;
+    delete entity.queue;
+  }
   markTerminal(ctx.index, entity, "balked");
   entity.balkTime = clock;
   // The entity never actually joined `queueName` (that's the whole point of
@@ -1377,6 +1404,7 @@ function scheduleAutoRenege(entity, qDef, clock, ctx) {
     scheduledTime: clock + delay,
     _isRenege:        true,
     _contextCustId:   entity.id,
+    _waitSeq:         entity._waitSeq,
   });
 }
 

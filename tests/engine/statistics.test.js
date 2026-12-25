@@ -27,6 +27,7 @@ import {
   suggestBatchSize,
   summarizeReplicationResults,
   tCritical95,
+  tCriticalTwoSided,
   tukeyHSD,
   SUMMARY_METRICS,
   CONTAINER_METRIC_KEY,
@@ -62,7 +63,10 @@ describe('statistics helpers', () => {
     expect(tCritical95(1)).toBeCloseTo(12.706);
     expect(tCritical95(10)).toBeCloseTo(2.228);
     expect(tCritical95(30)).toBeCloseTo(2.042);
-    expect(tCritical95(31)).toBeCloseTo(1.96);
+    // Past the table the exact t quantile is used, not the normal 1.96
+    expect(tCritical95(31)).toBeCloseTo(2.0395, 3);
+    expect(tCritical95(60)).toBeCloseTo(2.0003, 3);
+    expect(tCritical95(1000)).toBeCloseTo(1.9623, 3);
   });
 
   test('pairedTConfidenceInterval returns null for fewer than 2 observations', () => {
@@ -832,5 +836,29 @@ describe('getPathValue (exported for cross-module reuse by sweep goal resolution
   test('returns undefined for a missing path rather than throwing', () => {
     expect(getPathValue({ summary: {} }, 'summary.avgWait')).toBeUndefined();
     expect(getPathValue(null, 'summary.avgWait')).toBeUndefined();
+  });
+});
+
+describe('tCriticalTwoSided and the 99% Bonferroni interval', () => {
+  test('matches published t quantiles', () => {
+    expect(tCriticalTwoSided(10, 0.05)).toBeCloseTo(2.2281, 3);
+    expect(tCriticalTwoSided(10, 0.01)).toBeCloseTo(3.1693, 3);
+    expect(tCriticalTwoSided(29, 0.01)).toBeCloseTo(2.7564, 3);
+    expect(tCriticalTwoSided(5, 0.05 / 4)).toBeCloseTo(3.81, 2);
+    expect(tCriticalTwoSided(0, 0.05)).toBeNaN();
+  });
+
+  test('a single comparison at 99% needs a wider interval than at 95%', () => {
+    // t = meanDiff / stdErr = 2.6 at df = 29: significant at 95% (2.045) but
+    // not at 99% (2.756). The old approximation called this significant at 99%.
+    const stdErr = 1;
+    const result = bonferroniCI([{ meanDiff: 2.6, halfWidth: tCritical95(29) * stdErr, n: 30 }], 0.05);
+    expect(result[0].significant95).toBe(true);
+    expect(result[0].significant99).toBe(false);
+  });
+
+  test('a clearly large difference is significant at 99%', () => {
+    const result = bonferroniCI([{ meanDiff: 4, halfWidth: tCritical95(29), n: 30 }], 0.05);
+    expect(result[0].significant99).toBe(true);
   });
 });

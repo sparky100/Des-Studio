@@ -155,3 +155,54 @@ describe('sampleAttrs', () => {
     expect(Object.keys(result).length).toBe(0);
   });
 });
+
+describe('explicit zero parameters are honoured, not replaced by defaults', () => {
+  const rng = () => mulberry32(7);
+
+  test('Triangular with mode 0 is right-skewed from the minimum', () => {
+    const r = rng();
+    const vals = Array.from({ length: 4000 }, () => sample('Triangular', { min: '0', mode: '0', max: '10' }, r));
+    const mean = vals.reduce((s, v) => s + v, 0) / vals.length;
+    // Triangular(0,0,10) has mean 10/3; the old mode-0 -> 0.5 substitution gave ~5.2
+    expect(mean).toBeGreaterThan(3.0);
+    expect(mean).toBeLessThan(3.7);
+  });
+
+  test('Triangular with min == max returns the value, never NaN', () => {
+    expect(sample('Triangular', { min: '4', mode: '4', max: '4' }, rng())).toBe(4);
+  });
+
+  test('Triangular mode outside [min, max] is clamped, never NaN', () => {
+    const r = rng();
+    for (let i = 0; i < 200; i++) {
+      const v = sample('Triangular', { min: '1', mode: '99', max: '3' }, r);
+      expect(Number.isFinite(v)).toBe(true);
+      expect(v).toBeGreaterThanOrEqual(1);
+      expect(v).toBeLessThanOrEqual(3);
+    }
+  });
+
+  test('Normal with stddev 0 is deterministic at its mean', () => {
+    const r = rng();
+    for (let i = 0; i < 20; i++) expect(sample('Normal', { mean: '5', stddev: '0' }, r)).toBe(5);
+  });
+
+  test('Normal survives a PRNG draw of exactly 0', () => {
+    const v = sample('Normal', { mean: '5', stddev: '1' }, () => 0);
+    expect(Number.isFinite(v)).toBe(true);
+  });
+
+  test('Lognormal with logStdDev 0 is deterministic', () => {
+    const r = rng();
+    expect(sample('Lognormal', { logMean: '1', logStdDev: '0' }, r)).toBeCloseTo(Math.E, 10);
+  });
+
+  test('Uniform with max 0 samples in [min, 0]', () => {
+    const r = rng();
+    for (let i = 0; i < 100; i++) {
+      const v = sample('Uniform', { min: '-4', max: '0' }, r);
+      expect(v).toBeGreaterThanOrEqual(-4);
+      expect(v).toBeLessThanOrEqual(0);
+    }
+  });
+});

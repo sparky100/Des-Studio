@@ -104,6 +104,17 @@ describe('Per-Server Failure Scheduling', () => {
     expect(firstMsg).toContain('3');
   });
 
+  test('"pool" scope measures MTBF from the end of the repair, like unit scope', () => {
+    // MTBF 8, MTTR 3: up 0-8, down 8-11, up 11-19, down 19-22, up 22-30...
+    const model = makeMultiServerModel(2, { failureScope: 'pool' });
+    const result = buildEngine(model, 42, 0, 45).runAll();
+    const times = (word) => result.log
+      .filter(e => e.message?.startsWith(word) && /server\(s\)/.test(e.message))
+      .map(e => parseFloat(/t=([0-9.]+)/.exec(e.message)[1]));
+    expect(times('FAILURE').slice(0, 3)).toEqual([8, 19, 30]);
+    expect(times('REPAIR').slice(0, 3)).toEqual([11, 22, 33]);
+  });
+
   test('No pre-generated chain for "unit" scope beyond count events', () => {
     const model = makeMultiServerModel(3, { failureScope: 'unit' });
     const engine = buildEngine(model, 42, 0, 15);
@@ -187,12 +198,13 @@ describe('Per-Server Failure Scheduling', () => {
     const result = engine.runAll();
 
     // Pool scope with 3 servers: each failure takes all 3 offline
-    // MTBF=8, MTTR=3, maxSimTime=20: failures at t=8 and t=16, repairs at t=11 and t=19
+    // MTBF=8 runs from the end of each repair, MTTR=3, maxSimTime=20: failure at t=8,
+    // repair at t=11, next failure at t=19 (running to the end of the run at t=20)
     // 2 failures x 3 servers affected per failure = 6 server-failures
     const machine = result.summary.perResource.Machine;
     expect(machine.failureCount).toBe(6);
-    expect(machine.totalDowntime).toBeCloseTo(18, 1); // 2 repairs x 3 servers x 3 time units = 18
-    expect(machine.availability).toBeCloseTo(1 - 18 / 60, 4); // 3 servers x 20 time units = 60 denominator
+    expect(machine.totalDowntime).toBeCloseTo(12, 1); // 3 servers x (3 repaired + 1 still down at t=20)
+    expect(machine.availability).toBeCloseTo(1 - 12 / 60, 4); // 3 servers x 20 time units = 60 denominator
   });
 
 });

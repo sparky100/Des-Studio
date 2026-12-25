@@ -61,6 +61,19 @@ export function createStreamRegistry(_masterSeed) {
   };
 }
 
+/**
+ * Parse a numeric parameter, using `fallback` only when it is missing or not a
+ * number. A literal 0 is kept: `parseFloat(v) || fallback` silently turned an
+ * explicit 0 (Triangular mode 0, Normal stddev 0, Uniform max 0) into the
+ * fallback.
+ * @param {any} v
+ * @param {number} fallback
+ */
+function numOr(v, fallback) {
+  const n = parseFloat(v);
+  return Number.isFinite(n) ? n : fallback;
+}
+
 /** @type {Record<string, string>} */
 const DIST_ALIASES = {
   fixed: "Fixed",
@@ -161,7 +174,7 @@ export const DISTRIBUTIONS = /** @type {Record<string, DistributionDef>} */ ({
     label:  "Uniform(min, max)",
     hint:   "Equal chance across [min, max]",
     sample: (p, rng) => {
-      const lo = parseFloat(p.min) || 0, hi = parseFloat(p.max) || 1;
+      const lo = numOr(p.min, 0), hi = numOr(p.max, 1);
       return lo + rng() * (hi - lo);
     },
   },
@@ -179,8 +192,9 @@ export const DISTRIBUTIONS = /** @type {Record<string, DistributionDef>} */ ({
     label:  "Normal(μ, σ)",
     hint:   "Bell curve, clipped at 0",
     sample: (p, rng) => {
-      const m = parseFloat(p.mean) || 1, s = parseFloat(p.stddev) || 0.2;
-      const u1 = rng(), u2 = rng();
+      const m = parseFloat(p.mean) || 1, s = Math.max(0, numOr(p.stddev, 0.2));
+      // u1 = 0 (probability 2^-32 per draw) would give log(0) = -Infinity.
+      const u1 = Math.max(1e-15, rng()), u2 = rng();
       return Math.max(0, m + s * Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2));
     },
   },
@@ -189,8 +203,14 @@ export const DISTRIBUTIONS = /** @type {Record<string, DistributionDef>} */ ({
     label:  "Triangular(min, mode, max)",
     hint:   "Best / likely / worst case estimate",
     sample: (p, rng) => {
-      const a = parseFloat(p.min) || 0, c = parseFloat(p.mode) || 0.5, b = parseFloat(p.max) || 1;
-      const u = rng(), fc = (c - a) / (b - a);
+      const a = numOr(p.min, 0), b = numOr(p.max, 1);
+      // Mode 0 is legitimate (right-skewed from the minimum); only a missing
+      // mode takes the 0.5 default. Clamp into [min, max] so the inverse CDF
+      // never takes the square root of a negative number.
+      const c = Math.min(b, Math.max(a, numOr(p.mode, 0.5)));
+      const u = rng();
+      if (!(b > a)) return a; // degenerate range: avoids 0/0 = NaN
+      const fc = (c - a) / (b - a);
       return u < fc
         ? a + Math.sqrt(u * (b - a) * (c - a))
         : b - Math.sqrt((1 - u) * (b - a) * (b - c));
@@ -212,7 +232,7 @@ export const DISTRIBUTIONS = /** @type {Record<string, DistributionDef>} */ ({
     label:  "Lognormal(logMean, logStdDev)",
     hint:   "Right-skewed, naturally positive — exp() of a Normal. Good for service/repair times.",
     sample: (p, rng) => {
-      const logMean = parseFloat(p.logMean) || 0, logStdDev = parseFloat(p.logStdDev) || 0.2;
+      const logMean = parseFloat(p.logMean) || 0, logStdDev = Math.max(0, numOr(p.logStdDev, 0.2));
       const u1 = rng(), u2 = rng();
       const z = Math.sqrt(-2 * Math.log(Math.max(1e-15, u1))) * Math.cos(2 * Math.PI * u2);
       return Math.exp(logMean + logStdDev * z);
@@ -342,11 +362,11 @@ export const DISTRIBUTIONS = /** @type {Record<string, DistributionDef>} */ ({
         const jd = normalizeDistributionName(p.jitterDist);
         if (jd === "Normal") {
           const m = parseFloat(jp.mean ?? 0) || 0;
-          const s = parseFloat(jp.stddev) || 1;
+          const s = Math.max(0, numOr(jp.stddev, 1));
           const u1 = Math.max(1e-15, rng()), u2 = rng();
           jitter = m + s * Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
         } else if (jd === "Uniform") {
-          const lo = parseFloat(jp.min) || 0, hi = parseFloat(jp.max) || 1;
+          const lo = numOr(jp.min, 0), hi = numOr(jp.max, 1);
           jitter = lo + rng() * (hi - lo);
         }
       }

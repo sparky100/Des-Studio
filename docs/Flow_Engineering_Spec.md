@@ -647,6 +647,17 @@ The returned `Engine` object exposes:
 
 `makeFailureEvents(model, rng, streamRegistry)` (`index.js:326-387`) is a genuine engine-automatic feature, not a model-authoring pattern built from B-events. For every server entityType with `mtbfDist`/`mtbfDistParams` (alias: `failureDist`/`failureDistParams`) and `mttrDist`/`mttrDistParams` (alias: `repairDist`/`repairDistParams`) set, the engine internally generates FAILURE/REPAIR pseudo-events with zero B-event/C-event authoring required by the model author. `failureScope` selects the blast radius: `"unit"` (default) fails one server instance per failure event; `"pool"` fails every server of that type simultaneously. The manual `FAIL`/`REPAIR` macros remain available for explicit, scenario-triggered outages (e.g. conditional on something the auto-schedule can't express) but are a separate mechanism layered on top, not a prerequisite for MTBF/MTTR behaviour.
 
+In both scopes MTBF is operating time: the next failure is sampled from the end of the repair, never from the previous failure. A server still failed at the end of the run contributes its open downtime and one failure to `perResource`.
+
+#### 3.1.0a-i Queue joins, timers and placeholder events (December 2026 review)
+
+- **Provisional joins.** `RELEASE(Server)` with no target queue, on a B-event with `routing`/`probabilisticRouting`, re-files the entity in its old queue only until the same event routes it. That join skips the old queue's balking, capacity and patience timer; the routed queue applies its own.
+- **Patience timers belong to one wait.** Each join bumps `entity._waitSeq`; an auto-renege event whose stamp no longer matches is skipped.
+- **Placeholder templates.** A B-event left at `scheduledTime` 9999 that another event schedules does not fire on its own at t=9999. Any other time still fires.
+- **Phase C dirty filter (8+ C-events).** Besides the effect templates, the queue index records every queue, server type and terminal count that actually changed (`index.touched`), so overflow reroutes, breakdowns and repairs are seen. The filter must never change results.
+- **No-op firings.** ASSIGN, COSEIZE, BATCH, MATCH, DELAY and DRAIN report a no-op when they change nothing, so lower-priority C-events still run.
+- **avgWIP** integrates the count that held between events, up to the end of the run.
+
 #### 3.1.0b Interrupted service and preempt-and-assign (Sprint 99)
 
 Every interruption of service — `PREEMPT`, `FAIL`, an automatic MTBF/MTTR breakdown, shift-close capacity retirement — goes through `noteServiceInterrupted()` (`entities.js`):

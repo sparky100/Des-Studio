@@ -323,12 +323,32 @@ export function fireBEvent(ev, ctx) {
     };
   }
 
+  // A placeholder-time template (see the initial FEL in index.js) only ever
+  // runs through the C-event or timer that schedules it. Firing it at t=9999
+  // with no entity made RELEASE cut short whichever service was in progress.
+  if (ev._isPlaceholder) {
+    return {
+      msgs:       [`Skipped: "${ev.name}" — t=${ev.scheduledTime} is a placeholder; it runs when another event schedules it`],
+      felEntries: [],
+      skipped:    true,
+      stateChanges: [],
+    };
+  }
+
   // Reneging guard: skip if context customer is no longer waiting
   if (ev._isRenege && ev._contextCustId != null) {
     const cust = findEntityById(ctx.index, entities, ev._contextCustId);
     if (cust && cust.status !== "waiting") {
       return {
         msgs:       [`Skipped: "${ev.name}" — #${ev._contextCustId} already ${cust.status}`],
+        felEntries: [],
+        skipped:    true,
+        stateChanges: [],
+      };
+    }
+    if (cust && ev._waitSeq != null && cust._waitSeq !== ev._waitSeq) {
+      return {
+        msgs:       [`Skipped: "${ev.name}" — #${ev._contextCustId} already left the queue this timer was for`],
         felEntries: [],
         skipped:    true,
         stateChanges: [],
