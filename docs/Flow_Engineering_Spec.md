@@ -689,7 +689,7 @@ The engine's `getSummary()` computes `avgWait` as a plain average across three e
 
 Unfinished waits were half-weighted until 2026-12. A wait still in progress is a lower bound on the real one, so weighting it down (or leaving it out) understates the average when a queue is falling behind or a low-priority class is passed over. In a steady queue the three choices agree. `avgTimeInSystem` follows the same rule.
 
-**Counts take each piece of work once.** `MATCH` sides, merged `JOIN` members and batches opened by `UNBATCH` end with `outcome.status: "merged"` (`isMerged()` in `entities.js`). `total`, `served`, `servedRatio`, `costPerServed` and `servedQuantity` leave them out, because what they became is counted. They stay in the time averages, `waitDist`, `outcomes` and the Little's Law rate: their waiting did happen. A `MATCH` pair carries the sum of its sides' quantities.
+**Counts take each piece of work once.** `MATCH` sides, merged `JOIN` members and batches opened by `UNBATCH` end with `outcome.status: "merged"` (`isMerged()` in `entities.js`). `total`, `served`, `servedRatio`, `costPerServed` and `servedQuantity` leave them out, because what they became is counted. They stay in the time averages, `waitDist`, `outcomes` and the Little's Law rate: their waiting did happen. A `MATCH` pair and a batch carry the sum of their members' quantities; if the model sets the quantity attribute on the batch itself, that value is used.
 
 The summary also includes:
 - `avgTimeInSystemByLittle`: Little's Law estimate of time in system (`avgWIP / throughput`, post-warm-up). Replaced `avgWaitByLittle` (2026-10): avgWIP counts entities in service as well as waiting, so L/λ is time in system and was wrongly compared with queue wait

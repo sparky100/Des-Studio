@@ -63,6 +63,39 @@ describe('work that merges is counted once', () => {
     expect(r.summary.quantityInSystem).toBe(5);
   });
 
+  // Loads of 2, 3 and 5 are batched in Line and served together for 10.
+  const loads = (effect = [], done = 'COMPLETE()') => ({
+    entityTypes: [customer('Load', { quantityAttr: 'units', attrDefs: [{ id: 'u', name: 'units', valueType: 'number', defaultValue: '0' }] }), clerk],
+    stateVariables: [{ id: 'ready', name: 'ready', initialValue: '0' }], queues: [queue('Line', 'Load'), queue('Out', 'Load')],
+    bEvents: [
+      ...[2, 3, 5].map((units, i) => at(`In${i}`, i, ['ARRIVE(Load, Line)', `SET_ATTR(units, ${units})`])),
+      at('Done', 9999, done), at('Rested', 9999, 'COMPLETE()'),
+    ],
+    cEvents: [
+      when('Group', 'ready == 0 AND queue(Line).length >= 3', ['BATCH(Line, 3)', 'SET(ready, 1)', ...effect]),
+      when('Serve', 'ready == 1 AND queue(Line).length > 0 AND idle(Clerk).count > 0', 'ASSIGN(Line, Clerk)', [['Done', fixed(10)]]),
+      when('Rest', 'queue(Out).length > 0', 'DELAY(Out)', [['Rested', fixed(1)]]),
+    ],
+  });
+
+  test('a batch served whole carries the quantity of every member', () => {
+    expect(run(loads(), 8).summary).toMatchObject({ served: 0, quantityInSystem: 10 });
+    const { summary } = run(loads(), 30);
+    expect(summary).toMatchObject({ total: 1, served: 1, servedQuantity: 10, quantityInSystem: 0 });
+    expect(summary.quantityThroughByQueue.Line).toBe(10);
+    expect(summary.perResource.Clerk.quantityProcessed).toBe(10);
+  });
+
+  test('an opened batch does not add its quantity twice', () => {
+    const { summary } = run(loads([], ['RELEASE(Clerk)', 'UNBATCH(Out)']), 30);
+    expect(summary).toMatchObject({ served: 3, servedQuantity: 10 });
+    expect(summary.quantityThroughByQueue).toMatchObject({ Line: 10, Out: 10 });
+  });
+
+  test('a quantity the model sets on the batch itself is used', () => {
+    expect(run(loads(['SET_ATTR(units, 7)']), 30).summary.servedQuantity).toBe(7);
+  });
+
   test("Little's Law still holds when entities merge", () => {
     expect(run(pairs(), 50).summary.waitDiscrepancy).toBe(0);
   });

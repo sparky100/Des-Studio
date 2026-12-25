@@ -727,7 +727,11 @@ export function buildEngine(model, seed, warmupPeriod = 0, maxSimTime = null, te
       attr = _quantityAttrByType.get(String(e.type || "").trim().toLowerCase());
       _quantityAttrByRawType.set(e.type, attr);
     }
-    if (!attr) return e._quantity || 0; // a matched pair carries its sides' quantity
+    // A matched pair or a batch carries what went into it. Its attributes were
+    // copied from its members, so until the model sets the quantity attribute on
+    // the group itself, the attribute still shows one member's value.
+    if (!attr) return e._quantity || 0;
+    if (e._quantity != null && e.attrs?.[attr] === e._quantityCopied) return e._quantity;
     const v = Number(e.attrs?.[attr]);
     return Number.isFinite(v) ? v : 0;
   };
@@ -1508,6 +1512,7 @@ export function buildEngine(model, seed, warmupPeriod = 0, maxSimTime = null, te
     noteEntityCreated,
     noteQueueDepth,
     quantityOf: qtyOf,
+    quantityAttrOf: (/** @type {string} */ type) => _quantityAttrByType.get(String(type || "").trim().toLowerCase()),
     // Arbitration records only feed the structured trace; without a trace,
     // ASSIGN/PREEMPT skip building them (they list every waiting entity and
     // idle server, per assignment).
@@ -2994,6 +2999,9 @@ const cycleLog = [];
         if (!q || !entity.stages?.length) continue;
         for (const stage of entity.stages) {
           if ((stage.serviceStartedAt ?? 0) < _statsResetTime) continue;
+          // The batch carries this quantity through the queue; once the batch
+          // is opened its members would otherwise add it a second time.
+          if (stage.batched) continue;
           if (stage.queueName) quantityThroughByQueue[stage.queueName] = (quantityThroughByQueue[stage.queueName] || 0) + q;
           const types = Array.isArray(stage.serverTypes) ? stage.serverTypes : [stage.serverType];
           for (const t of types) {

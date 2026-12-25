@@ -1102,7 +1102,7 @@ export const MACROS = [
       // from the queue's results once the entities were folded into the parent.
       for (const child of batched) {
         if (!child.stages) child.stages = [];
-        child.stages.push(buildStageRecord(child, null, clock));
+        child.stages.push({ ...buildStageRecord(child, null, clock), batched: true });
         child.lastStageStart = clock;
       }
       const ids = batched.map(e => e.id);
@@ -1123,6 +1123,8 @@ export const MACROS = [
 
       const firstChild = batched[0];
       const parentId = nextId();
+      const quantity = batched.reduce((/** @type {number} */ sum, /** @type {any} */ e) => sum + (ctx.quantityOf?.(e) || 0), 0);
+      const quantityAttr = ctx.quantityAttrOf?.(firstChild.type);
       const parent = {
         id: parentId,
         type: firstChild.type,
@@ -1139,6 +1141,7 @@ export const MACROS = [
             stages: e.stages ? e.stages.map((/** @type {any} */ s) => ({ ...s })) : [],
           })),
         },
+        ...(quantity ? { _quantity: quantity, _quantityCopied: quantityAttr ? firstChild.attrs?.[quantityAttr] : undefined } : {}),
       };
       const joined = attemptQueueJoin(parent, queueName, clock, ctx);
       if (joined) {
