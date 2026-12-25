@@ -75,7 +75,7 @@ test.describe("Publish and public page", () => {
     await expect(publicPage.getByText(/release v1/).first()).toBeVisible();
     await expect(publicPage.getByText("by Publish Tester", { exact: true })).toBeVisible();
     // The page is a single working surface: no separate About tab.
-    await expect(publicPage.getByRole("button", { name: /run the simulation/i })).toBeVisible();
+    await expect(publicPage.getByRole("button", { name: /re-run baseline|run the simulation/i })).toBeVisible();
     await expect(publicPage.getByLabel("Model brief")).toContainText(description);
     await expect(publicPage.getByRole("tab", { name: /about this model/i })).toHaveCount(0);
 

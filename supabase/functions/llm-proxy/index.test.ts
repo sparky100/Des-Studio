@@ -539,3 +539,14 @@ Deno.test("normaliseProviderStream: every byte split boundary gives identical ca
     );
   }
 });
+
+Deno.test("isBlockedHostname blocks IPv4-mapped IPv6, CGNAT, 0.x and internal metadata names", () => {
+  assertEquals(isBlockedHostname("[::ffff:7f00:1]"), true); // ::ffff:127.0.0.1 as URL normalises it
+  assertEquals(isBlockedHostname("::ffff:10.0.0.1"), true);
+  assertEquals(isBlockedHostname("::"), true);
+  assertEquals(isBlockedHostname("0.1.2.3"), true);
+  assertEquals(isBlockedHostname("100.64.0.1"), true);
+  assertEquals(isBlockedHostname("100.128.0.1"), false);
+  assertEquals(isBlockedHostname("metadata.google.internal"), true);
+  assertEquals(isBlockedHostname("example.com"), false);
+});

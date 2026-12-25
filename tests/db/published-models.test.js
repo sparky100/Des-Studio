@@ -20,6 +20,7 @@ import {
   PUBLISH_STATUS,
   deletePublishedModel,
   escapeLikePattern,
+  isValidCoverImageUrl,
   fetchPublishedModel,
   fetchPublishedModelList,
   getPublishedSettings,
@@ -372,5 +373,23 @@ describe("licenceLabel", () => {
   it("falls back to the stored text for an unknown licence and to all rights reserved for none", () => {
     expect(licenceLabel("custom-terms")).toBe("custom-terms");
     expect(licenceLabel(null)).toBe("All rights reserved");
+  });
+});
+
+describe("cover image address", () => {
+  it("accepts empty and https addresses only", () => {
+    expect(isValidCoverImageUrl("")).toBe(true);
+    expect(isValidCoverImageUrl(null)).toBe(true);
+    expect(isValidCoverImageUrl("https://example.com/a.png")).toBe(true);
+    expect(isValidCoverImageUrl("http://example.com/a.png")).toBe(false);
+    expect(isValidCoverImageUrl("javascript:alert(1)")).toBe(false);
+    expect(isValidCoverImageUrl("data:image/png;base64,AAAA")).toBe(false);
+    expect(isValidCoverImageUrl("https://user:pw@example.com/a.png")).toBe(false);
+    expect(isValidCoverImageUrl("https://example.com/" + "a".repeat(500))).toBe(false);
+  });
+
+  it("refuses to save a settings row with an unsafe cover image", async () => {
+    await expect(savePublishedSettings("m1", "u1", { title: "T", coverImageUrl: "http://x.test/a.png" }))
+      .rejects.toThrow(/https/);
   });
 });

@@ -55,6 +55,24 @@ export function escapeLikePattern(text) {
   return String(text).replace(/[\\%_]/g, ch => `\\${ch}`);
 }
 
+/**
+ * A cover image is loaded by every visitor's browser, so it must be an https
+ * address (no http, data:, javascript: or relative paths) of a sane length.
+ * An empty value means no cover image.
+ * @param {string|null|undefined} value
+ */
+export function isValidCoverImageUrl(value) {
+  const text = String(value ?? "").trim();
+  if (!text) return true;
+  if (text.length > 500) return false;
+  try {
+    const url = new URL(text);
+    return url.protocol === "https:" && !url.username && !url.password;
+  } catch {
+    return false;
+  }
+}
+
 /** The categories a published model can be listed under. */
 export const PUBLISH_CATEGORIES = Object.freeze([
   { value: "healthcare",    label: "Healthcare" },
@@ -131,6 +149,9 @@ export async function savePublishedSettings(modelId, userId, settings = {}) {
   // a raw database constraint error.
   const title = (settings.title || "").trim();
   if (!title) throw new Error("Give the published model a title before saving.");
+  if (!isValidCoverImageUrl(settings.coverImageUrl)) {
+    throw new Error("The cover image must be a web address starting with https:// (500 characters at most).");
+  }
   const row = {
     model_id: modelId,
     owner_id: userId,
@@ -139,7 +160,7 @@ export async function savePublishedSettings(modelId, userId, settings = {}) {
     description: settings.description || "",
     category: settings.category || null,
     licence: settings.licence || "all-rights-reserved",
-    cover_image_url: settings.coverImageUrl || null,
+    cover_image_url: String(settings.coverImageUrl || "").trim() || null,
     released_version_id: settings.releasedVersionId || null,
     release_notes: settings.releaseNotes || "",
     show_evidence_register: settings.showEvidenceRegister !== false,
