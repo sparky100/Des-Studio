@@ -658,6 +658,12 @@ In both scopes MTBF is operating time: the next failure is sampled from the end 
 - **No-op firings.** ASSIGN, COSEIZE, BATCH, MATCH, DELAY and DRAIN report a no-op when they change nothing, so lower-priority C-events still run.
 - **avgWIP** integrates the count that held between events, up to the end of the run.
 
+#### 3.1.0a-ii Time-varying arrivals, suspend and purge (December 2026 review)
+
+- **Time-varying arrivals.** A B-event that schedules itself is an arrival process (`context.arrivalProcess`). For Exponential Piecewise and SchedulePattern periods, `sampleTimeVaryingArrival()` (`distributions.js`) draws one gap and rescales the part beyond each boundary to the next period's mean (inversion of the cumulative rate). A gap that ends inside its own period is unchanged. A closed period passes with no arrivals. Service times still use the period in force at the start.
+- **Suspend.** `suspendServer()` / `resumeServer()` (`entities.js`). Idle servers go first. A busy one keeps its claim; the entity's pending completions leave the FEL with their remaining time (`_servicePaused`) and return on resume. Suspended servers are outside the headcount, so a capacity rise brings them back before creating new ones. A co-seized job resumes when all its servers are back. PREEMPT, FAIL and FINISH macros skip suspended servers; an automatic breakdown releases the entity with its remaining time.
+- **Purge period.** Handled in the engine's step, so stepping, Auto Run and batches agree. Past `maxSimTime`, events whose effect has `ARRIVE` are skipped unless bound to an entity's own completion. The run ends when the in-system count is 0 or at `maxSimTime + maxPurgeTime`. Weekly shift patterns are expanded over that longer horizon.
+
 #### 3.1.0b Interrupted service and preempt-and-assign (Sprint 99)
 
 Every interruption of service — `PREEMPT`, `FAIL`, an automatic MTBF/MTTR breakdown, shift-close capacity retirement — goes through `noteServiceInterrupted()` (`entities.js`):
@@ -697,7 +703,6 @@ Server starvation (idle time while work is queued) is tracked via `_starvationSt
 **Gaps closed in Sprint 88:**
 - `repairServers()` (`entities.js:249`): after repair, sets `_starvationStart = clock`
 - COSEIZE auxiliary servers (`macros.js:990`): flushes `_starvationStart` before setting status to `"busy"`
-- Suspended server reactivation (`phases.js:72`): sets `_starvationStart = clock`
 
 The `getSummary()` loop aggregates per-type: `starvationTimeSum`, `maxContStarvDur`, `starvationTime` (average per server), `starvationPct` (fraction of total server-time).
 
@@ -966,7 +971,7 @@ The generated script contains `RUN_MODE = "text"` in the configuration block. Se
 
 The standard 7 distributions (Exponential, Uniform, Normal, Triangular, Fixed, Erlang, Lognormal) map directly to Python equivalents. Three additional distributions are fully Category 1:
 
-- **Piecewise** — generates a `_piecewise_NAME(t)` time-varying helper function; the arrival process calls the helper to obtain the current-period mean.
+- **Piecewise** — generates a `_piecewise_NAME(t)` time-varying helper function; the arrival process calls the helper to obtain the next gap, which carries over period boundaries as the engine does.
 - **Schedule** — generates a `for`-loop over `rows[]` with per-row attribute injection; used by the Appointment Clinic template.
 - **Empirical** — generates `random.choice([values])`.
 

@@ -104,6 +104,7 @@ const ExecutePanel = ({ model, modelId, userId, plan = "free", isAdmin = false, 
   const [terminationMode, setTerminationMode] = useState(() => experimentDefaults.terminationMode === "condition" ? "condition" : "time");
   const [terminationCondition, setTerminationCondition] = useState(() => experimentDefaults.terminationCondition || null);
   const [purgePeriodEnabled, setPurgePeriodEnabled] = useState(() => !!experimentDefaults.purgePeriod?.enabled);
+  const purgePeriod = useMemo(() => ({ enabled: purgePeriodEnabled, maxPurgeTime: Math.min(2 * (maxSimTime || 500), 5000) }), [purgePeriodEnabled, maxSimTime]);
   const [replications, setReplications] = useState(() => intDefault(experimentDefaults.replications, 1));
   const runSettings = { replications, terminationMode, maxSimTime, seed, warmupPeriod };
   const [runLabel, setRunLabel] = useState("");
@@ -395,7 +396,7 @@ const ExecutePanel = ({ model, modelId, userId, plan = "free", isAdmin = false, 
       estimateMaxCycles(runAdmission.complexityEstimate), 5000,
       collectTimeSeries,
       undefined,
-      { schedulesMap: activeSchedulesMap, purgePeriod: { enabled: purgePeriodEnabled, maxPurgeTime: Math.min(2 * (maxSimTime || 500), 5000) }, collectTrace: effectiveCollectTrace, maxCEventScans: runAdmission.effectiveSettings?.maxCEventScans }
+      { schedulesMap: activeSchedulesMap, purgePeriod, collectTrace: effectiveCollectTrace, maxCEventScans: runAdmission.effectiveSettings?.maxCEventScans }
     );
     setCurrentSnap(engineRef.current.getSnap());
     const initLog = [{ phase: "INIT", time: 0, message: `Simulation initialized  (seed: ${seed}, warmup: ${warmupPeriod})` }];
@@ -432,7 +433,7 @@ const ExecutePanel = ({ model, modelId, userId, plan = "free", isAdmin = false, 
     setSweepResults(null);
     setSweepStatus("idle");
     setSweepProgress(null);
-  }, [model, effectiveModel, seed, hasValidationErrors, warmupPeriod, maxSimTime, terminationMode, terminationCondition, collectTimeSeries, activeSchedulesMap, purgePeriodEnabled, onRunComplete, runAdmission, effectiveCollectTrace, traceAutoDisabled]);
+  }, [model, effectiveModel, seed, hasValidationErrors, warmupPeriod, maxSimTime, terminationMode, terminationCondition, collectTimeSeries, activeSchedulesMap, purgePeriod, onRunComplete, runAdmission, effectiveCollectTrace, traceAutoDisabled]);
 
   const stopAuto = useCallback(() => {
     autoRunningRef.current = false;
@@ -771,6 +772,7 @@ const ExecutePanel = ({ model, modelId, userId, plan = "free", isAdmin = false, 
         maxCEventScans: runAdmission.effectiveSettings?.maxCEventScans,
         collectTimeSeries: effectiveCollectTimeSeries,
         schedulesMap: activeSchedulesMap,
+        purgePeriod,
         onTimeSeriesSample: tsAccumulator ? ts => tsAccumulator.addSeries(ts) : undefined,
         // Workers keep only the samples the 150-point accumulator reads.
         timeSeriesGridPoints: tsAccumulator && Number.isFinite(maxTimeForRun) && maxTimeForRun > 0 ? TIME_SERIES_GRID_POINTS : null,
@@ -936,7 +938,7 @@ const ExecutePanel = ({ model, modelId, userId, plan = "free", isAdmin = false, 
       estimateMaxCycles(runAdmission.complexityEstimate), 5000,
       effectiveCollectTimeSeries,
       undefined,
-      { schedulesMap: activeSchedulesMap, purgePeriod: { enabled: purgePeriodEnabled, maxPurgeTime: Math.min(2 * (maxSimTime || 500), 5000) }, collectTrace: effectiveCollectTrace, maxCEventScans: runAdmission.effectiveSettings?.maxCEventScans }
+      { schedulesMap: activeSchedulesMap, purgePeriod, collectTrace: effectiveCollectTrace, maxCEventScans: runAdmission.effectiveSettings?.maxCEventScans }
     );
     setSingleRunProgress(engine.getProgress());
 
@@ -1052,7 +1054,7 @@ const ExecutePanel = ({ model, modelId, userId, plan = "free", isAdmin = false, 
       setLog(prev => [...prev, { phase: "SAVE", time: result.snap.clock, message: "✅ Local history record completed." }]);
       onRunSaved?.(null);
     }
-  }, [model, effectiveModel, parameterOverrideRecord, userId, modelId, seed, effectiveRunLabel, hasAdmissionErrors, warmupPeriod, maxSimTime, terminationMode, terminationCondition, replications, collectTimeSeries, runAdmission, effectiveResultDetailLevel, stopAuto, onRunSaved, onResultsReady, refreshRunHistory, storeRunNarrative, effectiveCollectTrace, traceAutoDisabled]);
+  }, [model, effectiveModel, parameterOverrideRecord, userId, modelId, seed, effectiveRunLabel, hasAdmissionErrors, warmupPeriod, maxSimTime, terminationMode, terminationCondition, replications, collectTimeSeries, runAdmission, effectiveResultDetailLevel, stopAuto, onRunSaved, onResultsReady, refreshRunHistory, storeRunNarrative, effectiveCollectTrace, traceAutoDisabled, purgePeriod]);
 
   const cancelBatch = useCallback(() => {
     if (!runnerRef.current) return;
@@ -1211,6 +1213,7 @@ const ExecutePanel = ({ model, modelId, userId, plan = "free", isAdmin = false, 
         maxCEventScans: runAdmission.effectiveSettings?.maxCEventScans,
         collectTimeSeries: false,
         schedulesMap: activeSchedulesMap,
+        purgePeriod,
         onReplicationComplete: payload => {
           completedPayloads[payload.replicationIndex] = payload;
         },
@@ -1236,7 +1239,7 @@ const ExecutePanel = ({ model, modelId, userId, plan = "free", isAdmin = false, 
         onError: () => resolve(null),
       });
     });
-  }, [seed, warmupPeriod, maxSimTime, terminationMode, terminationCondition, replications, onResultsReady, activeSchedulesMap, runAdmission]);
+  }, [seed, warmupPeriod, maxSimTime, terminationMode, terminationCondition, replications, onResultsReady, activeSchedulesMap, runAdmission, purgePeriod]);
 
   // Verification-only run: same as runWithPatch but does NOT update main results state,
   // so the baseline aggregateStats stays intact for before/after comparison.
@@ -1261,6 +1264,7 @@ const ExecutePanel = ({ model, modelId, userId, plan = "free", isAdmin = false, 
         maxCEventScans: runAdmission.effectiveSettings?.maxCEventScans,
         collectTimeSeries: false,
         schedulesMap: activeSchedulesMap,
+        purgePeriod,
         onReplicationComplete: payload => {
           completedPayloads[payload.replicationIndex] = payload;
         },
@@ -1297,7 +1301,7 @@ const ExecutePanel = ({ model, modelId, userId, plan = "free", isAdmin = false, 
         onError: () => resolve(null),
       });
     });
-  }, [seed, warmupPeriod, maxSimTime, terminationMode, terminationCondition, replications, activeSchedulesMap, schedulesLoading, runAdmission]);
+  }, [seed, warmupPeriod, maxSimTime, terminationMode, terminationCondition, replications, activeSchedulesMap, schedulesLoading, runAdmission, purgePeriod]);
 
   useEffect(() => { onExposeRunApi?.(runForVerification); }, [runForVerification, onExposeRunApi]);
 
@@ -1663,6 +1667,7 @@ const ExecutePanel = ({ model, modelId, userId, plan = "free", isAdmin = false, 
         terminationCondition: terminationMode === "condition" ? terminationCondition : null,
         collectTimeSeries: runAdmission.effectiveSettings.collectTimeSeries,
         schedulesMap: activeSchedulesMap,
+        purgePeriod,
         onProgress(progress) {
           setSweepProgress(progress);
         },
@@ -1713,6 +1718,7 @@ const ExecutePanel = ({ model, modelId, userId, plan = "free", isAdmin = false, 
         terminationCondition: terminationMode === "condition" ? terminationCondition : null,
         collectTimeSeries: runAdmission.effectiveSettings.collectTimeSeries,
         schedulesMap: activeSchedulesMap,
+        purgePeriod,
         onProgress(progress) {
           setSweepProgress(progress);
         },
@@ -1750,6 +1756,7 @@ const ExecutePanel = ({ model, modelId, userId, plan = "free", isAdmin = false, 
         terminationCondition: terminationMode === "condition" ? terminationCondition : null,
         collectTimeSeries: runAdmission.effectiveSettings.collectTimeSeries,
         schedulesMap: activeSchedulesMap,
+        purgePeriod,
         onProgress(progress) {
           setSweepProgress(progress);
         },
@@ -1778,7 +1785,7 @@ const ExecutePanel = ({ model, modelId, userId, plan = "free", isAdmin = false, 
       sweepMinB, sweepMaxB, sweepStepB, sampledParams, sampledPointCount, sweepKpiMetric,
       currentStudyParameters, replications, seed, warmupPeriod, maxSimTime,
       terminationMode, terminationCondition, collectTimeSeries, hasAdmissionErrors, runAdmission,
-      resolvedSeedValues, handleSaveStudy]);
+      resolvedSeedValues, handleSaveStudy, activeSchedulesMap, purgePeriod]);
 
   const handleCancelSweep = useCallback(() => {
     sweepRunnerRef.current?.cancel();

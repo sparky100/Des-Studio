@@ -683,7 +683,6 @@ export function buildEngine(model, seed, warmupPeriod = 0, maxSimTime = null, te
   let _purgePhase = false;
   /** @type {number|null} */
   let _purgeStartedAt = null;
-  let _servedInPurge = 0;
   const purgeConfig = engineOptions.purgePeriod || {};
   const purgeEnabled = !!purgeConfig.enabled;
   const maxPurgeTime = purgeConfig.maxPurgeTime || Math.min(2 * (maxSimTime || 500), 5000);
@@ -1432,7 +1431,8 @@ export function buildEngine(model, seed, warmupPeriod = 0, maxSimTime = null, te
     const { events, warnings: pw } = expandWeeklyPatternToEvents(
       et.schedulePattern,
       runtimeModel.epoch,
-      maxSimTime,
+      // Shifts carry on through a purge period.
+      maxSimTime != null && purgeEnabled ? maxSimTime + maxPurgeTime : maxSimTime,
       runtimeModel.timeUnit || "minutes"
     );
     for (const w of pw) warnings.push(w);
@@ -1491,6 +1491,7 @@ export function buildEngine(model, seed, warmupPeriod = 0, maxSimTime = null, te
     felRef,
     fel,
     helpers: makeHelpers(entities, runtimeModel, queueIndex),
+    insertEvent: felInsert,
     index: queueIndex,
     nextId,
     rng,
@@ -1588,14 +1589,36 @@ const cycleLog = [];
     const due = fel.slice(0, dueCount);
 
     // Time-based termination check (before advancing clock)
-    if (maxSimTime !== null && nextTime > maxSimTime) {
-      accountStarvation(clock, maxSimTime);
-      clock = maxSimTime;
+    const endRunAt = (/** @type {number} */ endTime, /** @type {string} */ msg) => {
+      accountStarvation(clock, endTime);
+      clock = endTime;
       accountWip();
       _terminationConditionMet = true;
-      const msg = `Run limit reached (t=${maxSimTime.toFixed(3)}) — simulation complete`;
       log.push(_trace("END", { message: msg }));
       return { done: true, cycleLog: [_trace("END", { message: msg })], snap: stepSnapshot() };
+    };
+    if (maxSimTime != null && nextTime > maxSimTime) {
+      if (!purgeEnabled) {
+        return endRunAt(maxSimTime, `Run limit reached (t=${maxSimTime.toFixed(3)}) — simulation complete`);
+      }
+      // Purge period: past the run length, arrivals stop (see fireBEvent) and
+      // the run carries on until the system is empty or the time limit.
+      if (!_purgePhase) {
+        accountStarvation(clock, maxSimTime);
+        clock = maxSimTime;
+        accountWip();
+        _purgePhase = true;
+        _purgeStartedAt = clock;
+        const msg = `Purge period started — no new arrivals; the run ends when the system is empty (max ${maxPurgeTime} time units)`;
+        log.push(_trace("PURGE", { message: msg }));
+        cycleLog.push(_trace("PURGE", { message: msg }));
+      }
+      if (queueIndex.inSystem === 0) {
+        return endRunAt(clock, `Purge period complete (t=${clock.toFixed(3)}) — system empty`);
+      }
+      if (nextTime > maxSimTime + maxPurgeTime) {
+        return endRunAt(maxSimTime + maxPurgeTime, `Purge period max time reached (${maxPurgeTime})`);
+      }
     }
 
     accountStarvation(clock, nextTime);
@@ -1682,7 +1705,7 @@ const cycleLog = [];
           srv._totalDowntime = 0;
           srv._failureCount  = 0;
           srv._starvationTime = 0;
-          if (srv.status === 'busy') { srv._busyStart = clock; srv._shiftSegStart = clock; }
+          if (srv.status === 'busy' && !srv._suspended) { srv._busyStart = clock; srv._shiftSegStart = clock; }
           else delete srv._busyStart;
           if (srv.status === 'failed') srv._failedAt = clock;
           if (srv._starvationStart != null) srv._starvationStart = clock;
@@ -2152,7 +2175,9 @@ const cycleLog = [];
           // still be comparable against `desired` rather than short-circuiting
           // the match on `bt` being undefined.
           const bt = byTypeNorm[srvType] || { busy: 0, idle: 0 };
-          if ((bt.busy + bt.idle) === desired) {
+          // Suspended servers show as busy but are off shift.
+          const suspended = serversOfType(queueIndex, srvType).filter(s => s._suspended && s.status === "busy").length;
+          if ((bt.busy + bt.idle - suspended) === desired) {
             state.__scheduleAdherenceSamples[srvType].matching++;
           }
         }
@@ -2326,35 +2351,12 @@ const cycleLog = [];
     }
 
     while (fel.length > 0 && _cycleCount < maxCycles && !_scanLimitReached && !_terminationConditionMet) {
-      // Check if maxSimTime reached and purge is enabled
-      if (maxSimTime != null && clock >= maxSimTime && purgeEnabled && !_purgePhase) {
-        _purgePhase = true;
-        _purgeStartedAt = clock;
-        log.push(makeTraceEntry("PURGE", { message: `Purge period started — blocking new arrivals until all entities exit (max ${maxPurgeTime} time units)` }));
-      }
       const r = step({ captureSnap: false });
       onProgress?.(getProgressSnapshot());
       if (r.done) break;
       if (shouldCancel?.(getProgressSnapshot())) {
         onProgress?.(getProgressSnapshot({ cancelled: true, done: true }));
         return buildRunResult({ cancelled: true, message: "Run cancelled at a safe checkpoint. Partial results shown." });
-      }
-    }
-    // Purge period: continue until all customer entities exit or maxPurgeTime elapsed
-    if (_purgePhase) {
-      const customerEntities = () => entities.filter(e => e.role !== "server" && (e.status === "waiting" || e.status === "serving"));
-      while (fel.length > 0 && _cycleCount < maxCycles && !_scanLimitReached && !_terminationConditionMet && customerEntities().length > 0) {
-        if (_purgeStartedAt != null && (clock - _purgeStartedAt) >= maxPurgeTime) {
-          log.push(makeTraceEntry("END", { message: `Purge period max time reached (${maxPurgeTime})` }));
-          break;
-        }
-        if (maxSimTime != null && (clock - maxSimTime) > maxPurgeTime) {
-          log.push(makeTraceEntry("END", { message: `Purge period max time reached (${maxPurgeTime})` }));
-          break;
-        }
-        const r = step({ captureSnap: false });
-        onProgress?.(getProgressSnapshot());
-        if (r.done) break;
       }
     }
     if (!_terminationConditionMet && _scanLimitReached) {

@@ -317,7 +317,7 @@ Parameter values must be strings (e.g., "5" not 5).
 
 | Distribution | Parameters | Constraints | Typical Use |
 |-------------|------------|-------------|-------------|
-| Piecewise | `{ periods: [{ startTime, dist, distParams }, ...], cycleLength? }` | First period at time 0; sorted ascending. Optional `cycleLength` wraps the clock so the periods repeat (e.g. 10080 = one week); it must be positive (V71) and every startTime must be below it (V72) | Arrival rates changing at breakpoints; a repeating daily or weekly pattern |
+| Piecewise | `{ periods: [{ startTime, dist, distParams }, ...], cycleLength? }` | First period at time 0; sorted ascending. Optional `cycleLength` wraps the clock so the periods repeat (e.g. 10080 = one week); it must be positive (V71) and every startTime must be below it (V72) | Arrival rates changing at breakpoints; a repeating daily or weekly pattern. Use Exponential periods for arrivals, so the rate changes exactly at each breakpoint |
 | SchedulePattern | `{ schedulePattern: { type: "weekly", mode: "absolute", periods: [{ dayOfWeek, start, end, capacity }], defaultCapacity } }` | Requires the model epoch; each period's `capacity` is read as **arrivals per hour** (a number ≥ 0, V73; 0 means closed, V74 warning); multiplier mode is not supported for arrivals (V75); date exceptions are ignored | Arrival rates drawn on the same weekly grid used for staff schedules |
 | Schedule | `{ times: [N, N, ...] }` or `{ rows: [{ time, attrs }, ...] }` | Times ascending; exhausts and stops | Planned arrivals from timetable or CSV import |
 
@@ -499,7 +499,7 @@ This gives 6 staff day shift, 4 staff night shift (6 × 0.67 = 4.02 → 4).
 
 **Purpose:** A run-down phase after the run length — for end-of-day or end-of-shift questions such as "how long until everyone already here is seen?"
 
-**Behaviour:** When the clock reaches the run length, new arrivals stop but the simulation carries on so entities already in the system can finish. It ends when the system is empty or after an extra time limit (by default twice the run length, at most 5,000 time units). Results record that the purge period was used (`purgePeriodUsed`).
+**Behaviour:** When the clock reaches the run length, new arrivals stop but the simulation carries on so entities already in the system can finish. It ends when the system is empty or after an extra time limit (by default twice the run length, at most 5,000 time units). Weekly shift patterns carry on through it. Work already in the system keeps going, including restocking and other events that don't bring in new entities. Results cover the whole run including the run-down, and record that the purge period was used (`purgePeriodUsed`). It applies to single runs, replication batches and studies started from the Run screen, not to **⚡ Optimise** or public pages.
 
 ### Shift-change Behavior (Sprint 84)
 
@@ -510,6 +510,8 @@ This gives 6 staff day shift, 4 staff night shift (6 × 0.67 = 4.02 → 4).
 | Delay | Server finishes current service before applying the shift change |
 | Preempt | Service interrupted immediately; entity re-queues with remaining service time preserved |
 | Suspend | Service paused at shift boundary; resumes automatically when the next shift starts |
+
+With **Suspend**, idle servers go off shift first. A busy server that has to go keeps its entity, and the entity finishes its remaining time when capacity returns. The pause counts as waiting for the entity and not as busy time for the server. Other resources the entity holds stay with it.
 
 ### Studies (Parametric Sweeps and Other Plans)
 

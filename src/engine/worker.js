@@ -27,6 +27,7 @@ export function runReplicationPayload(payload = {}, shared = null) {
     collectTimeSeries,
     collectTrace,
     entityDetail,
+    purgePeriod,
     schedulesMap,    // ADR-016: resolved schedule rows keyed by scheduleRef UUID
   } = shared ? { ...shared, ...payload } : payload;
 
@@ -40,7 +41,7 @@ export function runReplicationPayload(payload = {}, shared = null) {
     maxCPasses,
     collectTimeSeries,
     undefined,
-    { schedulesMap, collectTrace, entityDetail, maxCEventScans, timeSeriesGridPoints }
+    { schedulesMap, purgePeriod, collectTrace, entityDetail, maxCEventScans, timeSeriesGridPoints }
   );
 
   return {

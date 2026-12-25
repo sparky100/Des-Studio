@@ -154,6 +154,66 @@ function periodDistribution(period = {}) {
 }
 
 /**
+ * Next inter-arrival gap for a time-varying arrival process.
+ *
+ * Drawing the whole gap from the period in force *now* loses demand: a gap
+ * drawn at a quiet night rate can jump hours into the morning peak. The rate
+ * changes at each period boundary, so the part of the gap beyond a boundary is
+ * rescaled to the next period's mean (the standard inversion method for a
+ * non-homogeneous Poisson process). It takes one random draw, and a gap that
+ * ends inside its own period is exactly what it always was.
+ *
+ * Applies to Exponential periods. A period with any other distribution is
+ * sampled as authored, from the boundary when the gap crosses into it. A
+ * `_closed` period (weekly pattern, rate 0) passes with no arrivals.
+ * @param {Record<string, any>} params  { periods, cycleLength }
+ * @param {() => number} rng
+ * @param {Record<string, any>|null|undefined} serverAttrs
+ * @param {Record<string, any>} context
+ * @returns {number}
+ */
+function sampleTimeVaryingArrival(params, rng, serverAttrs, context) {
+  const periods = getPiecewisePeriods(params);
+  const clock = Number(context.clock) || 0;
+  const active = getActivePiecewisePeriod(params, clock);
+  if (!active) return 0;
+  const cycle = Number(params.cycleLength);
+  const cyclic = Number.isFinite(cycle) && cycle > 0;
+  const startOf = (/** @type {any} */ p) => parseFloat(p.startTime ?? p.time ?? 0) || 0;
+
+  let idx = periods.indexOf(active);
+  let t = cyclic ? ((clock % cycle) + cycle) % cycle : clock;
+  let elapsed = 0;
+  /** @type {number|null} */
+  let unitsLeft = null; // the gap still to serve, in multiples of the period mean
+  let closedInARow = 0;
+
+  // Period changes crossed by one gap; far beyond any realistic model.
+  for (let hops = 0; hops < 100000; hops++) {
+    const isLast = idx === periods.length - 1;
+    const end = isLast ? (cyclic ? cycle : Infinity) : startOf(periods[idx + 1]);
+    const length = Math.max(0, end - t);
+    if (periods[idx]._closed) {
+      if (length === Infinity || ++closedInARow > periods.length) return 1e9; // never opens again
+    } else {
+      closedInARow = 0;
+      const { dist, params: distParams } = periodDistribution(periods[idx]);
+      if (dist === "Piecewise") return elapsed;
+      if (dist !== "Exponential") return elapsed + sample(dist, distParams, rng, serverAttrs, context);
+      const mean = parseFloat(distParams.mean) || 1;
+      /** @type {number} */
+      const gap = unitsLeft == null ? sample(dist, distParams, rng, serverAttrs, context) : unitsLeft * mean;
+      if (gap <= length) return elapsed + gap;
+      unitsLeft = (gap - length) / mean;
+    }
+    elapsed += length;
+    idx = isLast ? 0 : idx + 1;
+    t = isLast ? 0 : end;
+  }
+  return 1e9;
+}
+
+/**
  * @typedef {{
  *   params: string[],
  *   label: string,
@@ -253,6 +313,7 @@ export const DISTRIBUTIONS = /** @type {Record<string, DistributionDef>} */ ({
     label: "Time-varying (piecewise)",
     hint: "Uses the period active at the current simulation clock. Optionally set cycleLength to repeat the pattern (e.g. one week) instead of holding the last period forever.",
     sample: (p, rng, serverAttrs, context = {}) => {
+      if (context.arrivalProcess) return sampleTimeVaryingArrival(p, rng, serverAttrs, context);
       const active = getActivePiecewisePeriod(p, context.clock ?? 0);
       if (!active) return 0;
       const { dist, params } = periodDistribution(active);
@@ -276,6 +337,7 @@ export const DISTRIBUTIONS = /** @type {Record<string, DistributionDef>} */ ({
       const compiled = p._compiled;
       if (!compiled || !compiled.periods?.length) return 1e9; // unconfigured/empty pattern — effectively never arrives
       const clock = context.clock ?? 0;
+      if (context.arrivalProcess) return sampleTimeVaryingArrival(compiled, rng, serverAttrs, context);
       const active = getActivePiecewisePeriod({ periods: compiled.periods, cycleLength: compiled.cycleLength }, clock);
       if (!active) return 1e9;
       if (active._closed) {
@@ -382,7 +444,9 @@ export const DISTRIBUTIONS = /** @type {Record<string, DistributionDef>} */ ({
  * @param {Record<string, any>} [params] - Distribution parameters (string values from UI)
  * @param {any} [rng] - Seeded PRNG — must be provided (use buildEngine's rng)
  * @param {Record<string, any>|null} [serverAttrs] - Server entity attributes (for ServerAttr)
- * @param {Record<string, any>} [context] - Optional runtime context such as { clock }
+ * @param {Record<string, any>} [context] - Optional runtime context such as { clock }.
+ *   arrivalProcess: true means the value is the gap to the event's own next
+ *   occurrence, so time-varying rates apply across period boundaries.
  */
 export function sample(dist, params = {}, rng = null, serverAttrs = null, context = {}) {
   if (typeof rng !== 'function') {
