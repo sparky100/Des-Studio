@@ -14,7 +14,7 @@ import { sampleAttrs } from "./distributions.js";
 import { evaluatePredicate } from "./conditions.js";
 import { isMeaningfulRoutingBranch } from "../model/conditionFormat.js";
 import { PREEMPT_ASSIGN_PATTERN, applyPreemptAssign } from "./preemptAssign.js";
-import { claimServerForEntity, releaseServerClaim, clearWaitingState, selectWaiting, listWaiting, preemptCustomer, repairServers, attemptQueueJoin, indexRemove, indexAdd, noteQueueJoin, indexRemoveServer, indexBucket, indexTrackEntity, indexUntrackEntity, findEntityById, flushRetiredServerStats, noteShiftCompletion, selectVictimServer, noteServiceInterrupted, setOutcome, beginTurnaround, endTurnaround, isCarriedClaim, consumeLostClaim, noteServerClaim, mayHoldOtherServers, markTerminal, setServerStatus } from "./entities.js";
+import { claimServerForEntity, releaseServerClaim, clearWaitingState, selectWaiting, listWaiting, preemptCustomer, repairServers, attemptQueueJoin, indexRemove, indexAdd, noteQueueJoin, indexRemoveServer, indexBucket, indexTrackEntity, indexUntrackEntity, findEntityById, flushRetiredServerStats, noteShiftCompletion, selectVictimServer, noteServiceInterrupted, setOutcome, beginTurnaround, endTurnaround, isCarriedClaim, consumeLostClaim, noteServerClaim, mayHoldOtherServers, markTerminal, setServerStatus, waitedSoFar } from "./entities.js";
 
 // ctx is an intentionally loose bag — see the EXTENDING note above and the
 // per-macro usages below for the (large, and macro-specific) set of fields
@@ -99,6 +99,9 @@ export function safeArithmetic(s) {
     let str = '';
     if (i < s.length && s[i] === '-') { str += '-'; i++; }
     while (i < s.length && /[\d.]/.test(s[i])) str += s[i++];
+    // Very small or large values are written with an exponent (1e-7).
+    const exponent = /\d\.?$/.test(str) ? s.slice(i).match(/^e[+-]?\d+/i) : null;
+    if (exponent) { str += exponent[0]; i += exponent[0].length; }
     return str ? parseFloat(str) : NaN;
   }
   /** @returns {number} */
@@ -131,6 +134,11 @@ export function safeArithmetic(s) {
       skipWS();
       if (i < s.length && s[i] === ')') i++;
       return v;
+    }
+    // A minus in front of a bracket, a function or a negative value: -(a), -max(a,b), --5.
+    if (s[i] === '-' && !/^-[\d.]/.test(s.slice(i))) {
+      i++;
+      return -parsePrimary();
     }
     return parseNumber();
   }
@@ -279,7 +287,9 @@ export function buildStageRecord(cust, srvOrServers, clock) {
   const record = {
     serverType: servers[0]?.type || (cust._isDelay ? "delay" : "unknown"),
     ...(servers.length > 1 ? { serverTypes: servers.map(s => s.type) } : {}),
-    queueName: cust.lastQueue || cust.queue || null,
+    // Still waiting: the queue it is in now. lastQueue is only updated when it
+    // is taken for service, so it still names the previous stage's queue.
+    queueName: (cust.status === "waiting" && cust.queue) || cust.lastQueue || cust.queue || null,
     waitStartedAt,
     serviceStartedAt: serviceStartedAt ?? clock,
     serviceEndedAt: clock,
@@ -643,7 +653,7 @@ export const MACROS = [
         const servedByType = isAnyType ? srv.type : sType;
         msgs.push(
           `#${cust.id} (${cType}) → serving by #${srv.id} (${servedByType})${skillSuffix}${scanSuffix} ` +
-          `[waited ${(clock - cust.arrivalTime).toFixed(3)} t]`
+          `[waited ${waitedSoFar(cust, clock).toFixed(3)} t]`
         );
       } else {
         if (arbitration && arbitrationTarget) {
@@ -708,7 +718,7 @@ export const MACROS = [
           delayedIds.push(cust.id);
           const capNote = capacity !== null ? ` [slot ${delayedIds.length}/${capacity}]` : '';
           msgs.push(
-            `#${cust.id} (${cust.type}) → delay [queue: ${token}, waited ${(clock - cust.arrivalTime).toFixed(3)} t]${capNote}`
+            `#${cust.id} (${cust.type}) → delay [queue: ${token}, waited ${waitedSoFar(cust, clock).toFixed(3)} t]${capNote}`
           );
         }
         setLastCustId(delayedIds[0]);
@@ -1088,6 +1098,13 @@ export const MACROS = [
       }
 
       const batched = candidates.slice(0, batchSize);
+      // Their wait for the batch ends here; without a stage record it was lost
+      // from the queue's results once the entities were folded into the parent.
+      for (const child of batched) {
+        if (!child.stages) child.stages = [];
+        child.stages.push(buildStageRecord(child, null, clock));
+        child.lastStageStart = clock;
+      }
       const ids = batched.map(e => e.id);
       const idSet = new Set(ids);
       // Direct splice bypasses clearWaitingState, so the waiting-queue index
@@ -1147,6 +1164,7 @@ export const MACROS = [
       }
 
       const children = parent.batch.children;
+      parent.batch.released = true; // the children carry their own history again
       const restoredIds = [];
       for (const child of children) {
         const restored = {
@@ -1182,7 +1200,7 @@ export const MACROS = [
   // ── RENEGE_OLDEST(Type) ────────────────────────────────────────────────────
   {
     name:    "RENEGE_OLDEST",
-    pattern: /^RENEGE_OLDEST\((\w+)\)$/i,
+    pattern: /^RENEGE_OLDEST\(([^,)]+)\)$/i,
     apply(match, ctx) {
       const { helpers, entities, state, clock, msgs } = ctx;
       const cType = match[1].trim();
@@ -1190,20 +1208,25 @@ export const MACROS = [
       const discipline = matchedQ?.discipline || 'FIFO';
       const queueToken = matchedQ ? matchedQ.name : cType;
       const ent = selectWaiting(queueToken, discipline, entities, null, !!matchedQ, ctx.index);
-      if (ent) {
-        clearWaitingState(ent, ctx.index);
-        markTerminal(ctx.index, ent, "reneged");
-        ent.renegeTime = clock;
-        setOutcome(ent, {
-          status: "reneged",
-          routeId: "macro:RENEGE_OLDEST",
-          routeLabel: "Reneged oldest",
-          endedBy: "RENEGE_OLDEST",
-          endedAt: clock,
-        });
-        state.__reneged = (state.__reneged || 0) + 1;
-        msgs.push(`#${ent.id} (${cType}) reneged after ${(clock - ent.arrivalTime).toFixed(3)} t`);
+      if (!ent) {
+        msgs.push(`RENEGE_OLDEST(${cType}): no entity waiting`);
+        ctx.markNoOp?.();
+        return;
       }
+      if (!ent.stages) ent.stages = [];
+      ent.stages.push(buildStageRecord(ent, null, clock));
+      clearWaitingState(ent, ctx.index);
+      markTerminal(ctx.index, ent, "reneged");
+      ent.renegeTime = clock;
+      setOutcome(ent, {
+        status: "reneged",
+        routeId: "macro:RENEGE_OLDEST",
+        routeLabel: "Reneged oldest",
+        endedBy: "RENEGE_OLDEST",
+        endedAt: clock,
+      });
+      state.__reneged = (state.__reneged || 0) + 1;
+      msgs.push(`#${ent.id} (${cType}) reneged after ${(clock - ent.arrivalTime).toFixed(3)} t`);
     },
   },
 
@@ -1808,7 +1831,7 @@ export const MACROS = [
         .join(', ');
       msgs.push(
         `#${cust.id} → serving by ${serverDesc} ` +
-        `[waited ${(clock - cust.arrivalTime).toFixed(3)} t]`
+        `[waited ${waitedSoFar(cust, clock).toFixed(3)} t]`
       );
     },
   },
@@ -1896,6 +1919,12 @@ export const MACROS = [
       noteQueueJoin(ctx.index, targetQueue);
       indexTrackEntity(ctx.index, parent);
 
+      // The time each side waited for its partner ends here (as JOIN records it).
+      for (const e of [entityA, entityB]) {
+        if (!e.stages) e.stages = [];
+        e.stages.push(buildStageRecord(e, null, clock));
+      }
+
       clearWaitingState(entityA, ctx.index);
       markTerminal(ctx.index, entityA, "done");
       entityA.completionTime = clock;
@@ -1951,7 +1980,7 @@ export const MACROS = [
   // effect). No-op with a log message if no such entry is pending.
   {
     name:    "CANCEL",
-    pattern: /^CANCEL\((\w+)\)$/i,
+    pattern: /^CANCEL\(([^)]+)\)$/i,
     apply(match, ctx) {
       const eventName = match[1].trim();
       const { fel, msgs } = ctx;

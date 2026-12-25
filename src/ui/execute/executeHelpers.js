@@ -23,6 +23,9 @@ export const METRIC_LABELS = {
   "summary.servedRatio": "Completion rate",
   "summary.totalCost": "Total cost",
   "summary.costPerServed": "Cost / served",
+  "summary.servedQuantity": "Quantity served",
+  "summary.avgWIP": "Avg in system (WIP)",
+  "summary.maxSojourn": "Longest sojourn",
 };
 
 // Resolve a display label for a sweep KPI metric key — either a fixed
@@ -591,10 +594,17 @@ export function makeBatchResult(replicationPayloads, aggregateStats, maxTime, wa
 
   // Aggregate waitDist across all replications by pooling raw values per queue
   const waitDistAcc = {};
+  // Per-replication figures (queue length, counts) are averaged, not pooled:
+  // goals are judged against a typical replication.
+  const queuePerRep = {};
   for (const payload of replicationPayloads) {
     const wd = payload?.result?.waitDist;
     if (!wd) continue;
     for (const [qName, qDist] of Object.entries(wd)) {
+      const acc = (queuePerRep[qName] ||= { avgDepth: 0, reneged: 0, n: 0, hasDepth: false });
+      if (qDist.avgDepth != null) { acc.avgDepth += qDist.avgDepth; acc.hasDepth = true; }
+      acc.reneged += qDist.reneged || 0;
+      acc.n += qDist.n || 0;
       if (!Array.isArray(qDist.values)) continue;
       if (!waitDistAcc[qName]) waitDistAcc[qName] = [];
       for (const v of qDist.values) waitDistAcc[qName].push(v);
@@ -603,7 +613,13 @@ export function makeBatchResult(replicationPayloads, aggregateStats, maxTime, wa
   const waitDist = Object.keys(waitDistAcc).length
     ? Object.fromEntries(Object.entries(waitDistAcc).map(([qName, vals]) => {
         const sorted = [...vals].sort((a, b) => a - b);
-        return [qName, buildWaitDistEntry(sorted)];
+        const acc = queuePerRep[qName];
+        const reps = replicationPayloads.length;
+        return [qName, {
+          ...buildWaitDistEntry(sorted),
+          perReplicationN: +(acc.n / reps).toFixed(4),
+          ...(acc.hasDepth ? { avgDepth: +(acc.avgDepth / reps).toFixed(4), reneged: +(acc.reneged / reps).toFixed(4) } : {}),
+        }];
       }))
     : lastResult?.waitDist;
 

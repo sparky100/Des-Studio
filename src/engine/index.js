@@ -741,6 +741,11 @@ export function buildEngine(model, seed, warmupPeriod = 0, maxSimTime = null, te
   // many entities — _eventCounts counts entities started (see fireCEvent).
   /** @type {Record<string, number>} */
   const _cEventFirings = {};
+  // Counts already reached when warm-up ended (see the WARMUP event).
+  /** @type {Record<string, number>} */
+  const _eventCountsAtReset = {};
+  /** @type {Record<string, number>} */
+  const _cEventFiringsAtReset = {};
   const incEventCount = (/** @type {any} */ id, /** @type {number} */ n = 1, /** @type {boolean} */ isCEvent = false) => {
     if (!id) return;
     _eventCounts[id] = (_eventCounts[id] || 0) + n;
@@ -1688,6 +1693,18 @@ const cycleLog = [];
         state.__served = 0;
         state.__reneged = 0;
         state.__completedSinceSample = 0;
+        // Cost, balk/block, preemption and activity counts are results like the
+        // ones above. Left running, they mixed warm-up into cost per served,
+        // and per-queue block counts disagreed with summary.balked.
+        state.__totalCost = 0;
+        for (const e of entities) if (e.attrs?.__cost) e.attrs.__cost = 0;
+        for (const q of Object.keys(_perQueue)) delete _perQueue[q];
+        delete state.__preemptCounts;
+        delete state.__scheduleAdherenceSamples;
+        // The live canvas and pause rules read running event counts, so those
+        // carry on; the summary subtracts what had happened by now.
+        Object.assign(_eventCountsAtReset, _eventCounts);
+        Object.assign(_cEventFiringsAtReset, _cEventFirings);
         for (const srv of entities.filter(e => e.role === 'server')) {
           srv._busyTime = 0;
           srv._turnaroundTime = 0;
@@ -2424,23 +2441,52 @@ const cycleLog = [];
   function computeWaitDist(/** @type {any} */ allEntities) {
     /** @type {Record<string, number[]>} */
     const byQueue = {};
-    for (const e of allEntities) {
-      if (e.role === "server" || !e.stages || e.stages.length === 0) continue;
+    // Time spent waiting in each queue, finished waits and open ones. Summed
+    // over entities this is the area under the queue-length curve, so dividing
+    // by the run time gives the time-average queue length.
+    /** @type {Record<string, number>} */
+    const waitArea = {};
+    /** @type {Record<string, number>} */
+    const renegedFrom = {};
+    const addArea = (/** @type {string|null|undefined} */ q, /** @type {number} */ t) => {
+      if (q && t > 0) waitArea[q] = (waitArea[q] || 0) + t;
+    };
+    const visit = (/** @type {any} */ e) => {
+      if (e.role === "server") return;
+      // Entities still inside a batch are not in the entity list, but the time
+      // they spent queueing before they were batched happened all the same.
+      if (e.role === "batch" && e.batch?.children && !e.batch.released) e.batch.children.forEach(visit);
       // Aggregate waits for ALL stages, keyed by queueName recorded in each stage
-      for (const stage of e.stages) {
+      for (const stage of e.stages || []) {
         const qName = stage.queueName || e.lastQueue || e.queue;
         if (!qName) continue;
+        // A stage that was over before warm-up ended is not a zero wait.
+        if (_warmupComplete && stage.serviceEndedAt != null && stage.serviceEndedAt <= _statsResetTime) continue;
         const wait = stageWaitAfterWarmup(stage);
         if (!byQueue[qName]) byQueue[qName] = [];
         byQueue[qName].push(wait);
+        addArea(qName, wait);
       }
-    }
+      if (e.status === "waiting" || e.status === "serving") {
+        const until = e.status === "waiting" ? clock : (e.serviceStart ?? clock);
+        addArea(e.queue || e.lastQueue, truncateInterval(e.lastStageStart ?? e.arrivalTime, until) - stageSegmentsAfterWarmup(e._serviceSegments));
+      } else if (e.status === "reneged") {
+        const qName = e.stages?.[e.stages.length - 1]?.queueName;
+        if (qName) renegedFrom[qName] = (renegedFrom[qName] || 0) + 1;
+      }
+    };
+    allEntities.forEach(visit);
+    const elapsed = clock - _statsResetTime;
     /** @type {Record<string, any>} */
     const dist = {};
     for (const [q, waits] of Object.entries(byQueue)) {
       const sorted = [...waits].sort((a, b) => a - b);
       if (sorted.length === 0) continue;
-      dist[q] = buildWaitDistEntry(sorted);
+      dist[q] = {
+        ...buildWaitDistEntry(sorted),
+        avgDepth: elapsed > 0 ? +((waitArea[q] || 0) / elapsed).toFixed(4) : 0,
+        reneged: renegedFrom[q] || 0,
+      };
     }
     return dist;
   }
@@ -2715,7 +2761,13 @@ const cycleLog = [];
     }
     for (const type of Object.keys(perResource)) {
       const r = perResource[type];
-      const denominator = elapsed * r.total;
+      // Server-time on shift. With a shift schedule the headcount varies, so
+      // it is summed over the periods; the number of servers left at the end
+      // says nothing about the rest of the run.
+      const shiftTimeline = state.__shiftTimeline?.[type] || [];
+      const denominator = shiftTimeline.length > 0
+        ? shiftTimeline.reduce((/** @type {number} */ sum, /** @type {any} */ p) => sum + truncateInterval(p.startTime, p.endTime ?? clock) * p.capacity, 0)
+        : elapsed * r.total;
       // Turnaround (B4) counts toward utilisation — the server is committed
       // to the work even though no entity is with it — and is also reported
       // on its own so busy-with-entity time stays visible.
@@ -2746,7 +2798,7 @@ const cycleLog = [];
         r.maxStarvationDuration = null;
       }
       r.totalDowntime = +r.downtimeSum.toFixed(4);
-      r.availability  = denominator > 0 ? +(1 - r.downtimeSum / denominator).toFixed(4) : 1;
+      r.availability  = denominator > 0 ? +Math.max(0, 1 - r.downtimeSum / denominator).toFixed(4) : 1;
       r.meanDowntimePerFailure = r.failureCount > 0 ? +(r.downtimeSum / r.failureCount).toFixed(4) : null;
 
       // Per-shift utilisation (F86.4) — for any resource type with shift timeline data
@@ -2784,7 +2836,7 @@ const cycleLog = [];
         // for `r.utilisation`.
         const busySum = r.perShiftUtil.reduce((/** @type {any} */ s, /** @type {any} */ p) => s + p.busyTimeSum, 0);
         const denomSum = r.perShiftUtil.reduce((/** @type {any} */ s, /** @type {any} */ p) => s + p.elapsed * p.plannedCapacity, 0);
-        r.calendarUtilisation = denomSum > 0 ? +(busySum / denomSum).toFixed(4) : 0;
+        r.calendarUtilisation = denomSum > 0 ? +((busySum + turnaroundSum) / denomSum).toFixed(4) : 0;
         // Overwrite r.utilisation with the shift-correct value so downstream
         // consumers that do not check calendarUtilisation first get the right
         // answer for shift-scheduled resources.
@@ -2965,7 +3017,8 @@ const cycleLog = [];
     /** @type {Record<string, any>} */
     const activityCounts = {};
     for (const ev of runtimeModel.cEvents || []) {
-      if (_eventCounts[ev.id]) activityCounts[ev.id] = { name: ev.name || ev.id, count: _eventCounts[ev.id], firings: _cEventFirings[ev.id] || 0 };
+      const count = (_eventCounts[ev.id] || 0) - (_eventCountsAtReset[ev.id] || 0);
+      if (count > 0) activityCounts[ev.id] = { name: ev.name || ev.id, count, firings: (_cEventFirings[ev.id] || 0) - (_cEventFiringsAtReset[ev.id] || 0) };
     }
 
     return {

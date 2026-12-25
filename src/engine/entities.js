@@ -1767,3 +1767,14 @@ export function makeHelpers(entities, model = null, index = null) {
   };
 }
 
+/**
+ * Time a waiting entity has spent waiting in its current stage: since it joined
+ * this queue, less any service it had before an interruption.
+ * @param {Record<string, any>} cust
+ * @param {number} clock
+ */
+export function waitedSoFar(cust, clock) {
+  const served = (cust._serviceSegments || []).reduce(
+    (/** @type {number} */ sum, /** @type {any} */ s) => sum + Math.max(0, s.serviceEndedAt - s.serviceStartedAt), 0);
+  return Math.max(0, clock - (cust.lastStageStart ?? cust.arrivalTime) - served);
+}
