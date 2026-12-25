@@ -101,6 +101,7 @@ function wrapReplications(options) {
  *   maxCEventScans?: number|null,
  *   collectTimeSeries?: boolean,
  *   schedulesMap?: Record<string, any>,
+ *   purgePeriod?: { enabled?: boolean, maxPurgeTime?: number },
  *   onProgress?: (progress: Record<string, any>) => void,
  *   onPointComplete?: (pointResult: Record<string, any>, meta: Record<string, any>) => void,
  *   onError?: (error: Record<string, any>) => void,
@@ -124,6 +125,7 @@ function runPointsPlan({
   maxCEventScans,
   collectTimeSeries = false,
   schedulesMap,
+  purgePeriod,
   onProgress,
   onPointComplete,
   onError,
@@ -193,6 +195,7 @@ function runPointsPlan({
           maxCEventScans,
           collectTimeSeries,
           schedulesMap,
+          purgePeriod,
           pool,
           workerCount: workersPerPoint,
           _cancelRef: pointCancelRef,
@@ -280,6 +283,7 @@ function reportPlanError(onError, message) {
  *   enforceStudyBudget?: boolean,
  *   collectTimeSeries?: boolean,
  *   schedulesMap?: Record<string, any>,
+ *   purgePeriod?: { enabled?: boolean, maxPurgeTime?: number },
  *   onProgress?: (progress: Record<string, any>) => void,
  *   onPointComplete?: (pointResult: Record<string, any>, meta: Record<string, any>) => void,
  *   onError?: (error: Record<string, any>) => void,
@@ -304,6 +308,7 @@ export function runSweep({
   enforceStudyBudget = true,
   collectTimeSeries = false,
   schedulesMap,    // ADR-016: resolved schedule rows keyed by scheduleRef UUID
+  purgePeriod,
   onProgress,
   onPointComplete,
   onError,
@@ -321,7 +326,7 @@ export function runSweep({
   return runPointsPlan({
     model, points: values, replications, baseSeed, warmupPeriod, maxSimTime, terminationCondition,
     maxCycles, maxCEventScans,
-    collectTimeSeries, schedulesMap, onProgress, onPointComplete, onError, onComplete, onCancelled,
+    collectTimeSeries, schedulesMap, purgePeriod, onProgress, onPointComplete, onError, onComplete, onCancelled,
     applyPointToModel: (m, value) => applySweepValue(/** @type {any} */ (m), /** @type {any} */ (paramConfig), value),
     buildProgressExtra: () => ({ values, paramLabel: paramConfig?.label || "Parameter" }),
     buildPointResult: (value, _pointIndex, seed, replicationPayloads, aggregateStats) => ({
@@ -345,6 +350,7 @@ export function runSweep({
  *   enforceStudyBudget?: boolean,
  *   collectTimeSeries?: boolean,
  *   schedulesMap?: Record<string, any>,
+ *   purgePeriod?: { enabled?: boolean, maxPurgeTime?: number },
  *   onProgress?: (progress: Record<string, any>) => void,
  *   onPointComplete?: (pointResult: Record<string, any>, meta: Record<string, any>) => void,
  *   onError?: (error: Record<string, any>) => void,
@@ -367,6 +373,7 @@ export function run2DSweep({
   enforceStudyBudget = true,
   collectTimeSeries = false,
   schedulesMap,    // ADR-016: resolved schedule rows keyed by scheduleRef UUID
+  purgePeriod,
   onProgress,
   onPointComplete,
   onError,
@@ -394,7 +401,7 @@ export function run2DSweep({
   return runPointsPlan({
     model, points: grid, replications, baseSeed, warmupPeriod, maxSimTime, terminationCondition,
     maxCycles, maxCEventScans,
-    collectTimeSeries, schedulesMap, onProgress, onPointComplete, onError, onComplete, onCancelled,
+    collectTimeSeries, schedulesMap, purgePeriod, onProgress, onPointComplete, onError, onComplete, onCancelled,
     applyPointToModel: (m, point) => applySweepValues(/** @type {any} */ (m), [
       { paramConfig: paramA, value: point.valueA },
       { paramConfig: paramB, value: point.valueB },
@@ -427,6 +434,7 @@ export function run2DSweep({
  *   enforceStudyBudget?: boolean,
  *   collectTimeSeries?: boolean,
  *   schedulesMap?: Record<string, any>,
+ *   purgePeriod?: { enabled?: boolean, maxPurgeTime?: number },
  *   onProgress?: (progress: Record<string, any>) => void,
  *   onPointComplete?: (pointResult: Record<string, any>, meta: Record<string, any>) => void,
  *   onError?: (error: Record<string, any>) => void,
@@ -449,6 +457,7 @@ export function runSampledStudy({
   enforceStudyBudget = true,
   collectTimeSeries = false,
   schedulesMap,
+  purgePeriod,
   onProgress,
   onPointComplete,
   onError,
@@ -473,7 +482,7 @@ export function runSampledStudy({
   return runPointsPlan({
     model, points: sampledPoints, replications, baseSeed, warmupPeriod, maxSimTime, terminationCondition,
     maxCycles, maxCEventScans,
-    collectTimeSeries, schedulesMap, onProgress, onPointComplete, onError, onComplete, onCancelled,
+    collectTimeSeries, schedulesMap, purgePeriod, onProgress, onPointComplete, onError, onComplete, onCancelled,
     applyPointToModel: (m, point) => applySweepValues(/** @type {any} */ (m), point.params.map(
       (/** @type {any} */ p, /** @type {number} */ i) => ({ paramConfig: parameters[i], value: p.value })
     )),

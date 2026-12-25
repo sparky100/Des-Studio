@@ -218,7 +218,8 @@ export function retireIdleExcessServers(ctx, serverTypeName) {
   const desired = ctx.state?.__desiredServerCapacity?.[key];
   if (!Number.isInteger(desired)) return 0;
 
-  const servers = ctx.entities.filter((/** @type {any} */ e) => e.role === "server" && normName(e.type) === key);
+  // A suspended server is off shift: it waits with its job, outside the headcount.
+  const servers = ctx.entities.filter((/** @type {any} */ e) => e.role === "server" && normName(e.type) === key && !e._suspended);
   let excess = servers.length - desired;
   let retired = 0;
   for (let i = ctx.entities.length - 1; i >= 0 && excess > 0; i--) {
@@ -289,6 +290,7 @@ export function buildStageRecord(cust, srvOrServers, clock) {
   };
   delete cust._serviceSegments;
   delete cust._interruptions;
+  delete cust._servicePaused;
   _stageRecordSink?.(cust, record);
   return record;
 }
@@ -772,7 +774,7 @@ export const MACROS = [
       const key = normName(sType);
 
       const busyServers = entities.filter((/** @type {any} */ e) =>
-        e.role === "server" && normName(e.type) === key && (e.status === "busy" || e.status === "serving")
+        e.role === "server" && normName(e.type) === key && !e._suspended && (e.status === "busy" || e.status === "serving")
       );
       if (busyServers.length === 0) {
         msgs.push(`FINISH(${sType}): no busy server found`);
@@ -1347,7 +1349,7 @@ export const MACROS = [
       const key = normName(sType);
 
       const busyServers = entities.filter((/** @type {any} */ e) =>
-        e.role === "server" && normName(e.type) === key && (e.status === "busy" || e.status === "serving")
+        e.role === "server" && normName(e.type) === key && !e._suspended && (e.status === "busy" || e.status === "serving")
       );
 
       if (busyServers.length === 0) {
@@ -1410,7 +1412,7 @@ export const MACROS = [
         e.role === "server" && normName(e.type) === key && e.status === "idle"
       );
       const busyServers = entities.filter((/** @type {any} */ e) =>
-        e.role === "server" && normName(e.type) === key && (e.status === "busy" || e.status === "serving")
+        e.role === "server" && normName(e.type) === key && !e._suspended && (e.status === "busy" || e.status === "serving")
       );
       // Servers in turnaround (B4) carry no entity, so they fail before any
       // busy server has its work cut short.

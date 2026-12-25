@@ -173,24 +173,45 @@ function isScheduleDist(sched) {
 /**
  * @param {string} fnName
  * @param {any[]} periods
+ * @param {any} [cycleLength]
  */
-function buildPiecewiseFn(fnName, periods) {
-  const validPeriods = (periods || []).filter(p => p.dist);
+function buildPiecewiseFn(fnName, periods, cycleLength = null) {
+  // Periods come nested ({startTime, distribution}) from the editor, or flat.
+  const validPeriods = (periods || [])
+    .map(p => ({ startTime: p.startTime ?? p.time, ...(p.distribution || p) }))
+    .filter(p => p.dist || p.type);
   if (validPeriods.length === 0) return `def ${fnName}(t):\n    return 1.0\n`;
   const entries = validPeriods.map(p => {
-    const expr = distToExpr(p.dist, p.distParams || {});
-    return `        (${+(p.startTime ?? 0)}, lambda: ${expr})`;
+    const dist = p.dist || p.type;
+    const params = { ...(p.distParams || p.params || {}) };
+    if (params.mean == null && p.mean != null) params.mean = p.mean;
+    if (params.mean == null && Number(p.rate) > 0) params.mean = 1 / Number(p.rate);
+    const mean = normalizeDistName(dist) === 'Exponential' ? String(+(params.mean ?? 1)) : 'None';
+    return `        (${+(p.startTime ?? 0)}, ${mean}, lambda: ${distToExpr(dist, params)})`;
   });
+  const cycle = Number(cycleLength) > 0 ? String(Number(cycleLength)) : 'None';
   return `def ${fnName}(t):
+    """Gap to the next arrival. The part of a gap beyond a period change is
+    rescaled to the next period's mean, so quiet periods don't eat into busy ones."""
     _periods = [
 ${entries.join(',\n')},
     ]
-    _fn = _periods[0][1]
-    for _start, _f in reversed(_periods):
-        if t >= _start:
-            _fn = _f
-            break
-    return _fn()
+    _cycle = ${cycle}
+    _t = t % _cycle if _cycle else t
+    _i = max([k for k, _p in enumerate(_periods) if _p[0] <= _t], default=0)
+    _elapsed, _units = 0.0, None
+    while True:
+        _start, _mean, _fn = _periods[_i]
+        if _mean is None:
+            return _elapsed + _fn()
+        _last = _i == len(_periods) - 1
+        _end = (_cycle or float("inf")) if _last else _periods[_i + 1][0]
+        _gap = _fn() if _units is None else _units * _mean
+        if _gap <= _end - _t:
+            return _elapsed + _gap
+        _units = (_gap - (_end - _t)) / _mean
+        _elapsed += _end - _t
+        _i, _t = (0, 0.0) if _last else (_i + 1, _end)
 `;
 }
 
@@ -670,7 +691,7 @@ class Stats:
         // Time-varying arrivals — generate a helper function and reference it
         const helperFn = `_piecewise_${fnName}`;
         const periods = iaParams?.periods || [];
-        arrParts.unshift(buildPiecewiseFn(helperFn, periods));
+        arrParts.unshift(buildPiecewiseFn(helperFn, periods, iaParams?.cycleLength));
         fnBody += `    while True:\n`;
         fnBody += `        yield env.timeout(${helperFn}(env.now))  # inter-arrival: ${iaLabel}\n`;
         fnBody += `        _counter += 1\n`;

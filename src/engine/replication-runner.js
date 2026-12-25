@@ -170,6 +170,7 @@ export function createReplicationPool({ createWorker = createBrowserWorker } = {
  *   collectTimeSeries?: boolean,
  *   collectTrace?: boolean,
  *   schedulesMap?: Record<string, any>,
+ *   purgePeriod?: { enabled?: boolean, maxPurgeTime?: number },
  *   workerCount?: number,
  *   pool?: ReturnType<typeof createReplicationPool>,
  *   onProgress?: (progress: Record<string, any>) => void,
@@ -199,6 +200,7 @@ export function runReplications(options = {}) {
     maxCEventScans = null,
     timeSeriesGridPoints = null,
     collectTimeSeries,
+    purgePeriod,     // { enabled, maxPurgeTime } — run on past maxSimTime until the system empties
     schedulesMap,    // ADR-016: resolved schedule rows keyed by scheduleRef UUID
     workerCount,
     pool,            // optional createReplicationPool() instance shared across runs
@@ -233,6 +235,7 @@ export function runReplications(options = {}) {
     // Batch replications never surface the structured trace (compaction strips
     // log, persistence strips trace), so skip building it inside the engine.
     collectTrace: options.collectTrace === true,
+    purgePeriod,
     schedulesMap,
   };
 

@@ -12,8 +12,17 @@
 import { MACROS, applyScalar, buildStageRecord } from "./macros.js";
 import { evaluatePredicate } from "./conditions.js";
 import { sample }                           from "./distributions.js";
-import { clearWaitingState, attemptQueueJoin, preemptCustomer, markTerminal, setServerStatus, setServerSuspended, isCarriedClaim, releaseServerClaim, indexAddServer, indexRemoveServer, indexTrackEntity, indexUntrackEntity, findEntityById, flushRetiredServerStats, splitShiftBusyTime } from "./entities.js";
+import { clearWaitingState, attemptQueueJoin, preemptCustomer, markTerminal, isCarriedClaim, suspendServer, resumeServer, indexAddServer, indexRemoveServer, indexTrackEntity, indexUntrackEntity, findEntityById, flushRetiredServerStats, splitShiftBusyTime } from "./entities.js";
 import { hasConditionDefinition, isMeaningfulRoutingBranch } from "../model/conditionFormat.js";
+
+/**
+ * A bound event that brings a new entity in from outside the system.
+ * @param {any} ev
+ */
+function isExternalArrival(ev) {
+  const effect = Array.isArray(ev.effect) ? ev.effect.join(";") : String(ev.effect || "");
+  return !ev._requiresCtxEntity && /\bARRIVE\s*\(/i.test(effect);
+}
 
 // Distances are undirected — one declared entry covers travel in either direction.
 /**
@@ -95,12 +104,17 @@ export function applyShiftChange(ev, ctx) {
   ctx.state.__currentShiftLabel[serverTypeName] = newShiftLabel;
   const servers = ctx.entities.filter((/** @type {any} */ e) => e.role === "server" && match(e.type, serverTypeName));
   for (const srv of servers) splitShiftBusyTime(srv, ctx.clock, newShiftLabel);
-  const current = servers.length;
+  // Suspended servers are off shift, so they don't count as current capacity.
+  const current = servers.filter((/** @type {any} */ e) => !e._suspended).length;
   const entityType = (ctx.model?.entityTypes || []).find((/** @type {any} */ et) => et.role === "server" && match(et.name, serverTypeName));
   const behavior = entityType?.shiftBehavior || "delay";
 
   if (target > current) {
-    const addCount = target - current;
+    // Suspended servers come back first, each picking up its paused job; new
+    // servers only make up the rest.
+    const returning = servers.filter((/** @type {any} */ e) => e._suspended).slice(0, target - current);
+    for (const srv of returning) resumeServer(srv, ctx);
+    const addCount = target - current - returning.length;
     for (let i = 0; i < addCount; i++) {
       const created = ctx.createServerEntity?.(serverTypeName, ctx.clock);
       if (created) {
@@ -109,15 +123,8 @@ export function applyShiftChange(ev, ctx) {
         indexTrackEntity(ctx.index, created);
       }
     }
-    // Reactivate suspended servers when capacity increases
-    for (const srv of servers) {
-      if (srv._suspended) {
-        setServerSuspended(srv, false);
-        setServerStatus(srv, "idle");
-        srv._starvationStart = ctx.clock;
-      }
-    }
-    return [`SHIFT_CHANGE: ${serverTypeName} capacity -> ${target} (${addCount} added)`];
+    const resumedNote = returning.length ? `${returning.length} resumed, ` : "";
+    return [`SHIFT_CHANGE: ${serverTypeName} capacity -> ${target} (${resumedNote}${addCount} added)`];
   }
 
   if (target < current) {
@@ -150,17 +157,6 @@ export function applyShiftChange(ev, ctx) {
         excess--;
         preempted.push(`#${cust?.id ?? "?"} preempted (${rem.toFixed(1)} remaining)`);
       }
-    } else if (behavior === "suspend") {
-      // Suspend busy servers — freeze work, mark unavailable
-      const busyServers = servers.filter((/** @type {any} */ e) => (e.status === "busy" || e.status === "serving") && !e._suspended);
-      for (const srv of busyServers) {
-        if (excess <= 0) break;
-        setServerSuspended(srv, true);
-        delete srv._busyStart;
-        releaseServerClaim(null, srv, ctx.clock);
-        excess--;
-        preempted.push(`${srv.type} server suspended`);
-      }
     }
 
     // Remove idle servers (all behaviors)
@@ -172,6 +168,18 @@ export function applyShiftChange(ev, ctx) {
         indexRemoveServer(ctx.index, entity);
         indexUntrackEntity(ctx.index, entity);
         excess--;
+      }
+    }
+
+    if (behavior === "suspend" && excess > 0) {
+      // Idle servers have gone first; the rest go off shift with their work
+      // paused in place (see suspendServer).
+      const busyServers = servers.filter((/** @type {any} */ e) => (e.status === "busy" || e.status === "serving") && !e._suspended);
+      for (const srv of busyServers) {
+        if (excess <= 0) break;
+        if (!suspendServer(srv, ctx)) continue;
+        excess--;
+        preempted.push(`${srv.type} server suspended`);
       }
     }
 
@@ -329,6 +337,17 @@ export function fireBEvent(ev, ctx) {
   if (ev._isPlaceholder) {
     return {
       msgs:       [`Skipped: "${ev.name}" — t=${ev.scheduledTime} is a placeholder; it runs when another event schedules it`],
+      felEntries: [],
+      skipped:    true,
+      stateChanges: [],
+    };
+  }
+
+  // Purge period: new arrivals stop, work already in the system carries on. An
+  // ARRIVE bound to an entity's own completion is part of that work.
+  if (ctx._purgePhase && isExternalArrival(ev)) {
+    return {
+      msgs:       [`Skipped: "${ev.name}" — no new arrivals during the purge period`],
       felEntries: [],
       skipped:    true,
       stateChanges: [],
@@ -530,12 +549,7 @@ export function fireBEvent(ev, ctx) {
     const selfId = sched.eventId ?? ev.id;
     const tmpl = (model.bEvents || []).find((/** @type {any} */ b) => b.id === selfId);
     if (!tmpl) continue;
-    // Purge phase: suppress new arrivals (non-renege schedules create entities — skip them)
-    if (ctx._purgePhase && !sched.isRenege) {
-      // During run-down, don't schedule new arrival events
-      continue;
-    }
-    const schedCtx = { clock, state: ctx.state, schedKey: selfId, streamName: sched.isRenege ? `renege:${selfId}` : `arrival:${selfId}`, streamRegistry: ctx.streamRegistry }; 
+    const schedCtx = { clock, arrivalProcess: !sched.isRenege && selfId === ev.id, state: ctx.state, schedKey: selfId, streamName: sched.isRenege ? `renege:${selfId}` : `arrival:${selfId}`, streamRegistry: ctx.streamRegistry }; 
     // rows[]/times[] may be top-level on the entry (schema doc format) or inside distParams
     const topLevelData = sched.rows ? { rows: sched.rows } : sched.times ? { times: sched.times } : null;
     const baseParams = topLevelData ? { ...topLevelData, ...(sched.distParams || {}) } : (sched.distParams || {});

@@ -80,7 +80,7 @@ export const DIST_HELP = {
     params: {},
   },
   SchedulePattern: {
-    summary: "Weekly schedule pattern, reused as an arrival/completion rate (arrivals per hour per period) instead of capacity. Requires an epoch. Absolute mode only — exceptions are ignored (the weekly pattern repeats every week, including exception dates). A period with rate 0 is closed; by design, a closed period may produce one extra arrival at the instant it reopens.",
+    summary: "Weekly schedule pattern, reused as an arrival/completion rate (arrivals per hour per period) instead of capacity. Requires an epoch. Absolute mode only — exceptions are ignored (the weekly pattern repeats every week, including exception dates). A period with rate 0 is closed: no arrivals until it ends.",
     params: {},
   },
   ServerAttr: {

@@ -731,6 +731,42 @@ export function claimServerForEntity(customer, server, clock, index = null, ctx 
 }
 
 /**
+ * Add a busy server's stint so far to its busy-time totals (overall, per skill
+ * and per shift). The caller clears or restarts _busyStart.
+ * @param {Record<string, any>} server
+ * @param {number} clock
+ * @param {any} [prevSkill]
+ * @param {string} [prevShiftLabel]
+ */
+function creditBusyTime(server, clock, prevSkill = server._currentSkill, prevShiftLabel = server._shiftLabel) {
+  if (server._busyStart != null && clock != null) {
+    const delta = Math.max(0, clock - server._busyStart);
+    server._busyTime = (server._busyTime || 0) + delta;
+    if (prevSkill) {
+      if (!server._skillBusyTime) server._skillBusyTime = {};
+      server._skillBusyTime[prevSkill] = (server._skillBusyTime[prevSkill] || 0) + delta;
+    }
+    // Per-shift utilisation (F86.4): attribute only THIS stint's duration to
+    // the shift that was active when it started, into a per-label map —
+    // never overwrite a single scalar with the label. server._shiftLabel is
+    // only ever reassigned at the *next* claim, so without this map a server
+    // that stays claimed across many stints/shifts has its entire lifetime
+    // _busyTime silently misattributed to whichever shift happened to be
+    // active at its most recent claim, wildly inflating that shift's
+    // utilisation (seen as >100%, even >1000%, in practice) while starving
+    // every other shift of the credit it actually earned.
+    // A stint that crossed a shift change has already credited its earlier
+    // part to the earlier shift(s) (splitShiftBusyTime); only the segment
+    // since the last change is left to credit here.
+    if (prevShiftLabel) {
+      const segStart = Math.max(server._shiftSegStart ?? server._busyStart, server._busyStart);
+      if (!server._shiftBusyTime) server._shiftBusyTime = {};
+      server._shiftBusyTime[prevShiftLabel] = (server._shiftBusyTime[prevShiftLabel] || 0) + Math.max(0, clock - segStart);
+    }
+  }
+}
+
+/**
  * @param {Record<string, any>|null} customer
  * @param {Record<string, any>|null} server
  * @param {number} clock
@@ -743,37 +779,15 @@ export function releaseServerClaim(customer, server, clock) {
     delete customer.resourceClaim;
   }
   if (server) {
+    // A suspended server that loses its job is ordinary spare capacity again.
+    if (server._suspended) setServerSuspended(server, false);
     const prevSkill = server._currentSkill;
     const prevShiftLabel = server._shiftLabel;
     delete server.currentCustId;
     delete server.resourceClaim;
     delete server._currentSkill;
     if (server.status === "busy") {
-      if (server._busyStart != null && clock != null) {
-        const delta = Math.max(0, clock - server._busyStart);
-        server._busyTime = (server._busyTime || 0) + delta;
-        if (prevSkill) {
-          if (!server._skillBusyTime) server._skillBusyTime = {};
-          server._skillBusyTime[prevSkill] = (server._skillBusyTime[prevSkill] || 0) + delta;
-        }
-        // Per-shift utilisation (F86.4): attribute only THIS stint's duration to
-        // the shift that was active when it started, into a per-label map —
-        // never overwrite a single scalar with the label. server._shiftLabel is
-        // only ever reassigned at the *next* claim, so without this map a server
-        // that stays claimed across many stints/shifts has its entire lifetime
-        // _busyTime silently misattributed to whichever shift happened to be
-        // active at its most recent claim, wildly inflating that shift's
-        // utilisation (seen as >100%, even >1000%, in practice) while starving
-        // every other shift of the credit it actually earned.
-        // A stint that crossed a shift change has already credited its earlier
-        // part to the earlier shift(s) (splitShiftBusyTime); only the segment
-        // since the last change is left to credit here.
-        if (prevShiftLabel) {
-          const segStart = Math.max(server._shiftSegStart ?? server._busyStart, server._busyStart);
-          if (!server._shiftBusyTime) server._shiftBusyTime = {};
-          server._shiftBusyTime[prevShiftLabel] = (server._shiftBusyTime[prevShiftLabel] || 0) + Math.max(0, clock - segStart);
-        }
-      }
+      creditBusyTime(server, clock, prevSkill, prevShiftLabel);
       delete server._busyStart;
       delete server._shiftSegStart;
       setServerStatus(server, "idle");
@@ -938,11 +952,14 @@ export function preemptCustomer(cust, srv, clock, ctx, reason = "PREEMPT") {
   // Remaining time: from the completion's due time when it was recorded
   // (every entity-bound service since Sprint 99), else from the server's
   // scheduled duration.
-  const remainingService = cust._serviceDueAt != null
+  const remainingService = cust._servicePaused
+    ? cust._servicePaused.remaining
+    : cust._serviceDueAt != null
     ? Math.max(0, cust._serviceDueAt - clock)
     : Math.max(0, (srv._scheduledDuration || 0) - (clock - (cust.serviceStart ?? clock)));
   cust._remainingService  = remainingService;
   delete cust._serviceDueAt;
+  delete cust._servicePaused;
   noteServiceInterrupted(cust, clock);
   // Count the interruption by the customer's entity type (F-request: "how many times
   // was a RepairJob preempted?") with a reason breakdown, mirroring the __balked/
@@ -974,6 +991,79 @@ export function preemptCustomer(cust, srv, clock, ctx, reason = "PREEMPT") {
   clearWaitingState(cust, ctx?.index);
   attemptQueueJoin(cust, cust.lastQueue || cust.queue, clock, ctx, { skipBalk: true });
   return remainingService;
+}
+
+// ── Suspend / resume at a shift change (shiftBehavior "suspend") ───────────
+// The server goes off shift with its job still in hand. The entity stays
+// "serving" and keeps every server it holds, but the clock on its work stops:
+// its pending completions leave the FEL and come back, moved later by the length
+// of the pause, when the server is on shift again. The paused time counts as
+// waiting for the entity, and not as busy time for the server.
+
+/**
+ * Suspend a busy server. Returns false when the job is due at this very
+ * instant, in which case it simply finishes.
+ * @param {Record<string, any>} srv
+ * @param {Record<string, any>} ctx  needs clock, fel, entities (and index, if any)
+ */
+export function suspendServer(srv, ctx) {
+  const { clock, fel } = ctx;
+  const cust = findEntityById(ctx.index, ctx.entities, srv.currentCustId);
+  // A server carried from an earlier stage isn't working on the current one,
+  // and a job already paused by another of its servers stays paused.
+  if (cust && cust.status === "serving" && !cust._servicePaused && !isCarriedClaim(cust, srv, ctx)) {
+    if (cust._serviceDueAt != null && cust._serviceDueAt - clock <= 1e-9) return false;
+    /** @type {{ entry: Record<string, any>, remaining: number }[]} */
+    const pending = [];
+    if (Array.isArray(fel)) {
+      for (let i = fel.length - 1; i >= 0; i--) {
+        const entry = fel[i];
+        if (entry._contextCustId !== cust.id || !entry._requiresCtxEntity) continue;
+        fel.splice(i, 1);
+        pending.unshift({ entry, remaining: Math.max(0, entry.scheduledTime - clock) });
+      }
+    }
+    if (cust.serviceStart != null && clock > cust.serviceStart) {
+      (cust._serviceSegments || (cust._serviceSegments = [])).push({ serviceStartedAt: cust.serviceStart, serviceEndedAt: clock });
+    }
+    cust._servicePaused = {
+      remaining: cust._serviceDueAt != null ? Math.max(0, cust._serviceDueAt - clock) : 0,
+      hadDueTime: cust._serviceDueAt != null,
+      pending,
+    };
+    delete cust._serviceDueAt;
+    delete cust.serviceStart;
+  }
+  creditBusyTime(srv, clock);
+  delete srv._busyStart;
+  delete srv._shiftSegStart;
+  setServerSuspended(srv, true);
+  return true;
+}
+
+/**
+ * Bring a suspended server back on shift. Its job carries on once every server
+ * working on that stage is back.
+ * @param {Record<string, any>} srv
+ * @param {Record<string, any>} ctx  needs clock, insertEvent, entities (and index, if any)
+ */
+export function resumeServer(srv, ctx) {
+  const { clock } = ctx;
+  setServerSuspended(srv, false);
+  srv._busyStart = clock;
+  srv._shiftSegStart = clock;
+  const cust = findEntityById(ctx.index, ctx.entities, srv.currentCustId);
+  const paused = cust?._servicePaused;
+  if (!cust || !paused || isCarriedClaim(cust, srv, ctx)) return;
+  const stillAway = (ctx.index ? ctx.index.servers : ctx.entities).some((/** @type {any} */ e) =>
+    e.role === "server" && e._suspended && e.currentCustId === cust.id && !isCarriedClaim(cust, e, ctx));
+  if (stillAway) return;
+  delete cust._servicePaused;
+  cust.serviceStart = clock;
+  if (paused.hadDueTime) cust._serviceDueAt = clock + paused.remaining;
+  for (const { entry, remaining } of paused.pending) {
+    ctx.insertEvent?.({ ...entry, scheduledTime: clock + remaining });
+  }
 }
 
 // Fold a server's lifetime stats into a persistent per-type accumulator before
