@@ -9,6 +9,7 @@ import { DistSparkline } from "./DistSparkline.jsx";
 import { parsePlanCsv } from "./planCsvParser.js";
 import { parseXlsx } from "./xlsxParser.js";
 import { useConfirm } from "./useConfirm.jsx";
+import { WeeklyQuickEntry } from "./WeeklyQuickEntry.jsx";
 
 class ErrorBoundaryClass extends Component {
   constructor(props) {
@@ -848,6 +849,7 @@ const WeeklyPatternRateEditor=({value,onChange,epoch,timeUnit})=>{
       <div style={{display:"flex",gap:6,alignItems:"center",flexWrap:"wrap"}}>
         <Btn small variant="ghost" onClick={clearAll}>Clear All</Btn>
       </div>
+      <WeeklyQuickEntry periods={periods} onPeriods={next=>emit({periods:next,defaultCapacity:defaultRate})}/>
       {compiled?.warnings?.length>0&&compiled.warnings.map((w,i)=>(
         <span key={i} style={{fontSize:10,color:C.amber,fontFamily:FONT}}>{w}</span>
       ))}
