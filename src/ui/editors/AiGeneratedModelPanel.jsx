@@ -341,7 +341,7 @@ function buildInitialUnderstandingMessage(model = {}) {
   ].join("\n");
 }
 
-function sanitiseRawModel(raw) {
+export function sanitiseRawModel(raw) {
   if (!raw || typeof raw !== "object") return raw;
   const source = raw.model_json || raw.modelJson || raw.model || raw;
   const ensureEffectArray = effect => {

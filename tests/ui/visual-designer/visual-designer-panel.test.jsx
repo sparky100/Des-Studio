@@ -785,6 +785,25 @@ describe('Visual Designer shell', () => {
     }));
   });
 
+  it('opens Smart pattern as a chat beside the diagram without adding anything or leaving Draw', async () => {
+    const user = userEvent.setup();
+    const onModelChange = vi.fn();
+
+    render(
+      <VisualDesignerPanel
+        model={{ entityTypes: [], stateVariables: [], queues: [], bEvents: [], cEvents: [] }}
+        canEdit
+        onModelChange={onModelChange}
+      />
+    );
+
+    await user.selectOptions(screen.getByLabelText(/add pattern/i), 'smart-pattern');
+    await user.click(screen.getByRole('button', { name: /open smart pattern/i }));
+
+    expect(await screen.findByLabelText('What do you want?')).toBeInTheDocument();
+    expect(onModelChange).not.toHaveBeenCalled();
+  });
+
   it('adds a selected modelling pattern from the node palette', async () => {
     const user = userEvent.setup();
     const onModelChange = vi.fn();
