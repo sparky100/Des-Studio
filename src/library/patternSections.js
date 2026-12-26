@@ -341,8 +341,3 @@ export const PATTERN_COMPONENTS = Object.freeze({
   "split-rejoin": SPLIT_REJOIN,
   "limited-space": LIMITED_SPACE,
 });
-
-/** The same components as ready-made sections, in the shape the Sections page lists them. */
-export const PATTERN_SECTION_LIBRARY = Object.freeze(
-  Object.entries(PATTERN_COMPONENTS).map(([id, c]) => ({ id: `pattern-${id}`, group: "Modelling patterns", component: c })),
-);

@@ -8,7 +8,7 @@ import { summarizeReplicationResults } from '../../src/engine/statistics.js';
 import { validateModel } from '../../src/engine/validation.js';
 import { CI_METRICS, makeBatchResult } from '../../src/ui/execute/executeHelpers.js';
 import { addVisualPattern, VISUAL_PATTERNS } from '../../src/ui/visual-designer/graph-operations.js';
-import { PATTERN_COMPONENTS, PATTERN_SECTION_LIBRARY } from '../../src/library/patternSections.js';
+import { PATTERN_COMPONENTS } from '../../src/library/patternSections.js';
 import { deriveGraphFromModel, NODE_HEIGHT, VISUAL_NODE_TYPES } from '../../src/ui/visual-designer/graph.js';
 import { validateVisualGraph } from '../../src/ui/visual-designer/graph-operations.js';
 import { readSectionComponent } from '../../src/model/sectionComponent.js';
@@ -84,7 +84,6 @@ function tandemWithLimitedSpace({ lambda, s1, s2, space, maxFront = 80 }) {
 describe('every pattern is a valid section', () => {
   test('the list in Draw and the components agree', () => {
     expect(VISUAL_PATTERNS.map(p => p.id).sort()).toEqual(Object.keys(PATTERN_COMPONENTS).sort());
-    expect(PATTERN_SECTION_LIBRARY).toHaveLength(VISUAL_PATTERNS.length);
   });
   for (const { id } of VISUAL_PATTERNS) {
     test(`${id}: readable, valid, and in its own section`, () => {
