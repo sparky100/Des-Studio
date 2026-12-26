@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   Background,
@@ -464,13 +465,14 @@ function SelectionRectSuppressor() {
   return null;
 }
 
-function CanvasControls({ canEdit, onResetLayout, onTidySections, overlappingSections = [], hasSections, connecting, fitNodeRef, fitAllRef, focusSectionRef, setFocusedSectionId, onOverview, onExpandAll, sectionsView, detailView = !sectionsView }) {
+function CanvasControls({ toolbarEl, canEdit, onResetLayout, onTidySections, overlappingSections = [], hasSections, connecting, fitNodeRef, fitAllRef, focusSectionRef, setFocusedSectionId, onOverview, onExpandAll, sectionsView, detailView = !sectionsView }) {
   const { C } = useTheme();
   const [showShortcuts, setShowShortcuts] = useState(false);
   const panelBtnStyle = {
     background: C.surface, border: `1px solid ${C.border}`, borderRadius: 4,
     color: C.muted, cursor: "pointer", fontFamily: SANS,
     fontSize: 10, fontWeight: 600, letterSpacing: 0.5, padding: "5px 9px",
+    flexShrink: 0, whiteSpace: "nowrap",
   };
   const { fitView } = useFitNodeRef({ fitNodeRef, fitAllRef });
 
@@ -478,11 +480,13 @@ function CanvasControls({ canEdit, onResetLayout, onTidySections, overlappingSec
     focusSectionRef.current = (sectionId) => setFocusedSectionId(sectionId ?? null);
   }
 
-  return (
+  // The tools live in their own strip above the canvas (rendered through a
+  // portal so they keep React Flow's context) instead of floating over the
+  // diagram, where they used to wrap onto two rows and cover section headings.
+  const tools = (
     <>
-      <Panel position="top-left" style={{ display: "flex", gap: 5, flexWrap: "wrap", maxWidth: `calc(100% - ${SPACE.lg * 2}px)` }}>
         {onOverview && onExpandAll && (
-          <div role="group" aria-label="Canvas view" style={{ display: "flex", gap: 0 }}>
+          <div role="group" aria-label="Canvas view" style={{ display: "flex", gap: 0, flexShrink: 0 }}>
             <button type="button" aria-pressed={detailView} style={{ ...panelBtnStyle, borderRadius: "4px 0 0 4px", background: detailView ? `${C.accent}22` : panelBtnStyle.background, color: detailView ? C.accent : panelBtnStyle.color }} onClick={onExpandAll}>Detail</button>
             <button type="button" aria-pressed={sectionsView} style={{ ...panelBtnStyle, borderRadius: "0 4px 4px 0", borderLeft: "none", background: sectionsView ? `${C.accent}22` : panelBtnStyle.background, color: sectionsView ? C.accent : panelBtnStyle.color }} onClick={onOverview}>Sections</button>
           </div>
@@ -529,7 +533,12 @@ function CanvasControls({ canEdit, onResetLayout, onTidySections, overlappingSec
         >
           ? Keys
         </button>
-      </Panel>
+    </>
+  );
+
+  return (
+    <>
+      {toolbarEl && createPortal(tools, toolbarEl)}
       {showShortcuts && (
         <Panel position="bottom-center">
           <div style={{
@@ -635,6 +644,8 @@ export function FlowDiagramReactFlow({
   const [zoomCollapsed, setZoomCollapsed] = useState(false);
   const [reactFlowInstance, setReactFlowInstance] = useState(null);
   const wrapperRef = useRef(null);
+  const canvasRef = useRef(null);
+  const [toolbarEl, setToolbarEl] = useState(null);
   const previousViewRef = useRef({ collapsedIds, compact, showSections });
   useEffect(() => {
     const previous = previousViewRef.current;
@@ -829,7 +840,7 @@ export function FlowDiagramReactFlow({
         const type = event.dataTransfer.getData("application/simmodlr-node");
         if (!type) return;
         event.preventDefault();
-        const rect = event.currentTarget.getBoundingClientRect();
+        const rect = (canvasRef.current || event.currentTarget).getBoundingClientRect();
         const viewport = graph.viewport || { x: 0, y: 0, zoom: 1 };
         const zoom = viewport.zoom || 1;
         onDropNode?.(type, {
@@ -839,6 +850,8 @@ export function FlowDiagramReactFlow({
       }}
       style={{
         position: "relative",
+        display: "flex",
+        flexDirection: "column",
         // Falls back to the old static clamp for the one frame before the
         // first live measurement completes, avoiding a flash of an unsized
         // canvas — computeCanvasFillHeight (a live measurement, not a fixed
@@ -855,6 +868,16 @@ export function FlowDiagramReactFlow({
       }}
       id="flow-diagram-canvas"
     >
+      <div
+        ref={setToolbarEl}
+        role="toolbar"
+        aria-label="Canvas tools"
+        style={{
+          alignItems: "center", background: C.surface, borderBottom: `1px solid ${C.border}`,
+          display: "flex", flex: "none", flexWrap: "wrap", gap: 5, padding: "5px 8px",
+        }}
+      />
+      <div ref={canvasRef} style={{ flex: 1, minHeight: 0, position: "relative" }}>
       <ReactFlow
         nodes={nodes}
         edges={edges}
@@ -998,6 +1021,7 @@ export function FlowDiagramReactFlow({
           maskColor={C.overlay}
         />
         <CanvasControls
+          toolbarEl={toolbarEl}
           canEdit={canEdit}
           onResetLayout={projected ? null : onResetLayout}
           onTidySections={projected ? null : onTidySections}
@@ -1014,6 +1038,7 @@ export function FlowDiagramReactFlow({
           detailView={collapsedIds.size === 0 || !showSections}
         />
       </ReactFlow>
+      </div>
       <AlignmentGuidesOverlay guides={alignmentGuides} reactFlowInstance={reactFlowInstance} wrapperRef={wrapperRef} C={C} />
     </div>
   );
