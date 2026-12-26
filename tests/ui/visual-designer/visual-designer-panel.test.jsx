@@ -806,7 +806,7 @@ describe('Visual Designer shell', () => {
       ]),
       entityTypes: expect.arrayContaining([
         expect.objectContaining({
-          name: 'Customer',
+          name: 'Priority Customer',
           attrDefs: expect.arrayContaining([
             expect.objectContaining({ name: 'priority', valueType: 'number' }),
           ]),

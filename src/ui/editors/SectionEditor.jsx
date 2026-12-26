@@ -56,7 +56,8 @@ const SectionEditor = ({ sections = [], queues = [], entityTypes = [], bEvents =
   useEffect(() => {
     if (!onInsertComponent) return undefined;
     let live = true;
-    import("../../library/sectionComponents.js").then(m => { if (live) setLibrary(m.SECTION_LIBRARY); }).catch(() => {});
+    Promise.all([import("../../library/sectionComponents.js"), import("../../library/patternSections.js")])
+      .then(([a, b]) => { if (live) setLibrary([...a.SECTION_LIBRARY, ...b.PATTERN_SECTION_LIBRARY]); }).catch(() => {});
     return () => { live = false; };
   }, [onInsertComponent]);
 
