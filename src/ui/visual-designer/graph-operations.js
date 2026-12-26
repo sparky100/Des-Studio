@@ -37,6 +37,11 @@ export const VISUAL_PATTERNS = Object.freeze([
   { id: "server-failure", label: "Server failure and repair", hint: "Add failure and repair timing to a server" },
   { id: "cost-tracking", label: "Cost tracking", hint: "Track service cost in the results" },
   { id: "delay-activity", label: "Delay (no resource)", hint: "Timed hold with no server — recovery, cooling, paperwork" },
+  { id: "rework-loop", label: "Rework loop", hint: "Some finished work fails a check and goes back" },
+  { id: "booked-arrivals", label: "Booked arrivals with no-shows", hint: "Fixed booked times; some bookings never turn up" },
+  { id: "urgent-interrupts", label: "Urgent work interrupts routine work", hint: "Urgent work takes the server; routine work resumes" },
+  { id: "split-rejoin", label: "Split and rejoin", hint: "Parts are done side by side, then brought back together" },
+  { id: "limited-space", label: "Limited space between two stages", hint: "Stage 1 waits when the space before stage 2 is full" },
 ]);
 
 function ensureEntityTypes(model) {

@@ -9,6 +9,7 @@
 // affectedIds: { eventIds?: string[], queueIds?: string[], entityTypeIds?: string[], containerIds?: string[] }
 // tab maps to ModelDetail tab IDs: 'entities' | 'state' | 'bevents' | 'cevents' | 'queues' | 'execute'
 
+import { macroCalls } from "../model/macroParser.js";
 import { normalizeDistributionName, getPiecewisePeriods } from "./distributions.js";
 import { extractQueueNamesFromCondition, hasConditionDefinition, isMeaningfulRoutingBranch, migrateLegacyCondition } from "../model/conditionFormat.js";
 import { getPatternInitialCapacity } from "./schedule-pattern.js";
@@ -1370,6 +1371,24 @@ export function validateModel(model) {
       warn('V29', `C-event '${ce.name || ce.id}' has attribute-conditional cSchedules but no fallback entry (one without a 'when' condition). Entities that don't match any condition will receive no service.`, 'cevents',
         { eventIds: [ce.id] });
     }
+  }
+
+  // ── W-CEV-01: filtered pick + a state change in one effect ─────────────────
+  // An entity filter is invisible to the C-event's condition, so the pick can find nobody
+  // while the condition stays true. A pick that finds nobody does nothing and Phase C moves
+  // on, but any other macro in the same effect (SET, COST, ARRIVE, ...) still counts as a
+  // change, so the rule is fired again and again until the pass limit stops the run.
+  const MAY_DO_NOTHING = new Set(["ASSIGN", "ASSIGN_PREEMPT", "BATCH", "COSEIZE", "DELAY", "DRAIN", "DRAIN_PARTIAL", "JOIN", "MATCH", "RENEGE_OLDEST"]);
+  for (const ce of (model.cEvents || [])) {
+    if (!ce.entityFilter) continue;
+    const calls = macroCalls(ce.effect);
+    if (!calls.some(call => MAY_DO_NOTHING.has(call.macro))) continue;
+    const changes = [...new Set(calls.filter(call => !MAY_DO_NOTHING.has(call.macro)).map(call => call.macro))];
+    if (!changes.length) continue;
+    warn('W-CEV-01',
+      `C-event '${ce.name || ce.id}' picks only entities that match its entity filter, but its effect also does ${changes.join(', ')}. When no waiting entity matches, the pick does nothing yet the ${changes.join(', ')} still counts as a change, so the rule keeps firing until the run hits its pass limit and the results are unreliable. Put the ${changes.join(', ')} in the completion B-event instead, or make the condition true only when a matching entity is waiting.`,
+      'cevents',
+      { eventIds: [ce.id] });
   }
 
   // ── W-CAP-01: Multi-class resource contention ──────────────────────────────

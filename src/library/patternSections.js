@@ -1,6 +1,6 @@
 // Modelling patterns as ready-made sections.
 //
-// These are the nine patterns offered by "Add pattern" in Draw. Each one is an ordinary
+// These are the patterns offered by "Add pattern" in Draw. Each one is an ordinary
 // section component (src/model/sectionComponent.js), so it is added the same way as any
 // other saved or ready-made section: copied in, renamed on a clash, never touching what the
 // model already has, and grouped in its own named section.
@@ -27,7 +27,7 @@ const arrivals = (id, name, effect, delay, extraSchedules = []) => ({
   id, name, scheduledTime: "0", effect: [].concat(effect), schedules: [{ eventId: id, ...delay }, ...extraSchedules],
 });
 /** Only a schedule triggers it. */
-const later = (id, name, effect) => ({ id, name, scheduledTime: "9999", effect: [].concat(effect), schedules: [] });
+const later = (id, name, effect, extra = {}) => ({ id, name, scheduledTime: "9999", effect: [].concat(effect), schedules: [], ...extra });
 const when = (id, name, priority, condition, effect, completes, delay) => ({
   id, name, priority, condition, effect: [].concat(effect),
   cSchedules: completes ? [{ eventId: completes, ...delay, useEntityCtx: true }] : [],
@@ -219,6 +219,111 @@ const DELAY = component(
   { assumptions: "Arrivals every 5 minutes on average, each held for 5 minutes, nobody ever waits for a server. Expected: everyone spends exactly 5 minutes, and on average 1 customer is in the hold at a time." },
 );
 
+const REWORK = component(
+  "Rework loop",
+  "Some finished work fails a check and goes back to be done again",
+  "#B5651D",
+  {
+    queues: [queue("pat_rw_queue", "Work Queue")],
+    entityTypes: [server("pat_rw_server", "Server")],
+    bEvents: [
+      arrivals("pat_rw_arrive", "Work Arrival", "ARRIVE(Customer, Work Queue)", exp(10)),
+      later("pat_rw_done", "Check Complete", "RELEASE(Server)", {
+        probabilisticRouting: [{ probability: 0.25, queueName: "Work Queue" }, { probability: 0.75, queueName: null }],
+      }),
+    ],
+    cEvents: [when("pat_rw_work", "Work", 1, "queue(Work Queue).length > 0 AND idle(Server).count > 0", "ASSIGN(Work Queue, Server)", "pat_rw_done", exp(4))],
+  },
+  { assumptions: "New work every 10 minutes on average, 4 minutes each time it is done, and 25% fails the check and goes back to the queue (change the 0.25 in the Check Complete routing). Expected: every item is done 1 / (1 - 0.25) = 1.33 times on average, so the server is busy 53% of the time and an item spends 11.4 minutes in all, from first arrival to leaving." },
+);
+
+const BOOKED = component(
+  "Booked arrivals with no-shows",
+  "Work arrives at fixed booked times, and some bookings never turn up",
+  "#3E8E7E",
+  {
+    queues: [queue("pat_bk_queue", "Booked Queue", { balkProbability: 0.15 })],
+    entityTypes: [server("pat_bk_server", "Server")],
+    bEvents: [
+      arrivals("pat_bk_arrive", "Booked Slot", "ARRIVE(Customer, Booked Queue)", fixed(10)),
+      later("pat_bk_done", "Service Complete", "COMPLETE()"),
+    ],
+    cEvents: [when("pat_bk_serve", "Service", 1, "queue(Booked Queue).length > 0 AND idle(Server).count > 0", "ASSIGN(Booked Queue, Server)", "pat_bk_done", exp(8))],
+  },
+  { assumptions: "A booking every 10 minutes exactly, 15% of bookings never turn up (change balkProbability on the queue; they are counted as 'balked' in the results), service 8 minutes on average. Expected: 15% of bookings counted as no-shows, server busy 0.85 x 8 / 10 = 68% of the time." },
+);
+
+const URGENT = component(
+  "Urgent work interrupts routine work",
+  "Urgent work takes the server from routine work already in progress, which carries on afterwards",
+  "#C0392B",
+  {
+    queues: [queue("pat_ur_queue", "Work Queue", { customerType: "Mixed Work", discipline: "PRIORITY" })],
+    entityTypes: [
+      {
+        id: "pat_ur_work", name: "Mixed Work", role: "customer",
+        attrDefs: [{
+          name: "priority", valueType: "number", defaultValue: 2, mutable: true,
+          dist: "Categorical", distParams: { options: [{ value: 1, weight: 20 }, { value: 2, weight: 80 }] },
+        }],
+      },
+      server("pat_ur_server", "Server"),
+    ],
+    bEvents: [
+      arrivals("pat_ur_arrive", "Work Arrival", "ARRIVE(Mixed Work, Work Queue)", exp(8)),
+      later("pat_ur_done", "Work Complete", "COMPLETE()"),
+    ],
+    cEvents: [when("pat_ur_serve", "Work", 1, "queue(Work Queue).length > 0", "ASSIGN(Work Queue, Server, PREEMPT)", "pat_ur_done", exp(4))],
+  },
+  {
+    links: [],
+    assumptions: "20% of work is urgent (priority 1), 80% routine (priority 2). Work arrives every 8 minutes on average and takes 4. Urgent work interrupts routine work, which resumes where it stopped. Expected time in the system: urgent 4.4 minutes (it never notices routine work), routine 8.9 minutes.",
+  },
+);
+
+const SPLIT_REJOIN = component(
+  "Split and rejoin",
+  "One job splits into two parts done side by side; the job continues when both are finished",
+  "#6A5ACD",
+  {
+    queues: [queue("pat_sr_intake", "Intake Queue"), queue("pat_sr_tasks", "Part Queue"), queue("pat_sr_rejoin", "Rejoin Queue"), queue("pat_sr_done", "Finished Queue")],
+    entityTypes: [server("pat_sr_server", "Part Server", { count: 3 })],
+    bEvents: [
+      arrivals("pat_sr_arrive", "Job Arrival", "ARRIVE(Customer, Intake Queue)", exp(10)),
+      later("pat_sr_split", "Split Into Parts", ["SPLIT(Customer, 2, Part Queue)"], { probabilisticRouting: [{ probability: 1, queueName: "Part Queue" }] }),
+      later("pat_sr_part", "Part Complete", "RELEASE(Part Server, Rejoin Queue)"),
+      later("pat_sr_end", "Job Complete", "COMPLETE()"),
+    ],
+    cEvents: [
+      when("pat_sr_c_split", "Split", 1, "queue(Intake Queue).length > 0", "DELAY(Intake Queue)", "pat_sr_split", fixed(0)),
+      when("pat_sr_c_part", "Do Part", 2, "queue(Part Queue).length > 0 AND idle(Part Server).count > 0", "ASSIGN(Part Queue, Part Server)", "pat_sr_part", exp(4)),
+      when("pat_sr_c_join", "Rejoin", 3, "queue(Rejoin Queue).length > 0", "JOIN(Rejoin Queue, Finished Queue)"),
+      when("pat_sr_c_end", "Finish", 4, "queue(Finished Queue).length > 0", "DELAY(Finished Queue)", "pat_sr_end", fixed(0)),
+    ],
+  },
+  { assumptions: "A job every 10 minutes on average, split into 2 parts of 4 minutes each on average, 3 part servers. With enough servers that parts never wait, a job takes the longer of its two parts: 1.5 x 4 = 6 minutes. With 3 servers the parts sometimes wait, so expect a little more." },
+);
+
+const LIMITED_SPACE = component(
+  "Limited space between two stages",
+  "The first stage stops starting new work while the space in front of the second stage is full",
+  "#8E44AD",
+  {
+    queues: [queue("pat_ls_q1", "Stage 1 Queue"), queue("pat_ls_space", "Space Between Stages")],
+    entityTypes: [server("pat_ls_s1", "Stage 1 Server"), server("pat_ls_s2", "Stage 2 Server")],
+    bEvents: [
+      arrivals("pat_ls_arrive", "Work Arrival", "ARRIVE(Customer, Stage 1 Queue)", exp(5)),
+      later("pat_ls_done1", "Stage 1 Complete", "RELEASE(Stage 1 Server, Space Between Stages)"),
+      later("pat_ls_done2", "Stage 2 Complete", "COMPLETE()"),
+    ],
+    cEvents: [
+      when("pat_ls_c1", "Stage 1", 1, "queue(Stage 1 Queue).length > 0 AND queue(Space Between Stages).length < 3 AND idle(Stage 1 Server).count > 0", "ASSIGN(Stage 1 Queue, Stage 1 Server)", "pat_ls_done1", exp(3)),
+      when("pat_ls_c2", "Stage 2", 2, "queue(Space Between Stages).length > 0 AND idle(Stage 2 Server).count > 0", "ASSIGN(Space Between Stages, Stage 2 Server)", "pat_ls_done2", exp(4)),
+    ],
+  },
+  { assumptions: "Work every 5 minutes on average, stage 1 takes 3, stage 2 takes 4, room for 3 waiting between the stages (change the 3 in the Stage 1 condition). When the space is full stage 1 stays idle, so the wait moves to the front queue. Expected from a Markov-chain calculation: about 40 minutes from arrival to leaving, against 27.5 if the space were unlimited." },
+);
+
 /** The pattern id used by "Add pattern" in Draw, mapped to its section component. */
 export const PATTERN_COMPONENTS = Object.freeze({
   "single-queue": SINGLE,
@@ -230,6 +335,11 @@ export const PATTERN_COMPONENTS = Object.freeze({
   "server-failure": FAILURE,
   "cost-tracking": COST,
   "delay-activity": DELAY,
+  "rework-loop": REWORK,
+  "booked-arrivals": BOOKED,
+  "urgent-interrupts": URGENT,
+  "split-rejoin": SPLIT_REJOIN,
+  "limited-space": LIMITED_SPACE,
 });
 
 /** The same components as ready-made sections, in the shape the Sections page lists them. */
