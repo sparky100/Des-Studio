@@ -6,6 +6,10 @@
 // `overlay` is for narrow screens, where docking would squeeze the canvas
 // to nothing: the panel then sits over the canvas's right edge, inside the
 // row (the row must be `position: relative`), never over the page header.
+//
+// `fullScreen` is for chat-style panels on a phone: the panel covers the
+// whole screen like a sheet, so its text box and buttons are all reachable.
+// The panel must give the user a way to close it.
 import { useState } from "react";
 import { useTheme } from "./ThemeContext.jsx";
 import { ResizeHandle } from "./ResizeHandle.jsx";
@@ -16,12 +20,27 @@ import { ResizeHandle } from "./ResizeHandle.jsx";
  *   size: { width: number, setWidth: Function, reset: () => void, min: number, max: number },
  *   resizeLabel: string,
  *   overlay?: boolean,
+ *   fullScreen?: boolean,
  *   children: import("react").ReactNode,
  * }} props
  */
-export function DockedSidePanel({ open, size, resizeLabel, overlay = false, children }) {
+export function DockedSidePanel({ open, size, resizeLabel, overlay = false, fullScreen = false, children }) {
   const { C } = useTheme();
   const [dragging, setDragging] = useState(false);
+
+  if (fullScreen) {
+    if (!open) return null;
+    return (
+      <div role="dialog" aria-label={resizeLabel} style={{
+        position: "fixed", top: 0, left: 0, right: 0, bottom: 0, zIndex: 1000,
+        background: C.panel,
+        display: "flex", flexDirection: "column",
+        overflow: "hidden",
+      }}>
+        {children}
+      </div>
+    );
+  }
 
   if (overlay) {
     if (!open) return null;

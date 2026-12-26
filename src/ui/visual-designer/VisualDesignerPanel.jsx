@@ -1502,7 +1502,7 @@ export function VisualDesignerPanel({ model, canEdit = false, onModelChange, onM
         </div>
 
         {/* ── Smart pattern: a chat beside the diagram, opened from Add pattern ── */}
-        <DockedSidePanel open={smartOpen} size={smartSize} resizeLabel="Resize Smart pattern">
+        <DockedSidePanel open={smartOpen} size={smartSize} resizeLabel="Smart pattern" fullScreen={isMobile}>
           {smartOpen && (
             <SmartPatternPanel
               model={model}
