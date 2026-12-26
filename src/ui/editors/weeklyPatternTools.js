@@ -97,3 +97,16 @@ export function applyHourlyColumns(periods, columns, toDays) {
   }
   return setDays(periods, byDay);
 }
+
+/**
+ * Multiply a pattern's values. Staff are whole people, so they are rounded;
+ * arrival rates keep two decimals. Off-window default is scaled the same way.
+ */
+export function scalePattern(entry, factor, whole) {
+  const f = Number.isFinite(Number(factor)) && Number(factor) >= 0 ? Number(factor) : 1;
+  const sc = (v) => (whole ? Math.round(Number(v) * f) : Math.round(Number(v) * f * 100) / 100);
+  return {
+    defaultCapacity: sc(entry.defaultCapacity ?? 0),
+    periods: mergePeriods((entry.periods || []).map(p => ({ ...p, capacity: sc(p.capacity) }))),
+  };
+}

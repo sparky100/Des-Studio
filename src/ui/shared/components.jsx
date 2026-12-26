@@ -849,7 +849,8 @@ const WeeklyPatternRateEditor=({value,onChange,epoch,timeUnit})=>{
       <div style={{display:"flex",gap:6,alignItems:"center",flexWrap:"wrap"}}>
         <Btn small variant="ghost" onClick={clearAll}>Clear All</Btn>
       </div>
-      <WeeklyQuickEntry periods={periods} onPeriods={next=>emit({periods:next,defaultCapacity:defaultRate})}/>
+      <WeeklyQuickEntry periods={periods} onPeriods={next=>emit({periods:next,defaultCapacity:defaultRate})} kind="arrivals"
+        onApplyPattern={({periods:next,defaultCapacity:dc})=>{setDefaultRate(dc);emit({periods:next,defaultCapacity:dc});}}/>
       {compiled?.warnings?.length>0&&compiled.warnings.map((w,i)=>(
         <span key={i} style={{fontSize:10,color:C.amber,fontFamily:FONT}}>{w}</span>
       ))}

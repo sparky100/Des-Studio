@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useTheme } from "./ThemeContext.jsx";
-import { FULL_DAYS, WEEKDAYS, WEEKEND, copyDay, parseHourlyTable, applyHourlyColumns } from "../editors/weeklyPatternTools.js";
+import { WEEKLY_PATTERN_LIBRARY } from "../../library/weeklyPatterns.js";
+import { FULL_DAYS, WEEKDAYS, WEEKEND, copyDay, parseHourlyTable, applyHourlyColumns, scalePattern } from "../editors/weeklyPatternTools.js";
 
 const DAYS = [1, 2, 3, 4, 5, 6, 7];
 const targetDays = (key) => (key === "weekdays" ? WEEKDAYS : key === "weekend" ? WEEKEND : key === "all" ? DAYS : [Number(key)]);
@@ -9,13 +10,17 @@ const targetDays = (key) => (key === "weekdays" ? WEEKDAYS : key === "weekend" ?
 // rows from a spreadsheet. Shared by the staffing editor (capacity) and the
 // arrivals editor (rate). `onPeriods` receives the new periods array.
 // Plain buttons, not Btn: shared/components.jsx imports this file's siblings.
-export function WeeklyQuickEntry({ periods, onPeriods, disabled }) {
+export function WeeklyQuickEntry({ periods, onPeriods, disabled, kind, onApplyPattern }) {
   const { C, FONT } = useTheme();
   const [copyFrom, setCopyFrom] = useState(1);
   const [copyTo, setCopyTo] = useState("weekdays");
   const [pasteText, setPasteText] = useState("");
   const [pasteTo, setPasteTo] = useState("all");
   const [pasteError, setPasteError] = useState("");
+  const library = kind ? WEEKLY_PATTERN_LIBRARY.filter(e => e.kind === kind) : [];
+  const [libId, setLibId] = useState("");
+  const [factor, setFactor] = useState("1");
+  const chosen = library.find(e => e.id === libId);
 
   const sel = { background: "transparent", border: `1px solid ${C.border}`, borderRadius: 4, color: C.text, fontFamily: FONT, fontSize: 11, padding: "3px 6px" };
   const label = { fontSize: 10, color: C.muted, fontFamily: FONT };
@@ -30,9 +35,33 @@ export function WeeklyQuickEntry({ periods, onPeriods, disabled }) {
     setPasteText("");
   };
 
+  const doApply = () => {
+    if (!chosen) return;
+    onApplyPattern(scalePattern(chosen, factor, kind === "staff"));
+  };
+
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 6, borderTop: `1px solid ${C.border}`, paddingTop: 8 }}>
       <span style={{ ...label, fontWeight: 600 }}>Quick entry</span>
+      {library.length > 0 && onApplyPattern && (
+        <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+            <span style={label}>Start from</span>
+            <select aria-label="Starting pattern" value={libId} onChange={e => setLibId(e.target.value)} style={{ ...sel, maxWidth: "100%" }}>
+              <option value="">Choose a ready-made pattern</option>
+              {library.map(e => <option key={e.id} value={e.id}>{e.name}</option>)}
+            </select>
+            <span style={label}>times</span>
+            <input aria-label="Scale pattern by" type="number" min="0" step="0.05" value={factor} onChange={e => setFactor(e.target.value)} style={{ ...sel, width: 60 }} />
+            <button type="button" style={btn(true)} disabled={disabled || !chosen} onClick={doApply}>Use pattern</button>
+          </div>
+          {chosen && (
+            <div style={{ ...label, fontSize: 9, lineHeight: 1.5 }}>
+              {chosen.description} <strong>Source:</strong> {chosen.source} <strong>Assumed:</strong> {chosen.assumptions} Replaces the whole grid; it is copied into this model, not linked.
+            </div>
+          )}
+        </div>
+      )}
       <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
         <span style={label}>Copy</span>
         <select aria-label="Copy from day" value={copyFrom} onChange={e => setCopyFrom(Number(e.target.value))} style={sel}>{dayOptions}</select>
