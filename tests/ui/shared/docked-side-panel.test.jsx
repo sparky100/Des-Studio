@@ -30,4 +30,17 @@ describe("DockedSidePanel", () => {
     const { container } = render(<DockedSidePanel open={false} overlay size={size} resizeLabel="x"><p>Body</p></DockedSidePanel>);
     expect(container).toBeEmptyDOMElement();
   });
+
+  test("full screen and open: covers the whole screen as a dialog, with no resize handle", () => {
+    render(<DockedSidePanel open fullScreen size={size} resizeLabel="Smart pattern"><p>Body</p></DockedSidePanel>);
+    const dialog = screen.getByRole("dialog", { name: "Smart pattern" });
+    expect(dialog).toHaveStyle({ position: "fixed", top: "0px", left: "0px", right: "0px", bottom: "0px" });
+    expect(screen.getByText("Body")).toBeInTheDocument();
+    expect(screen.queryByRole("separator")).not.toBeInTheDocument();
+  });
+
+  test("full screen and closed: renders nothing", () => {
+    const { container } = render(<DockedSidePanel open={false} fullScreen size={size} resizeLabel="x"><p>Body</p></DockedSidePanel>);
+    expect(container).toBeEmptyDOMElement();
+  });
 });
