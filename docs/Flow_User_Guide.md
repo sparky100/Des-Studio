@@ -474,6 +474,8 @@ The grid editor lets you click-drag to select cells, then apply a capacity value
 
 **Quick entry** (under the grid) saves typing a whole week. **Copy day** copies one day onto Mon to Fri, Sat and Sun, every day, or a single day, replacing what those days held. **Fill from pasted values** takes hourly numbers copied from a spreadsheet: 24 rows (00:00 to 23:00), either one column for one day, or up to seven columns for Mon to Sun. A header row of day names and a column of hours are skipped, decimals are kept, and a paste that is not 24 rows of numbers is refused with the reason, changing nothing. Equal neighbouring hours are joined into one period. The same Quick entry is under the arrivals-per-hour grid.
 
+**Start from** (top of Quick entry) offers ready-made weekly patterns: the QEUH Glasgow A&E arrivals by hour under arrivals, and A&E staffing for triage nurses, nurses, doctors, the X-ray machine and the bloods lab under staffing. Pick one to see where it came from and what is assumed, optionally scale it (for example 1.2 times the arrivals; staff are rounded to whole people), then **Use pattern**. It replaces the whole grid and is copied into your model, so later changes to your model never alter the library, and the library never alters your model.
+
 **Server Skills.** When your model has multiple server types that can perform different tasks, you can use **Skills** to control which servers are eligible for specific activities. For example, in a hospital, only doctors with the "Surgery" skill should be assigned to surgical procedures.
 
 To use skills:
