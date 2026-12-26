@@ -83,8 +83,17 @@ export function extractSectionComponent(model, sectionId) {
   };
   MEMBER_KINDS.forEach(([f]) => elements[f].forEach(e => eachText(e, note)));
 
+  // Attribute names the section's text mentions (e.g. PRIORITY(severity)), per outside entity type.
+  const texts = [];
+  MEMBER_KINDS.forEach(([f]) => elements[f].forEach(e => eachText(e, t => texts.push(t))));
+  const mentions = (word) => texts.some(t => new RegExp(`(?<![A-Za-z0-9_])${esc(word)}(?![A-Za-z0-9_])`).test(t));
   const links = [];
-  for (const { kind, e } of outside) if (usedNames.has(e.name)) links.push({ kind, name: e.name, definition: clone(e) });
+  for (const { kind, e } of outside) {
+    if (!usedNames.has(e.name)) continue;
+    const link = { kind, name: e.name, definition: clone(e) };
+    if (kind === "entityType") link.attrsUsed = arr(e.attrDefs).map(a => a.name).filter(n => n && mentions(n));
+    links.push(link);
+  }
   for (const e of outsideEvents) if (usedEventIds.has(e.id)) links.push({ kind: "event", name: e.name, id: e.id });
 
   // Who outside feeds this section: member queues mentioned by elements outside it.
@@ -190,6 +199,7 @@ export function addSectionComponent(model, component, choices = defaultLinkChoic
   const nameMap = new Map();
   const idMap = new Map();
   const renamed = [];
+  const attrProblems = [];
   const copies = { stateVariables: [], containerTypes: [], queues: [], entityTypes: [] };   // outside definitions brought along
   const additions = { stateVariables: [], containerTypes: [], queues: [], entityTypes: [], bEvents: [], cEvents: [] };
 
@@ -208,6 +218,8 @@ export function addSectionComponent(model, component, choices = defaultLinkChoic
       const target = arr(model[field]).find(e => e.name === c.name);
       if (!target) { blockers.push(`"${c.name || l.name}" is not in this model.`); continue; }
       nameMap.set(l.name, target.name);
+      const have = new Set(arr(target.attrDefs).map(a => a.name));
+      for (const a of arr(l.attrsUsed)) if (!have.has(a)) attrProblems.push(`The section uses "${a}", which ${target.name} does not have. Add it to ${target.name}.`);
     } else {
       if (!l.definition) { blockers.push(`"${l.name}" has no definition to copy.`); continue; }
       const def = clone(l.definition);
@@ -274,7 +286,7 @@ export function addSectionComponent(model, component, choices = defaultLinkChoic
 
   // 5. What is wrong with the model after adding that was not wrong before. Shown, never blocking:
   // a section whose feeder lives outside it always starts out unconnected, and the person fixes that next.
-  const problems = [];
+  const problems = [...attrProblems];
   if (!blockers.length) {
     try {
       const count = (list) => list.reduce((m, x) => m.set(x.code, [...(m.get(x.code) || []), x.message]), new Map());

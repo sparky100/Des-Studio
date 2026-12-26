@@ -130,6 +130,21 @@ describe('addSectionComponent', () => {
     expect(patch.entityTypes.some(e => e.name === 'Patient')).toBe(false);
   });
 
+  it('warns when the entity type it is pointed at lacks an attribute the section uses', () => {
+    const m = blank();
+    m.entityTypes = [{ id: 'e1', name: 'Casualty', role: 'customer', count: 0, attrDefs: [] }];
+    const c = comp();
+    expect(c.links.find(l => l.name === 'Patient').attrsUsed).toEqual(['severity']);   // Majors Queue is PRIORITY(severity)
+    const choices = defaultLinkChoices(m, c);
+    choices[linkKey({ kind: 'entityType', name: 'Patient' })] = { use: 'existing', name: 'Casualty' };
+    const { report } = addSectionComponent(m, c, choices);
+    expect(report.problems).toContain('The section uses "severity", which Casualty does not have. Add it to Casualty.');
+    // and says nothing when the attribute is there, or when a copy brings it
+    m.entityTypes[0].attrDefs = [{ name: 'severity', valueType: 'number' }];
+    expect(addSectionComponent(m, c, choices).report.problems.join(' ')).not.toMatch(/severity/);
+    expect(addSectionComponent(blank(), c).report.problems.join(' ')).not.toMatch(/severity/);
+  });
+
   it('blocks, with a reason, when an event it continues into is not chosen', () => {
     const c = extractSectionComponent(ae(), 'sec_triage');
     expect(c.links.some(l => l.kind === 'event')).toBe(false); // triage routes by queue name, not event id
