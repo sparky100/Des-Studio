@@ -1,11 +1,12 @@
 # simmodlr — Model Schema Reference for LLM Generation
 
-**Version:** 2.11.5
-**Date:** 2026-12-25
+**Version:** 2.11.6
+**Date:** 2026-12-26
 **Sprint baseline:** Sprint 99
 
 | Version | Date | Sprint | Changes |
 |---------|------|--------|---------|
+| v2.11.6 | 2026-12-26 | Filtered pick warning | New warning W-CEV-01 (no new fields): a C-event with an `entityFilter` whose effect also holds a macro that always counts as a change (`SET`, `COST`, `ARRIVE`, …) next to a pick that can do nothing (`ASSIGN`, `DELAY`, `BATCH`, …) can fire without end, because the condition cannot see the filter. Put that macro in the completion B-event. Corrected the note under the weighted service-mix example, which said an `entityFilter` "never spins". |
 | v2.11.5 | 2026-12-26 | Weekly rates | Weekly `SchedulePattern` arrival rates keep their decimals: 8.9 an hour ran as 8, and any rate below 1 an hour ran as no arrivals. A weekly **staffing** pattern with a fractional capacity is now rejected by V52, as documented, instead of being rounded down. |
 | v2.11.4 | 2026-12-25 | Counting rules | Results change for affected models. `summary.total`, `served`, `servedRatio` and `costPerServed` count a `MATCH` pair, a rejoined `SPLIT` family and an `UNBATCH`ed batch once. `summary.avgWait` and `summary.avgTimeInSystem` count unfinished waits and stays in full (they were half-weighted). A batch's quantity is the sum of its members' (it was the first member's), unless the model sets the quantity attribute on the batch. A `MATCH` pair now obeys its target queue's capacity, balking, overflow and patience. New optional `experimentDefaults.purgePeriod`; Explore follows it and the stop condition. |
 | v2.11.3 | 2026-12-25 | Results recheck | Behaviour fixes, no new fields. `RENEGE_OLDEST(...)` accepts a queue name (the clearest form) as well as a customer type, and it and `CANCEL(...)` accept names with spaces. Expressions accept a minus sign before a bracket, function or negative value, and very small values. V45 counts queues filled by `UNBATCH` or `DROP:Queue`; V38 also covers `RELEASE_COSEIZED(...)` followed by `COMPLETE()`. Warm-up now also clears cost, per-queue balk/block counts, activity and interruption counts. |
@@ -1547,6 +1548,7 @@ All generated model JSON MUST pass every blocking rule below.
 | V15 | A shift change time is after the configured run duration — the shift will never fire during the simulation |
 | V16 | No `maxSimTime` or `terminationCondition` configured — the run may continue until the cycle limit |
 | V29 | A C-event whose `cSchedules` entries all have a `when` predicate with no fallback entry — entities not matching any condition receive no service |
+| W-CEV-01 | A C-event with an `entityFilter` whose effect also contains a macro that always counts as a change (SET, COST, ARRIVE, …) next to a pick that can do nothing (ASSIGN, DELAY, BATCH, …) — the rule can fire without end and truncate the run (warning) |
 | V33 | `probabilisticRouting` with a single 100% null-exit branch and `COMPLETE()` — valid but unusual. Prefer plain `COMPLETE()` without routing for simple terminal completions. |
 | V38 | `RELEASE()` immediately followed by `COMPLETE()` in the same B-event effect. `RELEASE` sets entity to `"waiting"` so `COMPLETE` skips silently. Use `COMPLETE()` alone — it releases the server automatically. |
 | V38c | A COSEIZE-scheduled B-event stacks two or more separate `RELEASE(Type)` calls for co-seized types — only the first actually releases anything. Use `RELEASE_COSEIZED([...])` or `COMPLETE()` instead. |
@@ -1858,7 +1860,7 @@ Sections are **not** needed for:
 - The class attribute **must** use a non-empty `distParams.options` array - `[{ "value": "Parcel", "weight": 40 }, { "value": "Letter", "weight": 30 }, { "value": "MoneyOrder", "weight": 30 }]`. An empty or missing `options` array is a blocking **V5** error and samples every entity to `null`.
 - `Categorical` returns option values rather than durations, so it can never be a service *duration*. Each class C-event carries its own `cSchedules` distribution (parcels 5-10, letters 2-3, money orders 3-5) - that is how the duration varies by class.
 - `entityFilter` is the selector: `{ "variable": "Entity.serviceType", "operator": "==", "value": "Parcel" }` makes `ASSIGN` pull only entities of that class out of the shared queue. All three C-events target the one `Service Queue` and the one `Clerk` server type, so the two clerks serve every class.
-- `entityFilter` only *selects*; it never blocks or spins. If no waiting entity matches its class, `ASSIGN` is a no-op and Phase C does not restart on it. (See `docs/branching-model.json` for the two-class variant.)
+- `entityFilter` only *selects*; it never blocks or spins **as long as `ASSIGN` is the whole effect**. If no waiting entity matches its class, `ASSIGN` is a no-op and Phase C does not restart on it. (See `docs/branching-model.json` for the two-class variant.) **Do not add `SET`, `COST`, `ARRIVE` or any other macro to the same effect:** the condition cannot see the filter, so when nothing matches the `ASSIGN` does nothing but the other macro still counts as a change and the rule fires again until the 5,000-pass limit truncates the run (W-CEV-01). Do that work in the completion B-event instead (for example `SET(lastKind, 2)` on the B-event that ends a class-2 service).
 - `useEntityCtx: true` is required because the completion B-event uses `COMPLETE()`.
 
 ---
