@@ -26,7 +26,7 @@ import { AuthShell }                        from "./ui/AuthShell.jsx";
 import { AppNavBar }                        from "./ui/AppNavBar.jsx";
 import { ModelLibrary }                     from "./ui/ModelLibrary.jsx";
 import { extractImportedModelPayload, buildModelUpdateFromImport, canEditModel } from "./ui/shared/utils.js";
-import { ModelDetail }                      from "./ui/ModelDetail.jsx";
+import { ModelDetail }                      from "./ui/ModelDetailWithSavedPatterns.jsx";
 import { inlineSchedulesForExport, modelPayloadFromTemplate } from "./ui/modelDetailHelpers.js";
 import { StakeholderView }                  from "./ui/StakeholderView.jsx";
 import { validateModel }                    from "./engine/validation.js";

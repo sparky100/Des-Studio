@@ -68,3 +68,47 @@ describe('shipped weekly pattern library', () => {
     expect(sp.periods[0].capacity).toBe(9.6);
   });
 });
+
+describe('saved patterns', () => {
+  const periods = [{ dayOfWeek: 1, start: '08:00', end: '12:00', capacity: 3 }];
+  const pat = { type: 'weekly', mode: 'absolute', defaultCapacity: 1, periods, exceptions: [] };
+
+  it('offers nothing to save when not signed in (no provider)', () => {
+    render(<WeeklyPatternEditor pattern={pat} onChange={vi.fn()} />);
+    expect(screen.queryByLabelText('Name for this pattern')).toBeNull();
+  });
+
+  it('saves the current grid under a name, and lists it under Yours', async () => {
+    const { SavedPatternsContext } = await import('../../../src/ui/shared/SavedPatternsContext.js');
+    const save = vi.fn().mockResolvedValue({ id: 'u1', own: true, kind: 'staff', name: 'Mine', periods, defaultCapacity: 1 });
+    const value = { items: [{ id: 'u0', own: true, kind: 'staff', name: 'Old one', description: '', source: '', assumptions: '', periods, defaultCapacity: 0 }, { id: 'a0', own: true, kind: 'arrivals', name: 'Arr', periods, defaultCapacity: 0 }], error: '', save, remove: vi.fn() };
+    render(<SavedPatternsContext.Provider value={value}><WeeklyPatternEditor pattern={pat} onChange={vi.fn()} /></SavedPatternsContext.Provider>);
+    expect(screen.getByRole('option', { name: 'Old one' })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: 'Arr' })).toBeNull();
+    fireEvent.change(screen.getByLabelText('Name for this pattern'), { target: { value: 'Mine' } });
+    fireEvent.click(screen.getByText('Save this pattern'));
+    await screen.findByText('Saved "Mine".');
+    expect(save).toHaveBeenCalledWith({ kind: 'staff', name: 'Mine', defaultCapacity: 1, periods });
+  });
+
+  it('says so when a save fails, and a duplicate name in plain words', async () => {
+    const { SavedPatternsContext } = await import('../../../src/ui/shared/SavedPatternsContext.js');
+    const save = vi.fn().mockRejectedValue(new Error('duplicate key value violates unique constraint'));
+    render(<SavedPatternsContext.Provider value={{ items: [], error: '', save, remove: vi.fn() }}><WeeklyPatternEditor pattern={pat} onChange={vi.fn()} /></SavedPatternsContext.Provider>);
+    fireEvent.change(screen.getByLabelText('Name for this pattern'), { target: { value: 'X' } });
+    fireEvent.click(screen.getByText('Save this pattern'));
+    await screen.findByText('You already have a pattern with that name.');
+  });
+
+  it('deletes one of your own patterns, and shows a load failure', async () => {
+    const { SavedPatternsContext } = await import('../../../src/ui/shared/SavedPatternsContext.js');
+    const remove = vi.fn().mockResolvedValue();
+    const items = [{ id: 'u0', own: true, kind: 'staff', name: 'Old one', description: '', source: '', assumptions: '', periods, defaultCapacity: 0 }];
+    render(<SavedPatternsContext.Provider value={{ items, error: 'Your saved patterns could not be loaded.', save: vi.fn(), remove }}><WeeklyPatternEditor pattern={pat} onChange={vi.fn()} /></SavedPatternsContext.Provider>);
+    expect(screen.getByText('Your saved patterns could not be loaded.')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Starting pattern'), { target: { value: 'u0' } });
+    fireEvent.click(screen.getByText('Delete saved pattern'));
+    await screen.findByText('Deleted "Old one".');
+    expect(remove).toHaveBeenCalledWith('u0');
+  });
+});

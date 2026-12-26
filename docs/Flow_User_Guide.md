@@ -476,6 +476,8 @@ The grid editor lets you click-drag to select cells, then apply a capacity value
 
 **Start from** (top of Quick entry) offers ready-made weekly patterns: the QEUH Glasgow A&E arrivals by hour under arrivals, and A&E staffing for triage nurses, nurses, doctors, the X-ray machine and the bloods lab under staffing. Pick one to see where it came from and what is assumed, optionally scale it (for example 1.2 times the arrivals; staff are rounded to whole people), then **Use pattern**. It replaces the whole grid and is copied into your model, so later changes to your model never alter the library, and the library never alters your model.
 
+When you are signed in, **Save this pattern** (also in Quick entry) keeps the grid you are looking at under a name of your choice, so you can reuse it in your other models. Your saved patterns appear under **Yours** in the same Start from list, and are private to you. A name can be used once for staffing and once for arrivals. **Delete saved pattern** removes one; models you already used it in are unaffected, because applying a pattern copies it. If saving fails, nothing is saved and you are told.
+
 **Server Skills.** When your model has multiple server types that can perform different tasks, you can use **Skills** to control which servers are eligible for specific activities. For example, in a hospital, only doctors with the "Surgery" skill should be assigned to surgical procedures.
 
 To use skills:

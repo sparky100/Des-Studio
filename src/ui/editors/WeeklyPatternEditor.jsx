@@ -271,7 +271,7 @@ const WeeklyPatternEditor = ({ pattern, onChange, epoch, disabled }) => {
         <Btn small variant="ghost" onClick={clearAllPeriods}>Clear All</Btn>
         <Btn small variant="ghost" onClick={invertSelection}>Invert Selection</Btn>
       </div>
-      <WeeklyQuickEntry periods={periods} onPeriods={commitPeriods} disabled={disabled} kind="staff"
+      <WeeklyQuickEntry periods={periods} onPeriods={commitPeriods} disabled={disabled} kind="staff" defaultCapacity={defaultCap}
         onApplyPattern={({ periods: next, defaultCapacity: dc }) => {
           setMode("absolute"); setDefaultCap(dc);
           onChange?.({ ...pattern, type: "weekly", mode: "absolute", defaultCapacity: dc, baseCapacity: undefined, periods: next, exceptions });
