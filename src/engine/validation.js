@@ -662,7 +662,7 @@ export function validateModel(model) {
     const text = effectText(b.effect);
     const parts = text.split(';').map(s => s.trim()).filter(Boolean);
     for (let i = 0; i < parts.length - 1; i++) {
-      if (/^RELEASE\s*\(/i.test(parts[i]) && /^COMPLETE\s*\(\s*\)/i.test(parts[i + 1])) {
+      if (/^RELEASE(_COSEIZED)?\s*\(/i.test(parts[i]) && /^COMPLETE\s*\(\s*\)/i.test(parts[i + 1])) {
         warn('V38',
           `B-Event '${b.name || b.id}': RELEASE() followed immediately by COMPLETE() — COMPLETE will always be skipped because RELEASE sets the entity to "waiting" state. Remove the RELEASE(); COMPLETE() releases the server automatically.`,
           'bevents',
@@ -1522,6 +1522,11 @@ export function validateModel(model) {
     // second argument — a queue fed only by JOIN is reachable.
     const JOIN_QUEUE_G = /JOIN\s*\([^,)]+,\s*([^)]+)\)/gi;
 
+    // UNBATCH(TargetQueue) puts the batch's members into its only argument.
+    const UNBATCH_QUEUE_G = /UNBATCH\s*\(\s*([^)]+)\)/gi;
+    // ASSIGN(..., PREEMPT, DROP:Queue) sends the interrupted job to that queue.
+    const DROP_QUEUE_G = /\bDROP\s*:\s*([^,)]+)/gi;
+
     const collectFromEffect = (/** @type {any} */ text) => {
       for (const m of text.matchAll(ARRIVE_QUEUE_G))  reachableNames.add(m[1].trim().toLowerCase());
       for (const m of text.matchAll(RELEASE_QUEUE_G)) reachableNames.add(m[1].trim().toLowerCase());
@@ -1529,6 +1534,8 @@ export function validateModel(model) {
       for (const m of text.matchAll(MATCH_QUEUE_G))   reachableNames.add(m[1].trim().toLowerCase());
       for (const m of text.matchAll(SPLIT_QUEUE_G))   reachableNames.add(m[1].trim().toLowerCase());
       for (const m of text.matchAll(JOIN_QUEUE_G))    reachableNames.add(m[1].trim().toLowerCase());
+      for (const m of text.matchAll(UNBATCH_QUEUE_G)) reachableNames.add(m[1].trim().toLowerCase());
+      for (const m of text.matchAll(DROP_QUEUE_G))    reachableNames.add(m[1].trim().toLowerCase());
     };
 
     bEvents.forEach(b => {

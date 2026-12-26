@@ -864,9 +864,9 @@ function resolveScopedGoalValue(metric, scope, aggregateStats = {}, summary = {}
     const q = resolveWaitDistEntry(summary.waitDist, scope.name, qId);
     if (q) {
       if (metric === "summary.avgWait") return q.mean;
-      if (metric === "summary.served") return q.n;
+      if (metric === "summary.served") return q.n == null ? null : (q.perReplicationN ?? q.n) - (q.reneged || 0);
       if (metric === "summary.reneged") return q.reneged;
-      if (metric === "summary.avgWIP" || metric === "summary.maxWIP") return q.avgDepth;
+      if (metric === "summary.avgWIP") return q.avgDepth;
     }
     if (summary.byQueue?.[qId]) {
       const bq = summary.byQueue[qId];

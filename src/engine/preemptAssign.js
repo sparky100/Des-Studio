@@ -22,7 +22,7 @@
 // MAX:n              a job is interrupted at most n times (over its life)
 // MINSERVICE:t       only a job that has had at least t of its current service
 //                    can be interrupted (a job just started is left alone)
-import { claimServerForEntity, findEntityById, isCarriedClaim, listWaiting, preemptCustomer } from "./entities.js";
+import { claimServerForEntity, findEntityById, isCarriedClaim, listWaiting, preemptCustomer, waitedSoFar } from "./entities.js";
 import { evaluatePredicate } from "./conditions.js";
 
 export const PREEMPT_ASSIGN_PATTERN = /^ASSIGN\(\s*([^,)]+?)\s*,\s*([^,)]+?)\s*,\s*PREEMPT\s*(?:,\s*(.*?))?\s*\)$/i;
@@ -240,6 +240,6 @@ export function applyPreemptAssign(match, ctx, plainAssign) {
   const fmtRank = (/** @type {number} */ v) => (Number.isFinite(v) ? String(+v.toFixed(3)) : "none");
   msgs.push(
     `#${head.id} (${head.type}, ${rankAttrs[0]}=${fmtRank(headRank)}) took server #${srv.id} (${srv.type}) from #${victim.id} ` +
-    `(${rankAttrs[0]}=${fmtRank(victimRank)}) [${policyNote}] [waited ${(clock - head.arrivalTime).toFixed(3)} t]`
+    `(${rankAttrs[0]}=${fmtRank(victimRank)}) [${policyNote}] [waited ${waitedSoFar(head, clock).toFixed(3)} t]`
   );
 }

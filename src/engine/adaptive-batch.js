@@ -16,14 +16,17 @@ const GOAL_METRIC_TO_PATH = {
   servedRatio: 'summary.servedRatio',
   reneged:    'summary.reneged',
   totalCost:  'summary.totalCost',
+  avgWIP:     'summary.avgWIP',
+  costPerServed: 'summary.costPerServed',
 };
 
 /** @param {import('../contracts/model').DesModelJson} model */
 function selectKpiPath(model) {
   const firstGoal = (model.goals || [])[0];
-  if (firstGoal?.metric && GOAL_METRIC_TO_PATH[firstGoal.metric]) {
-    return GOAL_METRIC_TO_PATH[firstGoal.metric];
-  }
+  // The Goals editor stores the full path ("summary.served"); older models
+  // hold the short name. A goal on one queue or resource has no single path.
+  const metric = String(firstGoal?.metric || '').replace(/^summary\./, '');
+  if (!firstGoal?.scope && GOAL_METRIC_TO_PATH[metric]) return GOAL_METRIC_TO_PATH[metric];
   return 'summary.avgWait';
 }
 

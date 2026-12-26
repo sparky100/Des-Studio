@@ -1,5 +1,5 @@
 {
- "model": "World Oil Network \u2014 Toy with Tanker Fleet and Storage",
+ "model": "World Oil Network — Toy with Tanker Fleet and Storage",
  "modelFile": "oil-network-fleet-storage.json",
  "schema": "2.8.0",
  "settings": {
@@ -9,8 +9,7 @@
   "warmupPeriod": 60
  },
  "createdFrom": [
-  "flow-results \u20262026-10-11T08-02-59 (baseline)",
-  "flow-results \u20262026-10-11T08-04-20 (closure)"
+  "npm run test:reference -- --update (2026-12-25, git 2642e8c)"
  ],
  "comparisonRules": {
   "exact": "runtime counts (events_processed, c_event_scans, c_events_fired, entities_*), summary.served/total/balked, activityCounts, maxQueueLength, per-replication arrays: must match exactly. The engine is deterministic for a fixed seed.",
@@ -278,24 +277,24 @@
     }
    ],
    "activityCounts": {
-    "c_load_gulf_vlcc": 16808,
-    "c_load_gulf_suezmax": 8328,
-    "c_load_west_vlcc_wa": 2987,
-    "c_load_west_suezmax_wa": 6075,
-    "c_load_us_vlcc": 1762,
-    "c_load_us_aframax": 7664,
-    "c_hormuz": 25059,
-    "c_v_gulf_asia": 14587,
-    "c_v_gulf_eur": 8288,
-    "c_v_gulf_us": 2146,
-    "c_v_waf_eur": 6057,
-    "c_v_waf_asia": 2977,
-    "c_v_us_eur": 7646,
-    "c_v_us_asia": 1756,
-    "c_v_us_dom": 4515,
-    "c_ref_asia": 17660,
-    "c_ref_eur": 20598,
-    "c_ref_us": 6332
+    "c_load_gulf_vlcc": 13348,
+    "c_load_gulf_suezmax": 6744,
+    "c_load_west_vlcc_wa": 2406,
+    "c_load_west_suezmax_wa": 4856,
+    "c_load_us_vlcc": 1409,
+    "c_load_us_aframax": 6153,
+    "c_hormuz": 20118,
+    "c_v_gulf_asia": 11653,
+    "c_v_gulf_eur": 6750,
+    "c_v_gulf_us": 1716,
+    "c_v_waf_eur": 4862,
+    "c_v_waf_asia": 2406,
+    "c_v_us_eur": 6157,
+    "c_v_us_asia": 1408,
+    "c_v_us_dom": 3623,
+    "c_ref_asia": 15369,
+    "c_ref_eur": 17712,
+    "c_ref_us": 5360
    }
   },
   "closure": {
@@ -307,32 +306,32 @@
    ],
    "runtime": {
     "replications": 10,
-    "events_processed": 408558,
-    "c_event_scans": 4343430,
-    "c_events_fired": 157773,
-    "entities_created": 57082,
-    "entities_completed": 38283,
+    "events_processed": 409234,
+    "c_event_scans": 4349081,
+    "c_events_fired": 158094,
+    "entities_created": 57087,
+    "entities_completed": 38370,
     "wall_clock_ms_observed": 12298,
     "us_per_event_observed": 30.1
    },
    "summary": {
-    "total": 42386,
-    "served": 38283,
-    "servedRatio": 0.9032,
-    "servedQuantity": 5714.51,
-    "balked": 124,
-    "balkedQuantity": 23.8,
-    "quantityInSystem": 612.56,
-    "avgWait": 2.05215
+    "total": 42391,
+    "served": 38370,
+    "servedRatio": 0.9051,
+    "servedQuantity": 5729.78,
+    "balked": 64,
+    "balkedQuantity": 12.8,
+    "quantityInSystem": 613.99,
+    "avgWait": 2.0323700000000002
    },
    "containers": {
     "ct_asia_products": {
      "min": 6.848,
-     "max": 248.658,
-     "avg": 147.8804,
-     "final": 200.476,
+     "max": 258.686,
+     "avg": 150.1109,
+     "final": 223.96,
      "lowestMin": 0,
-     "highestMax": 350.4
+     "highestMax": 403.5
     },
     "ct_asia_unmet": {
      "min": 0,
@@ -344,11 +343,11 @@
     },
     "ct_europe_products": {
      "min": 59.4691,
-     "max": 158.0775,
-     "avg": 112.1974,
-     "final": 131.9702,
+     "max": 154.1234,
+     "avg": 112.8087,
+     "final": 132.8663,
      "lowestMin": 36.764,
-     "highestMax": 189.059
+     "highestMax": 187.609
     },
     "ct_europe_unmet": {
      "min": 0,
@@ -360,9 +359,9 @@
     },
     "ct_us_products": {
      "min": 138.426,
-     "max": 215.254,
-     "avg": 175.9177,
-     "final": 194.726,
+     "max": 208.25,
+     "avg": 174.8119,
+     "final": 186.074,
      "lowestMin": 98.06,
      "highestMax": 250
     },
@@ -414,35 +413,35 @@
     ]
    },
    "balkedQuantityByReplication": [
-    39,
+    34,
     0,
     0,
-    44,
-    149,
+    34,
+    56,
     0,
     4,
     0,
     0,
-    2
+    0
    ],
    "servedQuantityByReplication": [
-    5568.7,
+    5666.2,
     5610.8,
     5886.8,
-    5818.7,
-    5831.6,
+    5835.4,
+    5894.3,
     5662.1,
     5645.4,
     5614,
     5717.9,
-    5789.1
+    5764.9
    ],
    "maxQueueLength": {
-    "Gulf VLCC Loading Queue": 56,
+    "Gulf VLCC Loading Queue": 57,
     "Gulf Suezmax Loading Queue": 16,
     "West Africa VLCC Loading Queue": 6,
-    "West Africa Suezmax Loading Queue": 26,
-    "US Gulf Coast VLCC Loading Queue": 4,
+    "West Africa Suezmax Loading Queue": 27,
+    "US Gulf Coast VLCC Loading Queue": 5,
     "US Gulf Coast Aframax Loading Queue": 11,
     "US Domestic Pipeline": 1,
     "US Gulf Coast to Asia Voyage": 1,
@@ -460,82 +459,82 @@
    },
    "resources": {
     "Gulf VLCC": {
-     "utilisation": 0.8643,
-     "busyUtilisation": 0.4719,
-     "turnaroundFraction": 0.3925,
-     "quantityProcessed": 2389.8
+     "utilisation": 0.8656,
+     "busyUtilisation": 0.4714,
+     "turnaroundFraction": 0.3942,
+     "quantityProcessed": 2409.2
     },
     "Atlantic VLCC": {
-     "utilisation": 0.8088,
-     "busyUtilisation": 0.4147,
-     "turnaroundFraction": 0.3941,
-     "quantityProcessed": 643.4
+     "utilisation": 0.8102,
+     "busyUtilisation": 0.4172,
+     "turnaroundFraction": 0.3929,
+     "quantityProcessed": 644.2
     },
     "Suezmax": {
-     "utilisation": 0.8589,
-     "busyUtilisation": 0.4629,
-     "turnaroundFraction": 0.396,
-     "quantityProcessed": 1050.1
+     "utilisation": 0.8557,
+     "busyUtilisation": 0.4604,
+     "turnaroundFraction": 0.3953,
+     "quantityProcessed": 1049
     },
     "Aframax": {
-     "utilisation": 0.8238,
-     "busyUtilisation": 0.4262,
-     "turnaroundFraction": 0.3975,
-     "quantityProcessed": 402.5
+     "utilisation": 0.8263,
+     "busyUtilisation": 0.4264,
+     "turnaroundFraction": 0.3999,
+     "quantityProcessed": 403.69
     },
     "Gulf Terminal Berth": {
-     "utilisation": 0.6533,
-     "quantityProcessed": 3299.2
+     "utilisation": 0.6544,
+     "quantityProcessed": 3313.5
     },
     "West Africa Terminal Berth": {
-     "utilisation": 0.6533,
-     "quantityProcessed": 943
+     "utilisation": 0.6518,
+     "quantityProcessed": 939.8
     },
     "US Gulf Coast Terminal Berth": {
-     "utilisation": 0.6961,
-     "quantityProcessed": 716.15
+     "utilisation": 0.7012,
+     "quantityProcessed": 724.8
     },
     "Hormuz Transit Lane": {
-     "utilisation": 0.5668,
-     "quantityProcessed": 3159.2
+     "utilisation": 0.5691,
+     "quantityProcessed": 3177
     },
     "Bypass Pipeline": {
      "utilisation": 0.1223,
      "quantityProcessed": 146.8
     },
     "Asia Refinery Unit": {
-     "utilisation": 0.7975,
-     "quantityProcessed": 3014.8
+     "utilisation": 0.8042,
+     "quantityProcessed": 3037.6
     },
     "Europe Refinery Unit": {
-     "utilisation": 0.8194,
-     "quantityProcessed": 1560.59
+     "utilisation": 0.8196,
+     "quantityProcessed": 1561.46
     },
     "US Gulf Coast Refinery Unit": {
-     "utilisation": 0.7467,
-     "quantityProcessed": 1058.2
+     "utilisation": 0.7401,
+     "quantityProcessed": 1049.8
     }
    },
    "outcomes": {
     "event:b_asia_refined": {
-     "count": 15328,
-     "quantity": 3065.6
+     "count": 15442,
+     "quantity": 3088.4
     },
     "event:b_us_refined": {
-     "count": 5377,
-     "quantity": 1075.4
+     "count": 5335,
+     "quantity": 1067
     },
     "event:b_eur_refined": {
-     "count": 17578,
-     "quantity": 1573.51
+     "count": 17593,
+     "quantity": 1574.38
     },
     "balk:west africa suezmax loading queue": {
-     "count": 56,
-     "quantity": 10.2
+     "count": 31,
+     "quantity": 6.2
     },
     "balk:gulf vlcc loading queue": {
-     "count": 68,
-     "quantity": 13.6
+     "count": 33,
+     "quantity": 6.6
     }
    },
    "goalOutcomes": [
@@ -559,40 +558,40 @@
     },
     {
      "label": "Gulf VLCC fleet below 95% committed (incl. return voyages)",
-     "current": 0.8643,
+     "current": 0.8656,
      "target": 0.95,
      "met": true
     },
     {
      "label": "Asia refinery units below 90% utilisation",
-     "current": 0.7975,
+     "current": 0.8042,
      "target": 0.9,
      "met": true
     }
    ],
    "activityCounts": {
-    "c_load_gulf_vlcc": 16680,
-    "c_load_gulf_suezmax": 8305,
-    "c_load_west_vlcc_wa": 2936,
-    "c_load_west_suezmax_wa": 5987,
-    "c_load_us_vlcc": 1781,
-    "c_load_us_aframax": 7706,
-    "c_hormuz": 23991,
+    "c_load_gulf_vlcc": 13297,
+    "c_load_gulf_suezmax": 6682,
+    "c_load_west_vlcc_wa": 2341,
+    "c_load_west_suezmax_wa": 4762,
+    "c_load_us_vlcc": 1472,
+    "c_load_us_aframax": 6194,
+    "c_hormuz": 19122,
     "c_bypass": 878,
     "c_bypass_return": 1572,
     "c_close_hormuz": 10,
     "c_reopen_hormuz": 10,
-    "c_v_gulf_asia": 14436,
-    "c_v_gulf_eur": 8261,
-    "c_v_gulf_us": 2129,
-    "c_v_waf_eur": 5949,
-    "c_v_waf_asia": 2926,
-    "c_v_us_eur": 7676,
-    "c_v_us_asia": 1776,
-    "c_v_us_dom": 4547,
-    "c_ref_asia": 17592,
-    "c_ref_eur": 20463,
-    "c_ref_us": 6352
+    "c_v_gulf_asia": 11635,
+    "c_v_gulf_eur": 6699,
+    "c_v_gulf_us": 1667,
+    "c_v_waf_eur": 4764,
+    "c_v_waf_asia": 2339,
+    "c_v_us_eur": 6182,
+    "c_v_us_asia": 1473,
+    "c_v_us_dom": 3636,
+    "c_ref_asia": 15438,
+    "c_ref_eur": 17581,
+    "c_ref_us": 5335
    }
   }
  }

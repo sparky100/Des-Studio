@@ -231,6 +231,8 @@ export interface GoalDefinition {
   operator: GoalOperator;
   target: number;
   label?: string;
+  /** Limits the metric to one queue or resource type; omitted for a whole-model metric. */
+  scope?: { type?: string; id?: string; name?: string };
 }
 
 export interface DataSourceDefinition {

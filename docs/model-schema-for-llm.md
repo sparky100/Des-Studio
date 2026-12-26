@@ -1,11 +1,12 @@
 # simmodlr — Model Schema Reference for LLM Generation
 
-**Version:** 2.11.2
+**Version:** 2.11.3
 **Date:** 2026-12-25
 **Sprint baseline:** Sprint 99
 
 | Version | Date | Sprint | Changes |
 |---------|------|--------|---------|
+| v2.11.3 | 2026-12-25 | Results recheck | Behaviour fixes, no new fields. `RENEGE_OLDEST(...)` accepts a queue name (the clearest form) as well as a customer type, and it and `CANCEL(...)` accept names with spaces. Expressions accept a minus sign before a bracket, function or negative value, and very small values. V45 counts queues filled by `UNBATCH` or `DROP:Queue`; V38 also covers `RELEASE_COSEIZED(...)` followed by `COMPLETE()`. Warm-up now also clears cost, per-queue balk/block counts, activity and interruption counts. |
 | v2.11.2 | 2026-12-25 | Arrivals, suspend, purge | Behaviour fixes, no new fields. Time-varying arrivals (`Piecewise` with Exponential periods, `SchedulePattern`) apply each period's rate across the boundary, so a quiet period no longer eats into the demand of the busy one after it. A closed `SchedulePattern` window produces no arrival at reopening. Documented the existing `shiftBehavior` field; `"suspend"` now pauses work and resumes it. |
 | v2.11.1 | 2026-12-24 | Engine review | Behaviour fixes, no new fields. MTBF runs from the end of each repair in `pool` scope too. A queue's `renegeDist` timer covers only the wait it was set for. `RELEASE(Server)` followed by `routing[]`/`probabilisticRouting[]` no longer applies the old queue's balking or capacity. A completion B-event left at `scheduledTime: "9999"` never fires on its own. `VAR += x` accepts a state variable. |
 | v2.11.0 | 2026-11-29 | AI collaborator notes | Added **Step 6 — Leave context for collaborators** to the MANDATORY GENERATION PROTOCOL: AI authors maintain the top-level `notes` string for collaborator handover (purpose and scope, assumptions and sources, changes and reasons, checks actually performed, limitations and open questions), preserving existing notes and appending concise handovers. Added `notes` to the §1 top-level field list and example JSON. Clarified §12.2 response-envelope `notes` is reply guidance, distinct from the persisted model `notes`. |
@@ -101,7 +102,7 @@ Read this before writing any model JSON.
 | 9 | `RENEGE(Patient)` instead of `RENEGE(ctx)` | Always use `RENEGE(ctx)`. The entity-type form silently fails. Blocked by V25. |
 | 10 | No `COMPLETE()` or `RENEGE()` sink | Every model needs at least one exit path. Missing sinks = entities accumulate forever. Blocked by V8 / CHK-002. |
 | 11 | Queue fed but no C-event consumes it | Every queue receiving entities via `ARRIVE()`, `RELEASE()`, or routing must have a C-event whose `effect` includes `ASSIGN(QueueName,...)`, `DELAY(QueueName)`, `BATCH(QueueName,N)`, `COSEIZE(QueueName,...)`, or `MATCH`. Warning CHK-013. |
-| 12 | `RENEGE_OLDEST(CustomerType)` with non-existent type | The customer type argument must exactly match a defined entity type name (case-sensitive). A typo silently does nothing. |
+| 12 | `RENEGE_OLDEST(...)` with a name that doesn't exist | The argument must exactly match a defined queue name (preferred) or customer type name (case-sensitive). A typo silently does nothing. |
 | 13 | Missing `sections[]` on large models | Any model with ≥8 queues or ≥3 named stages MUST include a populated `sections[]`. Use `memberIds` (not `elementIds`). See §12.1. |
 | 14 | Server `count` as a string instead of integer | `count` must be a JSON integer: `"count": 3`, never `"count": "3"`. When a `shiftSchedule` is present, always set `count` equal to `shiftSchedule[0].capacity`. Blocked by V19. |
 | 15 | Disconnected queue/activity fragment | Every declared queue must be reachable from an arrival source. A queue that is never named as a destination in any `ARRIVE(Type, QueueName)`, `RELEASE(Server, QueueName)`, `defaultQueueName`, `routing[].queueName`, `probabilisticRouting[].queueName`, `loopConfig.exitQueueName`, or `overflowDestination` field is a fragment — it will never receive entities. Remove it, or add routing that targets it. Blocked by V45. |
@@ -1088,7 +1089,7 @@ The `effect` field on C-events is **always an array of strings**, same as B-even
 | `SET` | `SET(variableName, expression)` | Sets a state variable to an arithmetic expression. |
 | `SET_ATTR` | `SET_ATTR(attrName, expression)` | Sets the context entity's attribute to an arithmetic expression. |
 | `COST` | `COST(expression)` | Accumulates a numeric expression to `summary.totalCost`. |
-| `RENEGE_OLDEST` | `RENEGE_OLDEST(CustomerType)` | Removes the oldest entity of the given type from its queue. `CustomerType` must exactly match a defined customer entity type name (case-sensitive). Used for max-queue-length policies or timeout eviction. |
+| `RENEGE_OLDEST` | `RENEGE_OLDEST(QueueName)` or `RENEGE_OLDEST(CustomerType)` | Removes the entity at the front of the named queue, or the oldest waiting entity of the given type. The name must exactly match a defined queue or customer entity type (case-sensitive). Used for max-queue-length policies or timeout eviction. |
 | `FILL` | `FILL(containerId, amount)` | Adds `amount` to a container's level (clamped to capacity). `containerId` must match a declared container `id` (V27). `amount` may be a numeric literal, a state variable name, or an arithmetic expression (e.g. `RefillRate * 2`) — same evaluator as `SET`. |
 | `DRAIN` | `DRAIN(containerId, amount)` | Removes `amount` from a container's level. Level must be ≥ amount (no-op with error if not) (V27). `amount` accepts the same literal/state-variable/expression forms as `FILL`. |
 | `DRAIN_PARTIAL` | `DRAIN_PARTIAL(containerId, amount)` or `DRAIN_PARTIAL(containerId, amount, shortfallContainerId)` | Removes `min(level, amount)` — unlike `DRAIN`, it draws what is there instead of doing nothing. When a shortfall container is named, the part that could not be drawn is added to it (clamped to its capacity). Use for **lost-sales demand**: one daily `DRAIN_PARTIAL(ct_products, 13.12, ct_unmet)` on the demand B-event records exactly the unmet volume, with no lot-size remainder and no separate supply C-event. Both containers must be declared and different, and a literal `amount` must be > 0 (V27). |

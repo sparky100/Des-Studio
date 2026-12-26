@@ -406,7 +406,7 @@ When a B-Event with `loopConfig` fires and routes an entity, the engine incremen
 | **Purpose** | Removes the oldest entity (per queue discipline) of a given type from its queue. Used to enforce maximum queue length policies by evicting the longest-waiting entity. |
 | **Called by** | C-Event — fires when a queue overflow or timeout policy is triggered. |
 | **Inputs** | `customerType: string` — the entity type to target. The queue is resolved from the entity type's configuration. |
-| **Syntax** | `RENEGE_OLDEST(CustomerType)` |
+| **Syntax** | `RENEGE_OLDEST(QueueName)` or `RENEGE_OLDEST(CustomerType)` |
 | **Preconditions** | At least one entity of the given type must be waiting. If none is found, the macro is a no-op. |
 | **State changes** | 1. Selects the entity from the queue per the queue's configured discipline (FIFO/LIFO/PRIORITY). 2. Removes the entity from the queue. 3. Sets `entity.status = "reneged"` and `entity.renegeTime = T_now`. 4. Increments `state.__reneged` counter. |
 | **Error conditions** | If the type does not match any configured queue, a warning is logged and the macro is a no-op. |

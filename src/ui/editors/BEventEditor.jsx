@@ -158,6 +158,7 @@ const BEventEditor=({events,onChange,entityTypes=[],stateVariables=[],queues=[],
         const hasProb=Array.isArray(ev.probabilisticRouting) && ev.probabilisticRouting.length>0;
         const routingMode=hasRouting?"conditional":hasProb?"probabilistic":"none";
         const routingEntityAttrs=entityTypes.filter(et=>et.role!=="server").flatMap(et=>(et.attrDefs||et.attrs||[]).map(a=>`Entity.${a.name||a}`)).filter(Boolean);
+        const routingStateVars=stateVariables.map(sv=>sv.name).filter(Boolean);
         const setRoutingMode=(mode)=>{
           const n=[...events];
           n[i]=setBEventRoutingMode(n[i],mode);
@@ -300,14 +301,18 @@ const BEventEditor=({events,onChange,entityTypes=[],stateVariables=[],queues=[],
                           <span style={{fontSize:10,color:C.muted,fontFamily:FONT}}>IF</span>
                           <select value={row.condition?.variable||""} onChange={e=>updRoutingRow(j,{condition:{...row.condition,variable:e.target.value}})}
                             style={{flex:1,minWidth:110,background:C.bg,border:`1px solid ${C.border}`,borderRadius:4,color:C.text,fontFamily:FONT,fontSize:11,padding:"4px 6px"}}>
-                            <option value="">— attribute —</option>
+                            <option value="">— attribute or variable —</option>
                             {routingEntityAttrs.map(a=><option key={a} value={a}>{a}</option>)}
+                            {routingStateVars.map(v=><option key={v} value={v}>{v} (state variable)</option>)}
+                            {row.condition?.variable&&!routingEntityAttrs.includes(row.condition.variable)&&!routingStateVars.includes(row.condition.variable)&&(
+                              <option value={row.condition.variable}>{row.condition.variable}</option>
+                            )}
                           </select>
                           <select value={row.condition?.operator||"=="} onChange={e=>updRoutingRow(j,{condition:{...row.condition,operator:e.target.value}})}
                             style={{width:52,background:C.bg,border:`1px solid ${C.border}`,borderRadius:4,color:C.text,fontFamily:FONT,fontSize:11,padding:"4px 3px"}}>
                             {["==","!=","<",">","<=",">="].map(op=><option key={op} value={op}>{op}</option>)}
                           </select>
-                          <input value={row.condition?.value||""} onChange={e=>updRoutingRow(j,{condition:{...row.condition,value:e.target.value}})} placeholder="value"
+                          <input value={row.condition?.value??""} onChange={e=>updRoutingRow(j,{condition:{...row.condition,value:e.target.value}})} placeholder="value"
                             style={{width:80,background:"transparent",border:`1px solid ${C.border}`,borderRadius:4,color:C.amber,fontFamily:FONT,fontSize:11,padding:"4px 6px"}}/>
                           <span style={{fontSize:10,color:C.muted,fontFamily:FONT}}>→</span>
                           <select

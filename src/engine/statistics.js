@@ -226,6 +226,7 @@ export const SUMMARY_METRICS = [
   // Quantity (B1) — present only when an entity type sets quantityAttr; an
   // absent metric yields an empty CI, same as totalCost on cost-free models.
   "summary.servedQuantity",
+  "summary.avgWIP", "summary.maxSojourn",
 ];
 
 // A goal's `metric` field for a container scope is written as `container.<key>`,
@@ -297,8 +298,10 @@ export function resolveGoalValueForReplication(goal, replicationResult) {
     if (!q) return null;
     let v = null;
     if (metric === "summary.avgWait") v = q.mean;
-    else if (metric === "summary.served") v = q.n;
-    else if (metric === "summary.avgWIP" || metric === "summary.maxWIP") v = q.avgDepth;
+    else if (metric === "summary.served") v = q.n == null ? null : q.n - (q.reneged || 0); // n also counts those who gave up
+    else if (metric === "summary.reneged") v = q.reneged;
+    else if (metric === "summary.avgWIP") v = q.avgDepth;
+    else if (metric === "summary.maxWIP") v = result.runtimeMetrics?.max_queue_length_by_queue?.[scope.name || ""];
     return Number.isFinite(v) ? v : null;
   }
   if (scope?.type === "container") {

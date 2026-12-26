@@ -195,6 +195,16 @@ tests passed**. The 30 failing files split as:
   `makeHelpers()` test harness. These are tracked as known gaps, not
   silently ignored.
 
+### 3.1b Known-answer test models
+
+`tests/fixtures/known-answer-models.js` holds 23 small models whose answers can
+be worked out by hand (17, which between them use every macro) or from queueing
+theory (6). `tests/engine/known-answer-models.test.js` runs each one through the
+same path as the Run button (`runReplications` → `summarizeReplicationResults` →
+`makeBatchResult`) and compares the reported figures. A new macro must be used by
+one of the hand-worked models, and `tests/ui/editors/macro-ui-parity.test.jsx`
+fails until the event editors can add it.
+
 ### 3.2 Analytical correctness benchmarks (`npm run bench`)
 
 8 gates in `tests/engine/benchmarks/`, each validated against a **closed-

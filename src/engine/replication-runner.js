@@ -115,6 +115,7 @@ export function compactReplicationPayload(payload) {
       log: [],
       timeSeries: result.timeSeries,
       waitDist: result.waitDist,
+      sojournDist: result.sojournDist,
       waitByArrival: result.waitByArrival,
       perQueue: result.perQueue,
     },

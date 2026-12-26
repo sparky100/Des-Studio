@@ -40,8 +40,9 @@ function resolveGoalValue(g, stats, waitDist, summary) {
       || Object.values(wd).find(w => w.queueId === g.scope.id || w.queue === g.scope.id));
     if (q) {
       if (g.metric === "summary.avgWait") return q.mean ?? null;
-      if (g.metric === "summary.served") return q.n ?? null;
-      if (g.metric === "summary.avgWIP" || g.metric === "summary.maxWIP") return q.avgDepth ?? null;
+      if (g.metric === "summary.served") return q.n == null ? null : (q.perReplicationN ?? q.n) - (q.reneged || 0);
+      if (g.metric === "summary.reneged") return q.reneged ?? null;
+      if (g.metric === "summary.avgWIP") return q.avgDepth ?? null;
     }
     return summary?.byQueue?.[g.scope.id]?.avgWait ?? null;
   }
