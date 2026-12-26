@@ -607,3 +607,15 @@ describe('DistPicker — piecewise periods collapse by default', () => {
     expect(screen.getByRole('button', { name: 'Hide period 2' })).toBeInTheDocument();
   });
 });
+
+describe('arrivals weekly pattern: quick entry', () => {
+  it('fills a week of arrivals per hour from pasted hourly values, decimals kept', () => {
+    const onChange = vi.fn();
+    render(<DistPicker value={{ dist: 'SchedulePattern', distParams: { schedulePattern: { type: 'weekly', mode: 'absolute', defaultCapacity: 0, periods: [] } } }} onChange={onChange} epoch="2026-01-05T00:00:00" />);
+    fireEvent.change(screen.getByLabelText('Paste hourly values'), { target: { value: Array.from({ length: 24 }, () => '8.9').join('\n') } });
+    fireEvent.click(screen.getByText('Fill from pasted values'));
+    const sp = onChange.mock.calls.at(-1)[0].distParams.schedulePattern;
+    expect(sp.periods).toHaveLength(7);
+    expect(sp.periods[0].capacity).toBe(8.9);
+  });
+});

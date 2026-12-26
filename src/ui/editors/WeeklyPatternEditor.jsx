@@ -1,6 +1,7 @@
 import { useState, useCallback, useRef, useMemo } from "react";
 import { useTheme } from "../shared/ThemeContext.jsx";
 import { Btn, InfoBox } from "../shared/components.jsx";
+import { WeeklyQuickEntry } from "../shared/WeeklyQuickEntry.jsx";
 import { periodLabel as patternPeriodLabel, mergePeriods, expandWeeklyPatternToEvents, resolveSchedulePattern } from "../../engine/schedule-pattern.js";
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -160,6 +161,10 @@ const WeeklyPatternEditor = ({ pattern, onChange, epoch, disabled }) => {
     onChange?.({ ...pattern, type: "weekly", mode: newMode, defaultCapacity: newMode === "multiplier" ? 0 : defaultCap, baseCapacity: newMode === "multiplier" ? baseCapacity : undefined, periods, exceptions });
   }, [pattern, onChange, defaultCap, periods, exceptions, baseCapacity]);
 
+  const commitPeriods = useCallback((next) => {
+    onChange?.({ ...pattern, type: "weekly", mode, defaultCapacity: defaultCap, baseCapacity: mode === "multiplier" ? baseCapacity : undefined, periods: next, exceptions });
+  }, [pattern, onChange, defaultCap, exceptions, mode, baseCapacity]);
+
   const selCount = [...selection.values()].reduce((sum, s) => sum + s.size, 0);
 
   const previewEvents = useMemo(() => {
@@ -266,6 +271,7 @@ const WeeklyPatternEditor = ({ pattern, onChange, epoch, disabled }) => {
         <Btn small variant="ghost" onClick={clearAllPeriods}>Clear All</Btn>
         <Btn small variant="ghost" onClick={invertSelection}>Invert Selection</Btn>
       </div>
+      <WeeklyQuickEntry periods={periods} onPeriods={commitPeriods} disabled={disabled} />
       {exceptions.length > 0 && (
         <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
           <span style={{ fontSize: 10, color: C.muted, fontFamily: FONT, fontWeight: 600 }}>Date Exceptions</span>
