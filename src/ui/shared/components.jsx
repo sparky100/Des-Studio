@@ -793,7 +793,7 @@ const WeeklyPatternRateEditor=({value,onChange,epoch,timeUnit})=>{
     <div style={{display:"flex",flexDirection:"column",gap:8,background:C.surface,border:`1px solid ${C.cEvent}33`,borderRadius:6,padding:10}}>
       <div style={{display:"flex",alignItems:"center",gap:12,flexWrap:"wrap"}}>
         <span style={{fontSize:11,color:C.muted,fontFamily:FONT}}>Default off-window arrivals/hr:</span>
-        <input type="number" min="0" step="1" value={defaultRate}
+        <input type="number" min="0" step="any" aria-label="Default off-window arrivals per hour" value={defaultRate}
           onChange={e=>{const v=parseFloat(e.target.value)||0;setDefaultRate(v);emit({defaultCapacity:v});}}
           style={{width:60,background:"transparent",border:`1px solid ${C.border}`,borderRadius:4,color:C.text,fontFamily:FONT,fontSize:11,padding:"3px 6px"}}/>
       </div>
@@ -813,9 +813,9 @@ const WeeklyPatternRateEditor=({value,onChange,epoch,timeUnit})=>{
                   const rate=cellRate(di,hour);
                   const isSelected=selHas(di,hour);
                   const bg=isSelected
-                    ? `${C.cEvent}${Math.min(255,80+rateVal*4).toString(16).padStart(2,"0")}`
+                    ? `${C.cEvent}${Math.round(Math.min(255,80+rateVal*4)).toString(16).padStart(2,"0")}`
                     : rate!=null
-                      ? `${C.green}${Math.min(255,60+rate*4).toString(16).padStart(2,"0")}`
+                      ? `${C.green}${Math.round(Math.min(255,60+rate*4)).toString(16).padStart(2,"0")}`
                       : `${C.border}22`;
                   const borderColor=isSelected?C.cEvent:rate!=null?C.green:C.border;
                   return (
@@ -839,7 +839,7 @@ const WeeklyPatternRateEditor=({value,onChange,epoch,timeUnit})=>{
         </span>
         {selCount>0&&<>
           <span style={{fontSize:10,color:C.muted,fontFamily:FONT}}>Arrivals/hr:</span>
-          <input type="number" min="0" step="1" value={rateVal}
+          <input type="number" min="0" step="any" aria-label="Arrivals per hour" value={rateVal}
             onChange={e=>setRateVal(parseFloat(e.target.value)||0)}
             style={{width:60,background:"transparent",border:`1px solid ${C.border}`,borderRadius:4,color:C.cEvent,fontFamily:FONT,fontSize:11,padding:"3px 6px"}}/>
           <Btn small variant="primary" onClick={applySelection}>Apply</Btn>

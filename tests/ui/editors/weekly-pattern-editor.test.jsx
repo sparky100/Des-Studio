@@ -32,6 +32,12 @@ describe('WeeklyPatternEditor', () => {
     expect(screen.getByText(/Click-drag cells to select/)).toBeInTheDocument();
   });
 
+  it('previews the first week once the model has a start date', () => {
+    const pattern = { ...emptyPattern, periods: [{ dayOfWeek: 1, start: '09:00', end: '12:00', capacity: 3 }] };
+    render(<WeeklyPatternEditor pattern={pattern} onChange={vi.fn()} epoch="2026-06-01" />);
+    expect(screen.getByText(/t=540 → capacity 3/)).toBeInTheDocument();
+  });
+
   it('displays existing period capacities in grid cells', () => {
     const pattern = {
       type: 'weekly', defaultCapacity: 0,
