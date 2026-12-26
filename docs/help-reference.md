@@ -222,7 +222,7 @@ The effect macros: ARRIVE, ASSIGN, BATCH, CANCEL, COMPLETE, COSEIZE, COST, DELAY
 | JOIN | `JOIN(QueueName, TargetQueue)` (both required) | Fork/join rendezvous: holds SPLIT-family members arriving in QueueName until the family is complete, then merges them into one survivor routed to TargetQueue. Completeness is lenient — members that went terminal (done/reneged) or vanished (balk/overflow) count as "never coming", so a lost branch degrades the join instead of deadlocking it. The ORIGINAL parent survives when present (keeping its arrivalTime and stage history, so sojourn spans the whole fork-join); otherwise the earliest-arrived member does | Merged members terminated with `endedBy: "JOIN"` and snapshotted onto `survivor.joined.children` (+ `lostMemberIds`); survivor queue-joins TargetQueue with standard capacity/balk semantics | Routing the survivor back into the rendezvous queue (use a distinct TargetQueue); re-SPLITting a clone — single-level families only; expecting it to consume non-split entities (they are never touched) |
 | BATCH | `BATCH(QueueName, N)` or `BATCH(QueueName, Entity.attrName)` | Collects N entities into single batch entity | N-1 originals marked done; one batch replaces them | Using N < 2 |
 | UNBATCH | `UNBATCH(QueueName)` | Splits batch entity back into constituents | Batch marked done; original entities restored | Using on non-batch entity |
-| MATCH | `MATCH(TypeA, QueueA, TypeB, QueueB, QueueName)` | Pairs one entity from each queue into combined batch | Originals marked with _matchedInto; merged attrs = `{...A.attrs, ...B.attrs}` — QueueB overwrites QueueA on name collision | Queues must both have eligible entities; relying on attribute overwrite order without naming attrs distinctly |
+| MATCH | `MATCH(TypeA, QueueA, TypeB, QueueB, QueueName)` | Pairs one entity from each queue into combined batch | The pair joins QueueName like any entity: capacity, balking, overflow and patience apply. It counts as one served entity. Originals marked with _matchedInto; merged attrs = `{...A.attrs, ...B.attrs}` — QueueB overwrites QueueA on name collision | Queues must both have eligible entities; relying on attribute overwrite order without naming attrs distinctly |
 | MATCH (compatible pair) | `MATCH(TypeA, QueueA, TypeB, QueueB, QueueName, "Entity.bloodType == Other.bloodType")` | Optional 6th argument: scans both queues for the first pair satisfying the predicate instead of always taking the front of each | Same as plain MATCH once a pair is found; `Entity.<attr>` is the QueueA candidate, `Other.<attr>` is the QueueB candidate | No compatible pair found → no-op, same as an empty queue; a malformed predicate is caught gracefully at runtime but flagged at design time (V66) |
 | COSEIZE | `COSEIZE(QueueName, ServerType1[Skill1][:N1], ServerType2[Skill2][:N2], ...)` | Atomically seizes entity and multiple server types, optionally N of a type ("2 Nurses + 1 Doctor" is `COSEIZE(Q, Nurse:2, Doctor)`) | All servers set to busy; fails cleanly if any type's idle count is below its requested N | Partial seizure never occurs; a type may appear as only one arg — request more via `Type:N`, not by repeating the arg (rejected at runtime and flagged at design time, V38f); the completion Bound event must release all seized types together — use `COMPLETE()` (terminal) or `RELEASE_COSEIZED([...])` (continues, releases every server of each listed type regardless of quantity), never separate `RELEASE()` calls per type |
 
@@ -499,7 +499,7 @@ This gives 6 staff day shift, 4 staff night shift (6 × 0.67 = 4.02 → 4).
 
 **Purpose:** A run-down phase after the run length — for end-of-day or end-of-shift questions such as "how long until everyone already here is seen?"
 
-**Behaviour:** When the clock reaches the run length, new arrivals stop but the simulation carries on so entities already in the system can finish. It ends when the system is empty or after an extra time limit (by default twice the run length, at most 5,000 time units). Weekly shift patterns carry on through it. Work already in the system keeps going, including restocking and other events that don't bring in new entities. Results cover the whole run including the run-down, and record that the purge period was used (`purgePeriodUsed`). It applies to single runs, replication batches and studies started from the Run screen, not to **⚡ Optimise** or public pages.
+**Behaviour:** When the clock reaches the run length, new arrivals stop but the simulation carries on so entities already in the system can finish. It ends when the system is empty or after an extra time limit (by default twice the run length, at most 5,000 time units). Weekly shift patterns carry on through it. Work already in the system keeps going, including restocking and other events that don't bring in new entities. Results cover the whole run including the run-down, and record that the purge period was used (`purgePeriodUsed`). The setting is saved with the model. It applies to single runs, replication batches and studies started from the Run screen and to **⚡ Optimise**, not to public pages, scenario comparisons or AI apps connected to Flow.
 
 ### Shift-change Behavior (Sprint 84)
 
@@ -555,12 +555,12 @@ Each study has a **Study name**, an **Objective** KPI and a **Direction** (minim
 
 | Metric | Meaning | Interpret High | Interpret Low |
 |--------|---------|----------------|---------------|
-| avgWait | Mean waiting time across all queues (post-warmup). Service received before an interruption counts as service, not wait | Congestion, insufficient capacity | Adequate capacity or low utilisation |
+| avgWait | Mean waiting time across all queues (post-warmup). Waits still in progress at the end count in full, at their length so far. Service received before an interruption counts as service, not wait | Congestion, insufficient capacity | Adequate capacity or low utilisation |
 | avgSvc | Mean service time (all service intervals when service was interrupted) | Complex service or slow servers | Fast service or simple tasks |
 | avgSojourn | Mean end-to-end time (wait + service, served + reneged only) | System-wide delays | Efficient flow |
-| avgTimeInSystem | Weighted mean time in system (all entities, incl. in-progress at 0.5 weight) | System-wide delays including unfinished work | Efficient flow |
+| avgTimeInSystem | Mean time in system (all entities; a stay still in progress counts in full, at its length so far) | System-wide delays including unfinished work | Efficient flow |
 | servedRatio | Service completion rate (served / total, 0–1) | Most entities complete service | Many entities still in system or reneging |
-| served | Count of entities completing service | High throughput | Low throughput or insufficient run time |
+| served | Count of entities completing service. A MATCH pair, a batch or a rejoined SPLIT family counts once | High throughput | Low throughput or insufficient run time |
 | reneged | Count of entities abandoning before service | Impatience or excessive waits | Patient customers or fast service |
 | balked | Count of entities declining to join a queue on arrival (never entered) | Undersized capacity or an aggressive balk condition/probability | Adequate capacity or a lenient/absent balk rule |
 | totalCost | Cumulative cost from COST macro | High operational cost | Low cost (may indicate under-investment) |
@@ -1299,7 +1299,7 @@ Click **⚡ Optimise** inside the Simulation Assistant — in Design (under the 
 Before any simulation starts, a confirmation dialog shows:
 - **Replications limit** — your run tier's maximum (defaults: Free 500, Standard 500, Pro 500)
 - **Model complexity** — Low / Medium / High / Very high based on Conditional event scan estimate
-- **Run duration and warmup** — taken from the model's experiment defaults
+- **Run duration and warmup** — taken from the model's experiment defaults, including a stop condition and **Let in-flight entities complete** if set
 - **Target CI** — ±5% of the mean (95% confidence)
 - **Hard errors** — if any admission errors are present (e.g. run duration exceeds tier limit), the Proceed button is hidden; fix the issue first
 - **Warnings** — shown in amber; you can still proceed

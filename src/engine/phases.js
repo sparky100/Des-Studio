@@ -251,6 +251,8 @@ export function applyEffect(effect, ctx) {
     incQueueMetric: ctx.incQueueMetric ?? null,
     noteEntityCreated: ctx.noteEntityCreated ?? null,
     noteQueueDepth: ctx.noteQueueDepth ?? null,
+    quantityOf: ctx.quantityOf ?? null,
+    quantityAttrOf: ctx.quantityAttrOf ?? null,
     streamRegistry: ctx.streamRegistry ?? null,
     _arbitration: ctx._arbitration ?? null,
     index: ctx.index ?? null,

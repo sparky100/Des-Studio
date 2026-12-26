@@ -30,7 +30,7 @@ const FULL = {
   sections: [{ id: "sec1", name: "Supply", description: "Where cargo is bought in.", color: "#4A90D9", memberIds: ["q1"] }],
   exposedParams: [{ path: "stateVariables.level.initialValue", businessLabel: "Level" }],
   graph: { nodes: [{ id: "n1", x: 1, y: 2 }], edges: [] },
-  experimentDefaults: { seed: 7, replications: 3, maxSimTime: 50, warmupPeriod: 5 },
+  experimentDefaults: { seed: 7, replications: 3, maxSimTime: 50, warmupPeriod: 5, purgePeriod: { enabled: true } },
   timeUnit: "days",
   epoch: "2026-01-01T00:00:00.000Z",
   notes: "## Notes\n\nKeep me.",

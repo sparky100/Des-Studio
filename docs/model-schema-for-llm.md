@@ -1,11 +1,12 @@
 # simmodlr — Model Schema Reference for LLM Generation
 
-**Version:** 2.11.3
+**Version:** 2.11.4
 **Date:** 2026-12-25
 **Sprint baseline:** Sprint 99
 
 | Version | Date | Sprint | Changes |
 |---------|------|--------|---------|
+| v2.11.4 | 2026-12-25 | Counting rules | Results change for affected models. `summary.total`, `served`, `servedRatio` and `costPerServed` count a `MATCH` pair, a rejoined `SPLIT` family and an `UNBATCH`ed batch once. `summary.avgWait` and `summary.avgTimeInSystem` count unfinished waits and stays in full (they were half-weighted). A batch's quantity is the sum of its members' (it was the first member's), unless the model sets the quantity attribute on the batch. A `MATCH` pair now obeys its target queue's capacity, balking, overflow and patience. New optional `experimentDefaults.purgePeriod`; Explore follows it and the stop condition. |
 | v2.11.3 | 2026-12-25 | Results recheck | Behaviour fixes, no new fields. `RENEGE_OLDEST(...)` accepts a queue name (the clearest form) as well as a customer type, and it and `CANCEL(...)` accept names with spaces. Expressions accept a minus sign before a bracket, function or negative value, and very small values. V45 counts queues filled by `UNBATCH` or `DROP:Queue`; V38 also covers `RELEASE_COSEIZED(...)` followed by `COMPLETE()`. Warm-up now also clears cost, per-queue balk/block counts, activity and interruption counts. |
 | v2.11.2 | 2026-12-25 | Arrivals, suspend, purge | Behaviour fixes, no new fields. Time-varying arrivals (`Piecewise` with Exponential periods, `SchedulePattern`) apply each period's rate across the boundary, so a quiet period no longer eats into the demand of the busy one after it. A closed `SchedulePattern` window produces no arrival at reopening. Documented the existing `shiftBehavior` field; `"suspend"` now pauses work and resumes it. |
 | v2.11.1 | 2026-12-24 | Engine review | Behaviour fixes, no new fields. MTBF runs from the end of each repair in `pool` scope too. A queue's `renegeDist` timer covers only the wait it was set for. `RELEASE(Server)` followed by `routing[]`/`probabilisticRouting[]` no longer applies the old queue's balking or capacity. A completion B-event left at `scheduledTime: "9999"` never fires on its own. `VAR += x` accepts a state variable. |
@@ -166,6 +167,7 @@ Read this before writing any model JSON.
 | `experimentDefaults.warmupPeriod` | number | No | Time before statistics collection begins. Must be < `maxSimTime` (V35). Default 0. |
 | `experimentDefaults.replications` | integer | No | Number of independent runs for statistical averaging. Must be ≥ 1 (V34). Default 1. Use 10–30 for reliable confidence intervals. |
 | `experimentDefaults.terminationCondition` | string \| null | No | Stop expression evaluated after each event, e.g. `"summary.served >= 100"`. When set, the run stops when the condition becomes true — regardless of `maxSimTime`. Editable in the UI's Execute panel → Run Configuration tab. Set `null` or omit for pure time-bounded runs. Warning V16 fires if neither `maxSimTime` nor `terminationCondition` is configured. |
+| `experimentDefaults.purgePeriod` | `{ "enabled": boolean }` | No | When enabled, a run that reaches `maxSimTime` stops new arrivals and carries on until entities already in the system finish (at most twice the run length, capped at 5,000). Used by the Run screen and Explore. Default off. |
 | `experimentDefaults.liveDataMode` | `null` \| `"calibrated_batch"` \| `"rolling"` \| `"lookahead"` | No | Live-data run mode. `null` = static (default). See §15 for live data. |
 | `dataSources` | array | No | Live data source definitions. See §15. |
 | `sections` | array | No | Named groupings of model elements. See §12.1. |
@@ -1084,7 +1086,7 @@ The `effect` field on C-events is **always an array of strings**, same as B-even
 | `BATCH` | `BATCH(QueueName, N)` | Accumulates N entities from `QueueName` into a parent batch entity. N ≥ 2 (V22). `QueueName` must reference a defined queue. |
 | `COSEIZE` | `COSEIZE(QueueName, Srv1[:N1], Srv2[:N2], ...)` | Atomically seizes one entity and multiple server types simultaneously, optionally N of a type via the `:N` quantity suffix (default 1). Fails cleanly if any type's idle count is below its requested N. All server type names must reference defined server entity types. |
 | `COSEIZE` (skilled) | `COSEIZE(QueueName, Doctor[Surgery], Nurse[Triage])` | Per-type bracket syntax: each server type may be followed by `[Skill]` in brackets to require that skill for that role. Only idle servers whose `skills[]` contains the specified skill are considered for that position. The skill name must be a valid entry in the model's top-level `skills` registry (V-SKILL-2). Any server type without brackets defaults to unskilled matching (same as the base COSEIZE). Composes with quantity as `Type[Skill]:N`, e.g. `Doctor[Surgery]:2`. |
-| `MATCH` | `MATCH(TypeA, QueueA, TypeB, QueueB, TargetQueue)` | Pairs one entity from each of `QueueA` and `QueueB` into a combined batch in `TargetQueue`. All queue names must reference defined queues. `TypeA` and `TypeB` must match defined customer entity type names. The resulting batch entity's attrs are `{...entityFromQueueA.attrs, ...entityFromQueueB.attrs}` — on any attribute name collision, `QueueB`'s value overwrites `QueueA`'s. Order the two source queues deliberately when both define an attribute with the same name. |
+| `MATCH` | `MATCH(TypeA, QueueA, TypeB, QueueB, TargetQueue)` | Pairs one entity from each of `QueueA` and `QueueB` into a combined batch in `TargetQueue`. All queue names must reference defined queues. `TypeA` and `TypeB` must match defined customer entity type names. The resulting batch entity's attrs are `{...entityFromQueueA.attrs, ...entityFromQueueB.attrs}` — on any attribute name collision, `QueueB`'s value overwrites `QueueA`'s. Order the two source queues deliberately when both define an attribute with the same name. The pair joins `TargetQueue` like any other entity: capacity, balking, overflow and patience apply, so a pair refused with no overflow leaves the system. It counts as one served entity. |
 | `MATCH` (compatibility predicate) | `MATCH(TypeA, QueueA, TypeB, QueueB, TargetQueue, "Entity.bloodType == Other.bloodType")` | Optional 6th argument: a quoted predicate evaluated against both candidates — `Entity.<attr>` refers to the `QueueA` candidate being tested, `Other.<attr>` refers to the `QueueB` candidate. When present, scans both queues for the first compatible pair (front-to-back on `QueueA`, then `QueueB`) instead of always taking the front of each — use for blood-type/skill-requirement-style compatibility matching. No compatible pair found → no-op, same as an empty queue. A malformed predicate is caught and treated as no-match rather than crashing the run, but is flagged at design time (V66). |
 | `SET` | `SET(variableName, expression)` | Sets a state variable to an arithmetic expression. |
 | `SET_ATTR` | `SET_ATTR(attrName, expression)` | Sets the context entity's attribute to an arithmetic expression. |
@@ -1391,13 +1393,13 @@ Container-scoped goals target a specific container. `scope` is **required** for 
 
 | `metric` key | Meaning | Scopable |
 |---|---|---|
-| `summary.avgWait` | Weighted mean wait across served + reneged + in-progress entities. In-progress waits are half-weighted. Time spent in service before an interruption (PREEMPT/FAIL/breakdown/shift close) is service, not wait. | Queue |
+| `summary.avgWait` | Mean wait across served + reneged + still-waiting entities. A wait still in progress when the run ends counts in full, at its length so far. Time spent in service before an interruption (PREEMPT/FAIL/breakdown/shift close) is service, not wait. | Queue |
 | `summary.avgSvc` | Mean service time (served entities only — excludes reneged). Sums every service interval when service was interrupted. | — |
 | `summary.avgSojourn` | Mean total time in system (served + reneged entities only) | — |
-| `summary.avgTimeInSystem` | Weighted mean time in system across ALL entities (served + reneged + in-progress). In-progress partial sojourns are half-weighted. | — |
+| `summary.avgTimeInSystem` | Mean time in system across ALL entities (served + reneged + in-progress). A stay still in progress counts in full, at its length so far. | — |
 | `summary.avgWIP` | Average work-in-progress (mean entities in system, Little's Law) | Queue |
 | `summary.maxWIP` | Maximum work-in-progress (peak queue depth) | Queue |
-| `summary.served` | Total customers served | Queue |
+| `summary.served` | Total customers served. A `MATCH` pair, a rejoined `SPLIT` family and a batch each count once; after `UNBATCH` its members count, not the batch. Time averages still include every member's own wait. | Queue |
 | `summary.servedRatio` | Service completion rate as a decimal (served / total, 0–1) | — |
 | `summary.reneged` | Total customers who abandoned | Queue |
 | `summary.totalCost` | Total cost (requires cost model) | — |

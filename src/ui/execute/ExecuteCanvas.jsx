@@ -25,6 +25,7 @@ import { ExecuteSinkNode }     from "./ExecuteSinkNode.jsx";
 import { ExecuteContainerNode } from "./ExecuteContainerNode.jsx";
 import { AnimatedEdge }        from "./AnimatedEdge.jsx";
 import { formatSimWallTime }   from "../../engine/clockUtils.js";
+import { isMerged }            from "../../engine/entities.js";
 import { formatDistributionLabel } from "../../model/distributionFormat.js";
 import { DEFAULT_KPI_SLOTS } from "./execute-constants.js";
 import { computeExecuteLayout, EXEC_NODE_WIDTH, EXEC_CARD_HEIGHT, computeCanvasFillHeight } from "./executeLayout.js";
@@ -60,7 +61,8 @@ function preferMetricValue(primary, fallback) {
 }
 
 function resolveKpiValue(key, snap, entities, summary, totals) {
-  const customers = entities.filter(e => e.role !== "server");
+  // Entities merged into another one (MATCH, JOIN, UNBATCH) are not counted twice.
+  const customers = entities.filter(e => e.role !== "server" && !isMerged(e));
   const doneCount = customers.filter(e => e.status === "done").length;
   const renegedCount = customers.filter(e => e.status === "reneged").length;
   const balkedCount = customers.filter(e => e.status === "balked").length;

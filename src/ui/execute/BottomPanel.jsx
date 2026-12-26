@@ -368,7 +368,7 @@ function StageKpisTable({ snap, model, sectionsOpen, onToggleSection }) {
                     {metricCard("Source", outcome.endedBy || "—")}
                   </div>
                   <div style={{ fontSize: 10, color: C.muted, fontFamily: FONT, lineHeight: 1.5 }}>
-                    {outcome.status === "reneged" ? "Left before completion." : outcome.status === "balked" ? "Left without being served." : "Completed on this route."}
+                    {outcome.status === "reneged" ? "Left before completion." : outcome.status === "balked" ? "Left without being served." : outcome.status === "merged" ? "Carried on as part of another entity, so not counted as served here." : "Completed on this route."}
                   </div>
                 </div>
               );

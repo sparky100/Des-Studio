@@ -168,6 +168,12 @@ export function buildParameterOverrideRecord(effectiveOverrides = [], adhocPaths
 // so workers keep only the samples the accumulator reads.
 export const TIME_SERIES_GRID_POINTS = 150;
 
+// "Let in-flight entities complete": the engine option for a run of this
+// length. The model saves only whether it is on.
+export function purgePeriodOption(enabled, maxSimTime) {
+  return { enabled: !!enabled, maxPurgeTime: Math.min(2 * (maxSimTime || 500), 5000) };
+}
+
 export function makeTimeSeriesAccumulator(maxPoints = TIME_SERIES_GRID_POINTS, knownMaxTime = null) {
   let grid = Number.isFinite(knownMaxTime) && knownMaxTime > 0
     ? Array.from({ length: maxPoints }, (_, i) => (i / (maxPoints - 1)) * knownMaxTime)

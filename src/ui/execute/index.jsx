@@ -35,7 +35,7 @@ import { enumerateSweepableParams, applySweepValues, generate2DSweepValues, MAX_
 import { runSweep, runSweepOffthread } from "../../engine/sweep-runner.js";
 import { computeSensitivityRanking } from "../../engine/sweep-sensitivity.js";
 import { ScenarioComparisonTable } from "../shared/ScenarioComparisonTable.jsx";
-import { CI_METRICS, METRIC_LABELS, fmt, fmtMetric, sweepGoalKpiOptions, makeBatchId, makeBatchResult, makeBatchRuntimeMetrics, makeTimeSeriesAccumulator, TIME_SERIES_GRID_POINTS, buildParameterOverrideRecord, buildRunModelSnapshot, buildGoalOutcomes, buildEntityJourneys, buildResultsExportPayload, buildResultsCsv, buildResultsXlsx, downloadTextFile, makeDefaultRunLabel, makeRunPromptPayload, makeSavedRunPromptPayload } from "./executeHelpers.js";
+import { CI_METRICS, METRIC_LABELS, fmt, fmtMetric, sweepGoalKpiOptions, makeBatchId, makeBatchResult, makeBatchRuntimeMetrics, makeTimeSeriesAccumulator, TIME_SERIES_GRID_POINTS, purgePeriodOption, buildParameterOverrideRecord, buildRunModelSnapshot, buildGoalOutcomes, buildEntityJourneys, buildResultsExportPayload, buildResultsCsv, buildResultsXlsx, downloadTextFile, makeDefaultRunLabel, makeRunPromptPayload, makeSavedRunPromptPayload } from "./executeHelpers.js";
 import { SweepChart, WarmupChart, Sweep2DGrid, CumulativeMeanChart, QueueHistogram, EntitySummaryTable } from "./SweepViews.jsx";
 import { SampledParamRangeList, SampledResultsTable, SensitivityPanel } from "./StudyPlanViews.jsx";
 import { LogViewer } from "./LogViewer.jsx";
@@ -104,7 +104,7 @@ const ExecutePanel = ({ model, modelId, userId, plan = "free", isAdmin = false, 
   const [terminationMode, setTerminationMode] = useState(() => experimentDefaults.terminationMode === "condition" ? "condition" : "time");
   const [terminationCondition, setTerminationCondition] = useState(() => experimentDefaults.terminationCondition || null);
   const [purgePeriodEnabled, setPurgePeriodEnabled] = useState(() => !!experimentDefaults.purgePeriod?.enabled);
-  const purgePeriod = useMemo(() => ({ enabled: purgePeriodEnabled, maxPurgeTime: Math.min(2 * (maxSimTime || 500), 5000) }), [purgePeriodEnabled, maxSimTime]);
+  const purgePeriod = useMemo(() => purgePeriodOption(purgePeriodEnabled, maxSimTime), [purgePeriodEnabled, maxSimTime]);
   const [replications, setReplications] = useState(() => intDefault(experimentDefaults.replications, 1));
   const runSettings = { replications, terminationMode, maxSimTime, seed, warmupPeriod };
   const [runLabel, setRunLabel] = useState("");
@@ -289,10 +289,11 @@ const ExecutePanel = ({ model, modelId, userId, plan = "free", isAdmin = false, 
       seed,
       terminationMode,
       terminationCondition,
+      purgePeriod: { enabled: purgePeriodEnabled },
       resultDetailLevel: saveDetailLevel,
       ...patch,
     });
-  }, [model.experimentDefaults, warmupPeriod, maxSimTime, replications, seed, terminationMode, terminationCondition, saveDetailLevel, onExperimentDefaultsChange]);
+  }, [model.experimentDefaults, warmupPeriod, maxSimTime, replications, seed, terminationMode, terminationCondition, purgePeriodEnabled, saveDetailLevel, onExperimentDefaultsChange]);
 
   const validation = useMemo(() => {
     return validateModel({

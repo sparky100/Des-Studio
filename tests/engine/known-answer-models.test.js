@@ -42,7 +42,7 @@ function reported({ model, run }) {
 const read = (object, path) => path.split('.').reduce((value, key) => value?.[key], object);
 
 // A batch reports these as totals over all replications, not per replication.
-const SUMMED = /^summary\.(served|balked|reneged)$|activityCounts|perQueue|preemptCounts|\.n$/;
+const SUMMED = /^summary\.(total|served|balked|reneged)$|activityCounts|perQueue|preemptCounts|\.n$/;
 
 describe('test models with hand-worked answers', () => {
   for (const entry of EXACT_MODELS) {

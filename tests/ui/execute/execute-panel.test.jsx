@@ -112,6 +112,24 @@ describe('ExecutePanel', () => {
     }));
   });
 
+  it('saves "Let in-flight entities complete" with the model and reads it back', () => {
+    const onExperimentDefaultsChange = vi.fn();
+    render(
+      <ExecutePanel
+        model={{ ...validModel, experimentDefaults: { maxSimTime: 100, purgePeriod: { enabled: true } } }}
+        modelId="model-1"
+        userId="user-1"
+        onExperimentDefaultsChange={onExperimentDefaultsChange}
+      />
+    );
+    openSetup();
+    if (!screen.queryByLabelText(/let in-flight entities complete/i)) fireEvent.click(screen.getByRole('button', { name: /extra options/i }));
+    const box = screen.getByLabelText(/let in-flight entities complete/i);
+    expect(box).toBeChecked();
+    fireEvent.click(box);
+    expect(onExperimentDefaultsChange).toHaveBeenCalledWith(expect.objectContaining({ purgePeriod: { enabled: false } }));
+  });
+
   it('closes the Run Setup panel once a save (triggered from the SaveBanner) completes', () => {
     const { rerender } = render(
       <ExecutePanel model={validModel} modelId="model-1" userId="user-1" savedSignal={0} />

@@ -9,7 +9,7 @@
   "warmupPeriod": 60
  },
  "createdFrom": [
-  "npm run test:reference -- --update (2026-12-25, git 2642e8c)"
+  "npm run test:reference -- --update (2026-12-25, git 971e821)"
  ],
  "comparisonRules": {
   "exact": "runtime counts (events_processed, c_event_scans, c_events_fired, entities_*), summary.served/total/balked, activityCounts, maxQueueLength, per-replication arrays: must match exactly. The engine is deterministic for a fixed seed.",
@@ -38,7 +38,7 @@
     "balked": 0,
     "balkedQuantity": 0,
     "quantityInSystem": 631.78,
-    "avgWait": 0.16253000000000004
+    "avgWait": 0.16262000000000001
    },
    "containers": {
     "ct_asia_products": {
@@ -322,7 +322,7 @@
     "balked": 64,
     "balkedQuantity": 12.8,
     "quantityInSystem": 613.99,
-    "avgWait": 2.0323700000000002
+    "avgWait": 2.0319499999999997
    },
    "containers": {
     "ct_asia_products": {

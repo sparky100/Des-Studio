@@ -12,7 +12,7 @@
 import { DISTRIBUTIONS, sample, sampleAttrs, mulberry32, normalizeDistributionName, getPiecewisePeriods, createStreamRegistry } from "./distributions.js";
 import { buildWaitDistEntry, finalizeWeightedStats, summarizeEntitySummary } from "./statistics.js";
 import { buildTraceFromLog } from "../simulation/traceCollector.js";
-import { makeHelpers, createServerEntities, releaseServerClaim, clearWaitingState, markEntityWaiting, preemptCustomer, repairServers, pruneTerminalEntities, createQueueIndex, indexBucket, indexJoinCount, indexTrackEntity, indexUntrackEntity, findEntityById, endTurnaround, turnaroundSpecFor, isCarriedClaim, isInSystem, setServerStatus, serverCountsOfType, serversOfType } from "./entities.js";
+import { makeHelpers, createServerEntities, releaseServerClaim, clearWaitingState, markEntityWaiting, preemptCustomer, repairServers, pruneTerminalEntities, createQueueIndex, indexBucket, indexJoinCount, indexTrackEntity, indexUntrackEntity, findEntityById, isMerged, endTurnaround, turnaroundSpecFor, isCarriedClaim, isInSystem, setServerStatus, serverCountsOfType, serversOfType } from "./entities.js";
 import { compilePredicate, getPredicateDependencies } from "./conditions.js";
 import { fireBEvent, fireCEvent, applyShiftChange } from "./phases.js";
 import { setStageRecordSink, retireIdleExcessServers } from "./macros.js";
@@ -727,7 +727,11 @@ export function buildEngine(model, seed, warmupPeriod = 0, maxSimTime = null, te
       attr = _quantityAttrByType.get(String(e.type || "").trim().toLowerCase());
       _quantityAttrByRawType.set(e.type, attr);
     }
-    if (!attr) return 0;
+    // A matched pair or a batch carries what went into it. Its attributes were
+    // copied from its members, so until the model sets the quantity attribute on
+    // the group itself, the attribute still shows one member's value.
+    if (!attr) return e._quantity || 0;
+    if (e._quantity != null && e.attrs?.[attr] === e._quantityCopied) return e._quantity;
     const v = Number(e.attrs?.[attr]);
     return Number.isFinite(v) ? v : 0;
   };
@@ -1507,6 +1511,8 @@ export function buildEngine(model, seed, warmupPeriod = 0, maxSimTime = null, te
     incEventCount,
     noteEntityCreated,
     noteQueueDepth,
+    quantityOf: qtyOf,
+    quantityAttrOf: (/** @type {string} */ type) => _quantityAttrByType.get(String(type || "").trim().toLowerCase()),
     // Arbitration records only feed the structured trace; without a trace,
     // ASSIGN/PREEMPT skip building them (they list every waiting entity and
     // idle server, per assignment).
@@ -2518,14 +2524,20 @@ const cycleLog = [];
 
   function getSummary() {
     const customers    = allEntitiesForStats().filter(e => e.role !== "server");
-    const served       = customers.filter(e => e.status === "done");
+    // Every finished stay, for the time averages: an order that waited for its
+    // part did wait, even though the pair is what goes on to be served.
+    const finished     = customers.filter(e => e.status === "done");
+    // The counts take each piece of work once. A MATCH side, a merged JOIN
+    // member and an opened batch live on in another entity, which is counted.
+    const served       = finished.filter(e => !isMerged(e));
+    const total        = customers.length - (finished.length - served.length);
     const reneged      = customers.filter(e => e.status === "reneged");
     const balked       = customers.filter(e => e.status === "balked");
     const waitingAtEnd = customers.filter(e => e.status === "waiting");
     const servingAtEnd = customers.filter(e => e.status === "serving").length;
     const servers      = entities.filter(e => e.role === "server");
 
-    const servedWaits  = served
+    const servedWaits  = finished
       .map(entityWaitAfterWarmup);
     const renegedWaits = reneged
       .filter(e => e.stages?.length)
@@ -2541,22 +2553,20 @@ const cycleLog = [];
       return Math.max(0, completed + partial);
     }).filter(w => w > 0);
 
-    const totalWeightedWait =
-      servedWaits.reduce((a, b) => a + b, 0) +
-      renegedWaits.reduce((a, b) => a + b, 0) +
-      inProgressWaits.reduce((a, b) => a + b, 0) * 0.5;
-    const totalWeightedN =
-      servedWaits.length +
-      renegedWaits.length +
-      inProgressWaits.length * 0.5;
-    const avgWait = totalWeightedN > 0 ? + (totalWeightedWait / totalWeightedN).toFixed(4) : null;
-    const serviceSamples = served
+    // An unfinished wait counts in full. Its true length is at least what has
+    // been seen so far, so giving it less weight (or leaving it out) understates
+    // the average exactly when a queue is falling behind or being passed over.
+    const waitSamples = [...servedWaits, ...renegedWaits, ...inProgressWaits];
+    const avgWait = waitSamples.length > 0
+      ? +(waitSamples.reduce((a, b) => a + b, 0) / waitSamples.length).toFixed(4)
+      : null;
+    const serviceSamples = finished
       .map(entityServiceAfterWarmup)
       .filter(value => value != null);
     const avgSvc = serviceSamples.length
       ? serviceSamples.reduce((s, value) => s + value, 0) / serviceSamples.length
       : null;
-    const sojournSamples = [...served, ...reneged]
+    const sojournSamples = [...finished, ...reneged]
       .map(entitySojournAfterWarmup)
       .filter(value => value != null);
     const avgSojourn = sojournSamples.length
@@ -2567,7 +2577,7 @@ const cycleLog = [];
       : null;
 
     const inProgressAtEnd = customers.filter(e => e.status === "waiting" || e.status === "serving");
-    const servedSojourns = served
+    const servedSojourns = finished
       .map(entitySojournAfterWarmup)
       .filter(v => v != null);
     const renegedSojourns = reneged
@@ -2577,20 +2587,13 @@ const cycleLog = [];
       const partial = truncateInterval(e.arrivalTime, clock);
       return Math.max(0, partial);
     }).filter(v => v > 0);
-    const totalWeightedSojourn =
-      servedSojourns.reduce((a, b) => a + b, 0) +
-      renegedSojourns.reduce((a, b) => a + b, 0) +
-      inProgressSojourns.reduce((a, b) => a + b, 0) * 0.5;
-    const totalWeightedSojournN =
-      servedSojourns.length +
-      renegedSojourns.length +
-      inProgressSojourns.length * 0.5;
-    const avgTimeInSystem = totalWeightedSojournN > 0
-      ? +(totalWeightedSojourn / totalWeightedSojournN).toFixed(4)
+    const timeInSystemSamples = [...servedSojourns, ...renegedSojourns, ...inProgressSojourns];
+    const avgTimeInSystem = timeInSystemSamples.length > 0
+      ? +(timeInSystemSamples.reduce((a, b) => a + b, 0) / timeInSystemSamples.length).toFixed(4)
       : null;
 
-    const servedRatio = customers.length > 0
-      ? +(served.length / customers.length).toFixed(4)
+    const servedRatio = total > 0
+      ? +(served.length / total).toFixed(4)
       : null;
 
     /** @type {Record<string, any>} */
@@ -2645,7 +2648,8 @@ const cycleLog = [];
     // the system (waiting AND in service), so W is time in system — compare
     // it with measured time in system (sojourn), not with queue wait alone
     // (which differed by the whole service time and flagged every model).
-    const arrivalRate = elapsed > 0 ? served.length / elapsed : 0;
+    // λ counts every stay that avgSojourn averages, merged ones included.
+    const arrivalRate = elapsed > 0 ? finished.length / elapsed : 0;
     const avgTimeInSystemByLittle = arrivalRate > 0 ? +(avgWip / arrivalRate).toFixed(4) : null;
     const waitDiscrepancy = avgSojourn != null && avgTimeInSystemByLittle != null && avgTimeInSystemByLittle > 0
       ? Math.round((Math.abs(avgSojourn - avgTimeInSystemByLittle) / avgTimeInSystemByLittle) * 100)
@@ -2995,6 +2999,9 @@ const cycleLog = [];
         if (!q || !entity.stages?.length) continue;
         for (const stage of entity.stages) {
           if ((stage.serviceStartedAt ?? 0) < _statsResetTime) continue;
+          // The batch carries this quantity through the queue; once the batch
+          // is opened its members would otherwise add it a second time.
+          if (stage.batched) continue;
           if (stage.queueName) quantityThroughByQueue[stage.queueName] = (quantityThroughByQueue[stage.queueName] || 0) + q;
           const types = Array.isArray(stage.serverTypes) ? stage.serverTypes : [stage.serverType];
           for (const t of types) {
@@ -3022,7 +3029,7 @@ const cycleLog = [];
     }
 
     return {
-      total:             customers.length,
+      total,
       served:            served.length,
       reneged:           reneged.length,
       balked:            balked.length,
@@ -3037,7 +3044,7 @@ const cycleLog = [];
       terminatingState: {
         waitingAtEnd: waitingAtEnd.length,
         servingAtEnd,
-        wipPct: customers.length > 0 ? Math.round(((waitingAtEnd.length + servingAtEnd) / customers.length) * 100) : 0,
+        wipPct: total > 0 ? Math.round(((waitingAtEnd.length + servingAtEnd) / total) * 100) : 0,
       },
       avgSvc:            avgSvc    != null ? +avgSvc.toFixed(4)    : null,
       avgSojourn:        avgSojourn!= null ? +avgSojourn.toFixed(4): null,

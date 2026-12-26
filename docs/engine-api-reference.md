@@ -101,7 +101,7 @@ Builds and returns a simulation engine instance.
   avgWait:       number | null,    // Mean post-warmup wait time
   avgSvc:        number | null,    // Mean post-warmup service time
   avgSojourn:    number | null,    // Mean post-warmup sojourn (served + reneged only)
-  avgTimeInSystem: number | null,  // Weighted mean time in system (all entities, incl. in-progress at 0.5 weight)
+  avgTimeInSystem: number | null,  // Mean time in system (all entities; in-progress stays at their length so far)
   maxSojourn:    number | null,    // Maximum sojourn time
   servedRatio:   number | null,    // Service completion rate (served / total, 0–1)
   avgWIP:        number,           // Time-average WIP = ∫ WIP dt / post-warmup elapsed

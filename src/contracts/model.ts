@@ -289,6 +289,8 @@ export interface ExperimentDefaults {
   replications?: number;
   terminationMode?: "time" | "condition";
   terminationCondition?: unknown;
+  /** Let entities already in the system finish after the run length is reached. */
+  purgePeriod?: { enabled?: boolean };
   liveDataMode?: null | "calibrated_batch" | "rolling" | "lookahead";
 }
 
