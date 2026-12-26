@@ -38,6 +38,49 @@ function run(model, { maxSimTime = 30000, warmupPeriod = 1000, replications = 4 
 const near = (actual, want, tolerance) => expect(Math.abs(actual - want) / want).toBeLessThan(tolerance);
 const util = (batch, name) => batch.summary.perResource[name].utilisation;
 
+/** Mean time in system for two exponential stages in a row where stage 1 starts a job only while fewer than
+ *  `space` are waiting for stage 2, solved exactly from the Markov chain. The state is (jobs at stage 1,
+ *  stage 1 working or not, jobs at stage 2); stage 1 starts the moment it is allowed to. */
+function tandemWithLimitedSpace({ lambda, s1, s2, space, maxFront = 80 }) {
+  const mu1 = 1 / s1, mu2 = 1 / s2;
+  const settle = (q, b, m) => (b === 0 && q > 0 && Math.max(m - 1, 0) < space ? [q, 1, m] : [q, b, m]);
+  const states = [];
+  const index = new Map();
+  const name = (q, b, m) => `${q},${b},${m}`;
+  for (let q = 0; q <= maxFront; q++) for (let b = 0; b <= 1; b++) for (let m = 0; m <= space + 1; m++) {
+    if (b > q || (b === 1 && m > space)) continue;                   // cannot happen
+    if (settle(q, b, m).join() !== [q, b, m].join()) continue;       // stage 1 would already have started
+    index.set(name(q, b, m), states.length);
+    states.push([q, b, m]);
+  }
+  const n = states.length;
+  const a = Array.from({ length: n }, () => new Float64Array(n + 1));   // balance equations, last column = right-hand side
+  states.forEach(([q, b, m], i) => {
+    const moves = [];
+    if (q < maxFront) moves.push([lambda, settle(q + 1, b, m)]);
+    if (b === 1) moves.push([mu1, settle(q - 1, 0, m + 1)]);
+    if (m > 0) moves.push([mu2, settle(q, b, m - 1)]);
+    for (const [rate, to] of moves) { a[index.get(name(...to))][i] += rate; a[i][i] -= rate; }
+  });
+  a[n - 1].fill(1); a[n - 1][n] = 1;                                   // probabilities add up to 1
+  for (let c = 0; c < n; c++) {                                        // Gaussian elimination
+    let pivot = c;
+    for (let r = c + 1; r < n; r++) if (Math.abs(a[r][c]) > Math.abs(a[pivot][c])) pivot = r;
+    [a[c], a[pivot]] = [a[pivot], a[c]];
+    for (let r = c + 1; r < n; r++) {
+      const f = a[r][c] / a[c][c];
+      if (f) for (let k = c; k <= n; k++) a[r][k] -= f * a[c][k];
+    }
+  }
+  const pi = new Float64Array(n);
+  for (let r = n - 1; r >= 0; r--) {
+    let sum = a[r][n];
+    for (let k = r + 1; k < n; k++) sum -= a[r][k] * pi[k];
+    pi[r] = sum / a[r][r];
+  }
+  return states.reduce((jobs, [q, , m], i) => jobs + pi[i] * (q + m), 0) / lambda;
+}
+
 describe('every pattern is a valid section', () => {
   test('the list in Draw and the components agree', () => {
     expect(VISUAL_PATTERNS.map(p => p.id).sort()).toEqual(Object.keys(PATTERN_COMPONENTS).sort());
@@ -127,6 +170,44 @@ describe('known answers', () => {
     const { batch } = await run(add(empty(), 'cost-tracking'), { maxSimTime: 50000 });
     near(batch.summary.costPerServed, 5, 0.001);
   }, 60000);
+
+  test('rework loop: each item done 1.33 times, busy 53%, 11.4 minutes in all', async () => {
+    const { batch } = await run(add(empty(), 'rework-loop'), { maxSimTime: 200000 });
+    near(util(batch, 'Server'), 0.5333, 0.03);
+    near(batch.summary.avgSojourn, 11.43, 0.06);
+  }, 60000);
+
+  test('booked arrivals: 15% no-shows, busy 68%', async () => {
+    const { batch } = await run(add(empty(), 'booked-arrivals'), { maxSimTime: 200000 });
+    near(batch.summary.balked / batch.summary.total, 0.15, 0.05);
+    near(util(batch, 'Server'), 0.68, 0.03);
+  }, 60000);
+
+  test('urgent interrupts routine: urgent 4.4 minutes, routine 8.9', async () => {
+    const { payloads } = await run(add(empty(), 'urgent-interrupts'), { maxSimTime: 600000, warmupPeriod: 5000, replications: 1 });
+    const times = { 1: [], 2: [] };
+    for (const e of payloads[0].result.entitySummary) {
+      if (e.role === 'customer' && e.status === 'done' && e.arrivalTime >= 5000) times[e.attrs?.priority]?.push(e.sojournTime);
+    }
+    const mean = a => a.reduce((x, y) => x + y, 0) / a.length;
+    near(mean(times[1]), 4.444, 0.06);
+    near(mean(times[2]), 8.889, 0.06);
+    expect(payloads[0].result.summary.preemptCounts['Mixed Work'].total).toBeGreaterThan(1000);
+  }, 90000);
+
+  test('split and rejoin: with parts never waiting, a job takes the longer of two parts, 6 minutes', async () => {
+    const model = add(empty(), 'split-rejoin');
+    model.entityTypes.find(e => e.name === 'Part Server').count = 50;
+    const { batch } = await run(model, { maxSimTime: 200000 });
+    near(batch.summary.avgSojourn, 6, 0.03);
+  }, 60000);
+
+  test('limited space between stages: matches the Markov-chain answer', async () => {
+    const { batch } = await run(add(empty(), 'limited-space'), { maxSimTime: 400000, warmupPeriod: 5000 });
+    const expected = tandemWithLimitedSpace({ lambda: 0.2, s1: 3, s2: 4, space: 3 });
+    near(expected, 40.0, 0.01);
+    near(batch.summary.avgSojourn, expected, 0.08);
+  }, 120000);
 
   test('delay: everyone spends 5, about 1 in the hold', async () => {
     const { batch } = await run(add(empty(), 'delay-activity'), { maxSimTime: 50000 });
