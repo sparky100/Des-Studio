@@ -14,6 +14,8 @@ import { useViewport } from "../shared/hooks.js";
 import { NumberInput } from "../shared/NumberInput.jsx";
 import { useResizableWidth } from "../shared/ResizeHandle.jsx";
 import { DockedSidePanel } from "../shared/DockedSidePanel.jsx";
+import { SmartPatternPanel } from "./smartPattern/SmartPatternPanel.jsx";
+import { SMART_PATTERN_ID } from "./smartPattern/smartPatternDraft.js";
 
 // Small 14x14 glyph for each align/distribute action in the Arrange menu.
 // Uses currentColor so it inherits the theme's text/accent color.
@@ -339,6 +341,7 @@ export function VisualDesignerPanel({ model, canEdit = false, onModelChange, onM
   const [message, setMessage] = useState(null);
   const [pendingDelete, setPendingDelete] = useState(null);
   const [selectedPatternId, setSelectedPatternId] = useState(VISUAL_PATTERNS[0]?.id || "");
+  const [smartOpen, setSmartOpen] = useState(false);
   const [paletteCollapsed, setPaletteCollapsed] = useState(() => {
     try { return localStorage.getItem("des.palette.collapsed") === "1"; } catch { return false; }
   });
@@ -347,6 +350,7 @@ export function VisualDesignerPanel({ model, canEdit = false, onModelChange, onM
   });
   const [inspectorCollapsed, setInspectorCollapsed] = useState(false);
   const inspectorSize = useResizableWidth({ storageKey: "flow.drawInspectorWidth", defaultWidth: 280, min: 240, max: 640 });
+  const smartSize = useResizableWidth({ storageKey: "flow.drawSmartPatternWidth", defaultWidth: 340, min: 280, max: 560 });
   // Measured sizes reported by ReactFlow (dimensions changes) keyed by node id —
   // used by align/distribute as the authoritative node size, falling back to
   // the fixed NODE_* constants before the first measurement arrives.
@@ -702,6 +706,7 @@ export function VisualDesignerPanel({ model, canEdit = false, onModelChange, onM
   };
   const addPattern = () => {
     if (!canEdit || !selectedPatternId) return;
+    if (selectedPatternId === SMART_PATTERN_ID) { setSmartOpen(true); return; }
     const pattern = VISUAL_PATTERNS.find(item => item.id === selectedPatternId);
     const selectedNode = inspectorNodeId ? graph.nodes.find(node => node.id === inspectorNodeId) : null;
     const result = addVisualPattern(model, selectedPatternId, { anchorNode: selectedNode });
@@ -965,17 +970,20 @@ export function VisualDesignerPanel({ model, canEdit = false, onModelChange, onM
                     padding: "5px 7px",
                   }}
                 >
+                  <option value={SMART_PATTERN_ID}>✦ Smart pattern: say what you want</option>
                   {VISUAL_PATTERNS.map(pattern => (
                     <option key={pattern.id} value={pattern.id}>{pattern.label}</option>
                   ))}
                 </select>
                 <div style={{ color: C.muted, fontFamily: FONT, fontSize: 9, lineHeight: 1.4 }}>
-                  {selectedNodeIds.length > 0
-                    ? "Selection-aware: compatible patterns update the selected node or flow."
-                    : VISUAL_PATTERNS.find(pattern => pattern.id === selectedPatternId)?.hint}
+                  {selectedPatternId === SMART_PATTERN_ID
+                    ? "Say what you want in your own words. You see what would change, and a trial run, before anything is applied."
+                    : selectedNodeIds.length > 0
+                      ? "Selection-aware: compatible patterns update the selected node or flow."
+                      : VISUAL_PATTERNS.find(pattern => pattern.id === selectedPatternId)?.hint}
                 </div>
                 <Btn small variant="ghost" disabled={!canEdit || !selectedPatternId} onClick={addPattern}>
-                  Add pattern
+                  {selectedPatternId === SMART_PATTERN_ID ? "Open Smart pattern" : "Add pattern"}
                 </Btn>
               </div>
 
@@ -1481,7 +1489,7 @@ export function VisualDesignerPanel({ model, canEdit = false, onModelChange, onM
                     Pick a pattern from the left panel to build a flow instantly, or drag individual nodes onto the canvas to start from scratch.
                   </div>
                   <Btn small variant="primary" onClick={() => {
-                    const patternId = selectedPatternId || "single-queue";
+                    const patternId = selectedPatternId && selectedPatternId !== SMART_PATTERN_ID ? selectedPatternId : "single-queue";
                     const result = addVisualPattern(model || {}, patternId);
                     applyModel(result.model);
                   }}>
@@ -1492,6 +1500,19 @@ export function VisualDesignerPanel({ model, canEdit = false, onModelChange, onM
             )}
           </div>
         </div>
+
+        {/* ── Smart pattern: a chat beside the diagram, opened from Add pattern ── */}
+        <DockedSidePanel open={smartOpen} size={smartSize} resizeLabel="Resize Smart pattern">
+          {smartOpen && (
+            <SmartPatternPanel
+              model={model}
+              canEdit={canEdit}
+              anchor={inspectorNodeId ? graph.nodes.find(node => node.id === inspectorNodeId) : null}
+              onApply={applyModel}
+              onClose={() => setSmartOpen(false)}
+            />
+          )}
+        </DockedSidePanel>
 
         {/* ── Inspector (width-animated, auto-hides when no node selected) ── */}
         <DockedSidePanel open={inspectorOpen} size={inspectorSize} resizeLabel="Resize inspector">

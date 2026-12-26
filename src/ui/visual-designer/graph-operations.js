@@ -673,6 +673,15 @@ function placeNewNodesBelow(before, after) {
   });
 }
 
+/**
+ * Put a model the user has not drawn (for example one the Smart pattern proposed) onto the
+ * canvas without moving anything already drawn: existing cards keep their places and new
+ * ones go below, exactly as Add pattern does.
+ */
+export function placeProposedModel(before, after) {
+  return placeNewNodesBelow(withFrozenLayout(before || {}), after);
+}
+
 export function addVisualPattern(model, patternId, options = {}) {
   const anchorNode = options.anchorNode || null;
   // With a queue, activity or sink selected, some patterns change that one thing in place.
