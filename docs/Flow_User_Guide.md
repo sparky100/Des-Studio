@@ -472,6 +472,8 @@ See the full help guide at `docs/user/simpy-export.md`.
 
 The grid editor lets you click-drag to select cells, then apply a capacity value to all selected cells at once. Use **Invert Selection** to quickly toggle between day and night shifts. Add **Exception Dates** for one-off changes like bank holidays.
 
+**Quick entry** (under the grid) saves typing a whole week. **Copy day** copies one day onto Mon to Fri, Sat and Sun, every day, or a single day, replacing what those days held. **Fill from pasted values** takes hourly numbers copied from a spreadsheet: 24 rows (00:00 to 23:00), either one column for one day, or up to seven columns for Mon to Sun. A header row of day names and a column of hours are skipped, decimals are kept, and a paste that is not 24 rows of numbers is refused with the reason, changing nothing. Equal neighbouring hours are joined into one period. The same Quick entry is under the arrivals-per-hour grid.
+
 **Server Skills.** When your model has multiple server types that can perform different tasks, you can use **Skills** to control which servers are eligible for specific activities. For example, in a hospital, only doctors with the "Surgery" skill should be assigned to surgical procedures.
 
 To use skills:
