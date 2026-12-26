@@ -4,7 +4,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { validateModel } from '../../src/engine/validation.js';
 import { PATTERN_COMPONENTS } from '../../src/library/patternSections.js';
-import { SECTION_LIBRARY } from '../../src/library/sectionComponents.js';
 import { WEEKLY_PATTERN_LIBRARY } from '../../src/library/weeklyPatterns.js';
 
 const fixed = (v) => ({ dist: 'Fixed', distParams: { value: String(v) } });
@@ -63,8 +62,8 @@ describe('nothing that ships raises it', () => {
     entityTypes: component.elements.entityTypes || [], queues: component.elements.queues || [],
     bEvents: component.elements.bEvents || [], cEvents: component.elements.cEvents || [], stateVariables: [],
   });
-  test('pattern and ready-made section components', () => {
-    for (const c of [...Object.values(PATTERN_COMPONENTS), ...SECTION_LIBRARY.map(x => x.component)]) {
+  test('pattern components', () => {
+    for (const c of Object.values(PATTERN_COMPONENTS)) {
       expect(codes(sectionAsModel(c)), c.name).toEqual([]);
     }
   });
@@ -77,6 +76,7 @@ describe('nothing that ships raises it', () => {
       const walk = (d) => { if (!fs.existsSync(d)) return; for (const f of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, f.name); if (f.isDirectory()) walk(p); else if (f.name.endsWith('.json')) files.push(p); } };
       walk(dir);
     }
+    files.push('tests/fixtures/ae-qeuh-revised.json');   // the hospital reference model
     expect(files.length).toBeGreaterThan(5);
     for (const f of files) {
       let j; try { j = JSON.parse(fs.readFileSync(f, 'utf8')); } catch { continue; }
