@@ -1,6 +1,7 @@
 import { useState, useCallback, useRef, useMemo } from "react";
 import { useTheme } from "../shared/ThemeContext.jsx";
 import { Btn, InfoBox } from "../shared/components.jsx";
+import { FULL_DAYS, WEEKDAYS, WEEKEND, copyDay, parseHourlyTable, applyHourlyColumns } from "./weeklyPatternTools.js";
 import { periodLabel as patternPeriodLabel, mergePeriods } from "../../engine/schedule-pattern.js";
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -160,6 +161,36 @@ const WeeklyPatternEditor = ({ pattern, onChange, epoch, disabled }) => {
     onChange?.({ ...pattern, type: "weekly", mode: newMode, defaultCapacity: newMode === "multiplier" ? 0 : defaultCap, baseCapacity: newMode === "multiplier" ? baseCapacity : undefined, periods, exceptions });
   }, [pattern, onChange, defaultCap, periods, exceptions, baseCapacity]);
 
+  // Quick entry: copy a day onto others, or paste hourly values from a spreadsheet.
+  const [copyFrom, setCopyFrom] = useState(1);
+  const [copyTo, setCopyTo] = useState("weekdays");
+  const [pasteText, setPasteText] = useState("");
+  const [pasteTo, setPasteTo] = useState("all");
+  const [pasteError, setPasteError] = useState("");
+
+  const commitPeriods = useCallback((next) => {
+    onChange?.({ ...pattern, type: "weekly", mode, defaultCapacity: defaultCap, baseCapacity: mode === "multiplier" ? baseCapacity : undefined, periods: next, exceptions });
+  }, [pattern, onChange, defaultCap, exceptions, mode, baseCapacity]);
+
+  const targetDays = (key) => {
+    if (key === "weekdays") return WEEKDAYS;
+    if (key === "weekend") return WEEKEND;
+    if (key === "all") return [1, 2, 3, 4, 5, 6, 7];
+    return [Number(key)];
+  };
+
+  const doCopyDay = useCallback(() => {
+    commitPeriods(copyDay(periods, copyFrom, targetDays(copyTo)));
+  }, [commitPeriods, periods, copyFrom, copyTo]);
+
+  const doPaste = useCallback(() => {
+    const { columns, error } = parseHourlyTable(pasteText);
+    if (error) { setPasteError(error); return; }
+    setPasteError("");
+    commitPeriods(applyHourlyColumns(periods, columns, targetDays(pasteTo)));
+    setPasteText("");
+  }, [commitPeriods, periods, pasteText, pasteTo]);
+
   const selCount = [...selection.values()].reduce((sum, s) => sum + s.size, 0);
 
   const previewEvents = useMemo(() => {
@@ -266,6 +297,41 @@ const WeeklyPatternEditor = ({ pattern, onChange, epoch, disabled }) => {
       <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
         <Btn small variant="ghost" onClick={clearAllPeriods}>Clear All</Btn>
         <Btn small variant="ghost" onClick={invertSelection}>Invert Selection</Btn>
+      </div>
+      <div style={{ display: "flex", flexDirection: "column", gap: 6, borderTop: `1px solid ${C.border}`, paddingTop: 8 }}>
+        <span style={{ fontSize: 10, color: C.muted, fontFamily: FONT, fontWeight: 600 }}>Quick entry</span>
+        <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+          <span style={{ fontSize: 10, color: C.muted, fontFamily: FONT }}>Copy</span>
+          <select aria-label="Copy from day" value={copyFrom} onChange={e => setCopyFrom(Number(e.target.value))}
+            style={{ background: "transparent", border: `1px solid ${C.border}`, borderRadius: 4, color: C.text, fontFamily: FONT, fontSize: 11, padding: "3px 6px" }}>
+            {FULL_DAYS.map((d, i) => <option key={d} value={i + 1}>{d}</option>)}
+          </select>
+          <span style={{ fontSize: 10, color: C.muted, fontFamily: FONT }}>to</span>
+          <select aria-label="Copy to days" value={copyTo} onChange={e => setCopyTo(e.target.value)}
+            style={{ background: "transparent", border: `1px solid ${C.border}`, borderRadius: 4, color: C.text, fontFamily: FONT, fontSize: 11, padding: "3px 6px" }}>
+            <option value="weekdays">Mon to Fri</option>
+            <option value="weekend">Sat and Sun</option>
+            <option value="all">Every day</option>
+            {FULL_DAYS.map((d, i) => <option key={d} value={i + 1}>{d}</option>)}
+          </select>
+          <Btn small variant="ghost" onClick={doCopyDay} disabled={disabled}>Copy day</Btn>
+          <span style={{ fontSize: 9, color: C.muted, fontFamily: FONT }}>Replaces what those days hold now.</span>
+        </div>
+        <textarea aria-label="Paste hourly values" value={pasteText} onChange={e => { setPasteText(e.target.value); setPasteError(""); }} rows={3}
+          placeholder="Paste from a spreadsheet: 24 rows (00:00 to 23:00), one column for one day or up to seven for Mon to Sun. Day names and an hour column are skipped."
+          style={{ background: "transparent", border: `1px solid ${C.border}`, borderRadius: 4, color: C.text, fontFamily: FONT, fontSize: 11, padding: 6, resize: "vertical" }} />
+        <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+          <span style={{ fontSize: 10, color: C.muted, fontFamily: FONT }}>One column goes to</span>
+          <select aria-label="Paste to days" value={pasteTo} onChange={e => setPasteTo(e.target.value)}
+            style={{ background: "transparent", border: `1px solid ${C.border}`, borderRadius: 4, color: C.text, fontFamily: FONT, fontSize: 11, padding: "3px 6px" }}>
+            <option value="all">Every day</option>
+            <option value="weekdays">Mon to Fri</option>
+            <option value="weekend">Sat and Sun</option>
+            {FULL_DAYS.map((d, i) => <option key={d} value={i + 1}>{d}</option>)}
+          </select>
+          <Btn small variant="primary" onClick={doPaste} disabled={disabled || !pasteText.trim()}>Fill from pasted values</Btn>
+          {pasteError && <span role="alert" style={{ fontSize: 10, color: C.red || "#c0392b", fontFamily: FONT }}>{pasteError}</span>}
+        </div>
       </div>
       {exceptions.length > 0 && (
         <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>

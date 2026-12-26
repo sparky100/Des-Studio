@@ -238,3 +238,35 @@ describe('mergePeriods', () => {
     expect(result[0].end).toBe('18:00');
   });
 });
+
+describe('WeeklyPatternEditor quick entry', () => {
+  const base = { type: 'weekly', defaultCapacity: 0, periods: [{ dayOfWeek: 1, start: '08:00', end: '12:00', capacity: 3 }], exceptions: [] };
+
+  it('copies Monday to Mon to Fri on Copy day', () => {
+    const handleChange = vi.fn();
+    render(<WeeklyPatternEditor pattern={base} onChange={handleChange} />);
+    fireEvent.click(screen.getByText('Copy day'));
+    const periods = handleChange.mock.calls[0][0].periods;
+    expect([...new Set(periods.map(p => p.dayOfWeek))].sort()).toEqual([1, 2, 3, 4, 5]);
+  });
+
+  it('fills every day from one pasted column, decimals kept', () => {
+    const handleChange = vi.fn();
+    render(<WeeklyPatternEditor pattern={{ ...base, periods: [] }} onChange={handleChange} />);
+    const text = Array.from({ length: 24 }, () => '8.5').join('\n');
+    fireEvent.change(screen.getByLabelText('Paste hourly values'), { target: { value: text } });
+    fireEvent.click(screen.getByText('Fill from pasted values'));
+    const periods = handleChange.mock.calls[0][0].periods;
+    expect(periods).toHaveLength(7);
+    expect(periods[0].capacity).toBe(8.5);
+  });
+
+  it('shows why a bad paste was refused and changes nothing', () => {
+    const handleChange = vi.fn();
+    render(<WeeklyPatternEditor pattern={base} onChange={handleChange} />);
+    fireEvent.change(screen.getByLabelText('Paste hourly values'), { target: { value: '1\n2' } });
+    fireEvent.click(screen.getByText('Fill from pasted values'));
+    expect(screen.getByRole('alert')).toHaveTextContent(/24 hourly rows/);
+    expect(handleChange).not.toHaveBeenCalled();
+  });
+});
