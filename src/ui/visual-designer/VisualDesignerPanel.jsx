@@ -10,6 +10,7 @@ import { RouteEdgeDialog } from "./RouteEdgeDialog.jsx";
 import { validateModel } from "../../engine/validation.js";
 import { renameEntityType } from "../../engine/queue-refs.js";
 import { useTheme } from "../shared/ThemeContext.jsx";
+import { useViewport } from "../shared/hooks.js";
 import { NumberInput } from "../shared/NumberInput.jsx";
 import { useResizableWidth } from "../shared/ResizeHandle.jsx";
 import { DockedSidePanel } from "../shared/DockedSidePanel.jsx";
@@ -318,6 +319,7 @@ function ValidationChecklist({ visualIssues, modelErrors, modelWarnings, graph, 
 
 export function VisualDesignerPanel({ model, canEdit = false, onModelChange, onModelInit, flowKey = 0, fitAllRef, onGoToDefine }) {
   const { C, FONT } = useTheme();
+  const { isMobile } = useViewport();
   const PALETTE_ITEMS = [
     { type: VISUAL_NODE_TYPES.SOURCE,   label: "Add Source",   icon: "S", color: C.green },
     { type: VISUAL_NODE_TYPES.QUEUE,    label: "Add Queue",    icon: "Q", color: C.cEvent },
@@ -1188,12 +1190,16 @@ export function VisualDesignerPanel({ model, canEdit = false, onModelChange, onM
             justifyContent: "space-between",
             minHeight: 34,
           }}>
-            <div style={{ color: C.muted, fontFamily: FONT, fontSize: 10, fontWeight: 600 }}>
-              {canEdit ? "Drag to select · Space or middle-drag to pan" : "Drag or scroll to pan · Click a node to inspect"}
-            </div>
+            {/* Mouse and keyboard hints mean nothing on a touch screen, and on a
+                phone they squeeze the search box into a narrow column. */}
+            {!isMobile && (
+              <div style={{ color: C.muted, fontFamily: FONT, fontSize: 10, fontWeight: 600 }}>
+                {canEdit ? "Drag to select · Space or middle-drag to pan" : "Drag or scroll to pan · Click a node to inspect"}
+              </div>
+            )}
 
-            <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
-              <div style={{ position: "relative" }}>
+            <div style={{ display: "flex", gap: 6, alignItems: "center", flex: isMobile ? 1 : undefined, minWidth: 0 }}>
+              <div style={{ position: "relative", flex: isMobile ? 1 : undefined, minWidth: 0 }}>
                 <input
                   type="search"
                   aria-label="Search canvas nodes"
@@ -1215,7 +1221,8 @@ export function VisualDesignerPanel({ model, canEdit = false, onModelChange, onM
                     fontFamily: FONT,
                     fontSize: 11,
                     padding: "5px 8px",
-                    width: 160,
+                    width: isMobile ? "100%" : 160,
+                    boxSizing: "border-box",
                   }}
                 />
                 {nodeSearchQuery.trim() && (
