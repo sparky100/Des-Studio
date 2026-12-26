@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useContext, useState } from "react";
+import { SavedPatternsContext } from "./SavedPatternsContext.js";
 import { useTheme } from "./ThemeContext.jsx";
 import { WEEKLY_PATTERN_LIBRARY } from "../../library/weeklyPatterns.js";
 import { FULL_DAYS, WEEKDAYS, WEEKEND, copyDay, parseHourlyTable, applyHourlyColumns, scalePattern } from "../editors/weeklyPatternTools.js";
@@ -10,14 +11,20 @@ const targetDays = (key) => (key === "weekdays" ? WEEKDAYS : key === "weekend" ?
 // rows from a spreadsheet. Shared by the staffing editor (capacity) and the
 // arrivals editor (rate). `onPeriods` receives the new periods array.
 // Plain buttons, not Btn: shared/components.jsx imports this file's siblings.
-export function WeeklyQuickEntry({ periods, onPeriods, disabled, kind, onApplyPattern }) {
+export function WeeklyQuickEntry({ periods, onPeriods, disabled, kind, onApplyPattern, defaultCapacity = 0 }) {
   const { C, FONT } = useTheme();
   const [copyFrom, setCopyFrom] = useState(1);
   const [copyTo, setCopyTo] = useState("weekdays");
   const [pasteText, setPasteText] = useState("");
   const [pasteTo, setPasteTo] = useState("all");
   const [pasteError, setPasteError] = useState("");
-  const library = kind ? WEEKLY_PATTERN_LIBRARY.filter(e => e.kind === kind) : [];
+  const saved = useContext(SavedPatternsContext);
+  const readyMade = kind ? WEEKLY_PATTERN_LIBRARY.filter(e => e.kind === kind) : [];
+  const mine = kind && saved ? saved.items.filter(e => e.kind === kind) : [];
+  const library = [...readyMade, ...mine];
+  const [saveName, setSaveName] = useState("");
+  const [saveMsg, setSaveMsg] = useState("");
+  const [busy, setBusy] = useState(false);
   const [libId, setLibId] = useState("");
   const [factor, setFactor] = useState("1");
   const chosen = library.find(e => e.id === libId);
@@ -35,6 +42,22 @@ export function WeeklyQuickEntry({ periods, onPeriods, disabled, kind, onApplyPa
     setPasteText("");
   };
 
+  const doSave = async () => {
+    setBusy(true); setSaveMsg("");
+    try {
+      const row = await saved.save({ kind, name: saveName, defaultCapacity, periods });
+      setSaveName(""); setLibId(row.id); setSaveMsg(`Saved "${row.name}".`);
+    } catch (e) {
+      setSaveMsg(/duplicate|unique/i.test(String(e?.message)) ? "You already have a pattern with that name." : "Could not save the pattern. Nothing was saved.");
+    } finally { setBusy(false); }
+  };
+  const doDelete = async () => {
+    setBusy(true); setSaveMsg("");
+    try { await saved.remove(chosen.id); setLibId(""); setSaveMsg(`Deleted "${chosen.name}".`); }
+    catch { setSaveMsg("Could not delete the pattern."); }
+    finally { setBusy(false); }
+  };
+
   const doApply = () => {
     if (!chosen) return;
     onApplyPattern(scalePattern(chosen, factor, kind === "staff"));
@@ -49,17 +72,28 @@ export function WeeklyQuickEntry({ periods, onPeriods, disabled, kind, onApplyPa
             <span style={label}>Start from</span>
             <select aria-label="Starting pattern" value={libId} onChange={e => setLibId(e.target.value)} style={{ ...sel, maxWidth: "100%" }}>
               <option value="">Choose a ready-made pattern</option>
-              {library.map(e => <option key={e.id} value={e.id}>{e.name}</option>)}
+              <optgroup label="Ready-made">{readyMade.map(e => <option key={e.id} value={e.id}>{e.name}</option>)}</optgroup>
+              {mine.length > 0 && <optgroup label="Yours">{mine.map(e => <option key={e.id} value={e.id}>{e.name}</option>)}</optgroup>}
             </select>
             <span style={label}>times</span>
             <input aria-label="Scale pattern by" type="number" min="0" step="0.05" value={factor} onChange={e => setFactor(e.target.value)} style={{ ...sel, width: 60 }} />
             <button type="button" style={btn(true)} disabled={disabled || !chosen} onClick={doApply}>Use pattern</button>
+            {chosen?.own && <button type="button" style={btn(false)} disabled={disabled || busy} onClick={doDelete}>Delete saved pattern</button>}
           </div>
           {chosen && (
             <div style={{ ...label, fontSize: 9, lineHeight: 1.5 }}>
-              {chosen.description} <strong>Source:</strong> {chosen.source} <strong>Assumed:</strong> {chosen.assumptions} Replaces the whole grid; it is copied into this model, not linked.
+              {chosen.description} {chosen.source && <><strong>Source:</strong> {chosen.source} </>}{chosen.assumptions && <><strong>Assumed:</strong> {chosen.assumptions} </>}Replaces the whole grid; it is copied into this model, not linked.
             </div>
           )}
+        </div>
+      )}
+      {saved?.error && <span role="status" style={{ ...label, color: C.amber || label.color }}>{saved.error}</span>}
+      {kind && saved && onApplyPattern && (
+        <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+          <input aria-label="Name for this pattern" value={saveName} onChange={e => { setSaveName(e.target.value); setSaveMsg(""); }} maxLength={200}
+            placeholder="Name this grid to reuse it in other models" style={{ ...sel, flex: 1, minWidth: 160 }} />
+          <button type="button" style={btn(false)} disabled={disabled || busy || !saveName.trim() || !(periods || []).length} onClick={doSave}>Save this pattern</button>
+          {saveMsg && <span role="status" style={label}>{saveMsg}</span>}
         </div>
       )}
       <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>

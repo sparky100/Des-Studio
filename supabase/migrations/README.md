@@ -1,5 +1,16 @@
 # Migrations
 
+## Saved weekly patterns (2026-12)
+
+`20261226090000_weekly_patterns.sql` adds `public.weekly_patterns`, a person's
+own saved arrivals and staffing grids. Additive and private to the owner
+(RLS on, no access for anon). Apply it before deploying the Flow build that
+reads it; an older database simply shows only the ready-made patterns and
+reports that saved patterns could not be loaded. Replayed against a scratch
+Postgres 16 with stubbed `auth`, it enforced: owner-only read, write, update and
+delete, no anon access, no spoofed owner, one name per person and kind, and
+bounded `periods`. The Supabase advisors have not been run against it.
+
 ## Profiles closed to own row (2026-12)
 
 Two steps, in order, because Flow, Lens and Loop share this project:
