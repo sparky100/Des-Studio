@@ -1,7 +1,7 @@
 import { useState, useCallback, useRef, useMemo } from "react";
 import { useTheme } from "../shared/ThemeContext.jsx";
 import { Btn, InfoBox } from "../shared/components.jsx";
-import { periodLabel as patternPeriodLabel, mergePeriods } from "../../engine/schedule-pattern.js";
+import { periodLabel as patternPeriodLabel, mergePeriods, expandWeeklyPatternToEvents, resolveSchedulePattern } from "../../engine/schedule-pattern.js";
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const HOURS = Array.from({ length: 24 }, (_, i) => i);
@@ -165,7 +165,6 @@ const WeeklyPatternEditor = ({ pattern, onChange, epoch, disabled }) => {
   const previewEvents = useMemo(() => {
     if (!pattern?.periods?.length || !epoch) return null;
     try {
-      const { expandWeeklyPatternToEvents, resolveSchedulePattern } = require("../../engine/schedule-pattern.js");
       const resolved = resolveSchedulePattern(pattern);
       const result = expandWeeklyPatternToEvents(resolved.pattern, epoch, 7 * 24 * 60, "minutes");
       return result;
@@ -225,9 +224,9 @@ const WeeklyPatternEditor = ({ pattern, onChange, epoch, disabled }) => {
                   const isSelected = selHas(di, hour);
                   const displayCap = formatCapacity(cap);
                   const bg = isSelected
-                    ? `${C.server}${Math.min(255, 80 + (mode === "multiplier" ? capacityVal * 100 : capacityVal * 20)).toString(16).padStart(2, "0")}`
+                    ? `${C.server}${Math.round(Math.min(255, 80 + (mode === "multiplier" ? capacityVal * 100 : capacityVal * 20))).toString(16).padStart(2, "0")}`
                     : cap != null
-                      ? `${C.green}${Math.min(255, 60 + (mode === "multiplier" ? cap * 100 : cap * 25)).toString(16).padStart(2, "0")}`
+                      ? `${C.green}${Math.round(Math.min(255, 60 + (mode === "multiplier" ? cap * 100 : cap * 25))).toString(16).padStart(2, "0")}`
                       : `${C.border}22`;
                   const borderColor = isSelected ? C.server : cap != null ? C.green : C.border;
                   return (

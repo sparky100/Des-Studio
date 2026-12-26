@@ -693,6 +693,27 @@ describe('compileArrivalRatePeriods', () => {
     expect(compileArrivalRatePeriods(null, epoch, 'minutes')).toEqual({ periods: [], cycleLength: null, warnings: [] });
   });
 
+  test('keeps a fractional rate exact, in the grid, at t=0 and off-window', () => {
+    const pattern = {
+      periods: [
+        { dayOfWeek: 1, start: '00:00', end: '09:00', capacity: '0.5' },
+        { dayOfWeek: 1, start: '09:00', end: '17:00', capacity: 8.9 },
+      ],
+      defaultCapacity: '1.25',
+    };
+    const { periods } = compileArrivalRatePeriods(pattern, epoch, 'minutes');
+    const mean = start => Number(periods.find(p => p.startTime === start).distribution.distParams.mean);
+    expect(mean('0')).toBeCloseTo(60 / 0.5, 10);
+    expect(mean('540')).toBeCloseTo(60 / 8.9, 10);
+    expect(mean('1020')).toBeCloseTo(60 / 1.25, 10);
+  });
+
+  test('a staffing pattern is still read in whole people', () => {
+    const staff = { periods: [{ dayOfWeek: 1, start: '00:00', end: '17:00', capacity: '2.5' }], defaultCapacity: '1.5' };
+    expect(getPatternInitialCapacity(staff, epoch)).toBe(2);
+    expect(expandWeeklyPatternToEvents(staff, epoch, 1440).events.map(e => e.capacity)).toEqual([2, 1]);
+  });
+
   test('cycleLength scales with timeUnit', () => {
     const pattern = { periods: [{ dayOfWeek: 1, start: '09:00', end: '17:00', capacity: '10' }], defaultCapacity: '0' };
     expect(compileArrivalRatePeriods(pattern, epoch, 'hours').cycleLength).toBe(168); // one week in hours
