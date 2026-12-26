@@ -3,11 +3,10 @@
 // 20260827130000_editor_write_access.sql) but cannot escalate the row's
 // ownership, visibility or access map (owner-only actions).
 //
-// The owner-only assertions are `it.fails` because the current UPDATE policy
-// permits them through direct REST calls / saveModel's owner_id payload. They
-// throw today; once a policy fixes the gap they will start passing and
-// `it.fails` will fail loudly so the marker gets removed. Tracked in Product
-// Spec §7 ("Editor-role writes") and reported from Sprint 100 Phase 2.
+// The owner-only assertions depend on the guard trigger in
+// 20261226100000_guard_des_models_owner_columns.sql: an editor's changes to
+// owner_id, visibility and access are put back, so they are asserted on the
+// stored row, not on an error. Tracked in Product Spec §7 ("Editor-role writes").
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { supabase } from "../../../src/db/supabase.js";
 import {
@@ -111,7 +110,7 @@ describe("editor collaborator", () => {
     await expect(setVisibility(ownerModel.id, "public", editor.id)).rejects.toThrow(/permission|no longer exists/i);
   });
 
-  it.fails("does not transfer ownership when an editor saves through saveModel", async () => {
+  it("does not transfer ownership when an editor saves through saveModel", async () => {
     await signInClient(supabase, editor);
     const fetched = (await fetchModels(editor.id)).find(m => m.id === escalationModel.id);
     try {
@@ -124,17 +123,45 @@ describe("editor collaborator", () => {
     }
   });
 
-  it.fails("cannot change visibility or access through a direct table update", async () => {
+  it("cannot change owner, visibility or access through a direct table update", async () => {
     const direct = makeClient(TEST_ANON_KEY);
     await signInClient(direct, editor);
     try {
-      const update = await direct
+      await direct
         .from("des_models")
-        .update({ visibility: "public", access: { [editor.id]: "editor", [owner.id]: "owner" } })
+        .update({
+          owner_id: editor.id,
+          description: "editor content edit still allowed",
+          visibility: "public",
+          access: { [editor.id]: "editor", [owner.id]: "owner" },
+        })
+        .eq("id", escalationModel.id);
+      const row = await service
+        .from("des_models")
+        .select("owner_id, visibility, access, description")
         .eq("id", escalationModel.id)
-        .select("id, visibility, access");
-      expect(update.error).toBeTruthy();
-      expect(update.data || []).toHaveLength(0);
+        .single();
+      expect(row.data.owner_id).toBe(owner.id);
+      expect(row.data.visibility).toBe("private");
+      expect(row.data.access).toEqual({ [editor.id]: "editor" });
+      expect(row.data.description).toBe("editor content edit still allowed");
+    } finally {
+      await service
+        .from("des_models")
+        .update({ owner_id: owner.id, visibility: "private", access: { [editor.id]: "editor" } })
+        .eq("id", escalationModel.id);
+    }
+  });
+
+  it("lets the owner still change visibility and access", async () => {
+    await owner.client
+      .from("des_models")
+      .update({ visibility: "public", access: { [editor.id]: "viewer" } })
+      .eq("id", escalationModel.id);
+    const row = await service.from("des_models").select("visibility, access").eq("id", escalationModel.id).single();
+    try {
+      expect(row.data.visibility).toBe("public");
+      expect(row.data.access).toEqual({ [editor.id]: "viewer" });
     } finally {
       await service
         .from("des_models")

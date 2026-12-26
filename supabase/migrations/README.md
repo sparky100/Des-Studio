@@ -82,3 +82,7 @@ from the baseline.
   nothing:
   `select vault.create_secret('https://<project-ref>.supabase.co', 'project_url');`
   No shared secret is needed: the edge function checks the user itself.
+- `20261226100000_guard_des_models_owner_columns.sql` stops editor
+  collaborators changing a model's `owner_id`, `visibility` or `access`
+  (the trigger restores the old values). It sorts after
+  `20261226090000_weekly_patterns.sql` (PR #661); the two are independent.
