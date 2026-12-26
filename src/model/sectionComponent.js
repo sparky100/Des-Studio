@@ -161,6 +161,26 @@ function sameNameIn(model, l) {
   return e ? { id: e.id, name: e.name } : null;
 }
 
+// Members that can be shared rather than duplicated: a queue or entity type the model already has
+// under the same name (typically because a neighbouring section brought a copy of it as a handoff).
+const SHAREABLE = ["queues", "entityTypes"];
+const memberKey = (field, name) => `member:${field}:${name}`;
+const sameBody = (a, b) => JSON.stringify({ ...a, id: 0 }) === JSON.stringify({ ...b, id: 0 });
+
+/** Section members the model already has by name: [{ field, name, identical, owned }]. `owned` means an existing section holds it. */
+export function memberClashes(model, component) {
+  const out = [];
+  const owned = new Set(arr(model.sections).flatMap(s => s.memberIds || []));
+  for (const field of SHAREABLE) {
+    for (const e of arr(component.elements?.[field])) {
+      const have = arr(model[field]).find(x => x.name === e.name);
+      if (have) out.push({ field, name: e.name, identical: sameBody(have, e), owned: owned.has(have.id) });
+    }
+  }
+  return out;
+}
+export { memberKey };
+
 /** Default choice for each outside connection: use what the model already has, else bring a copy. */
 export function defaultLinkChoices(model, component) {
   const out = {};
@@ -168,6 +188,9 @@ export function defaultLinkChoices(model, component) {
     const hit = sameNameIn(model, l);
     out[linkKey(l)] = hit ? { use: "existing", name: hit.name, id: hit.id } : (l.kind === "event" ? { use: "none" } : { use: "copy" });
   }
+  // Same name and definition as a loose one the model has (a neighbouring section's handoff copy): share it.
+  // One that another section owns, or a different definition: keep both, so adding a section twice still works.
+  for (const c of memberClashes(model, component)) out[memberKey(c.field, c.name)] = { use: c.identical && !c.owned ? "existing" : "rename" };
   return out;
 }
 
@@ -232,10 +255,20 @@ export function addSectionComponent(model, component, choices = defaultLinkChoic
     }
   }
 
-  // 2. The section's own elements.
+  // 2. The section's own elements. A queue or entity type the model already has can be shared instead.
   const members = {};
+  let shared = 0;
+  const adopted = [];          // loose elements the model already had, which this section now owns
   for (const [f] of MEMBER_KINDS) {
     members[f] = clone(arr(component.elements[f]));
+    if (SHAREABLE.includes(f)) {
+      members[f] = members[f].filter(e => {
+        const have = arr(model[f]).find(x => x.name === e.name);
+        if (!have || choices[memberKey(f, e.name)]?.use !== "existing") return true;
+        nameMap.set(e.name, have.name); idMap.set(e.id, have.id); adopted.push(have.id); shared++;
+        return false;
+      });
+    }
     for (const e of members[f]) {
       const newName = uniqueName(e.name);
       nameMap.set(e.name, newName);
@@ -277,7 +310,8 @@ export function addSectionComponent(model, component, choices = defaultLinkChoic
   const secIds = new Set(sections.map(s => s.id));
   let secId = `sec_${slug(secName).replace(/-/g, "_")}`;
   for (let n = 2; secIds.has(secId); n++) secId = `sec_${slug(secName).replace(/-/g, "_")}_${n}`;
-  const memberIds = MEMBER_KINDS.flatMap(([f]) => members[f].map(e => idMap.get(e.id)));
+  const memberIds = [...MEMBER_KINDS.flatMap(([f]) => members[f].map(e => idMap.get(e.id))), ...adopted];
+  added.sharedWithModel = shared;
   patch.sections = [...sections, { id: secId, name: secName, color: component.color || "#888888", description: component.description || "", memberIds }];
   if (secName !== component.name) renamed.push({ from: component.name, to: secName });
 
