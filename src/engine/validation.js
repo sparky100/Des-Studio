@@ -1682,13 +1682,23 @@ export function validateModel(model) {
       if (!checkSchedulePatternShape(pat, `Entity class '${et.name}'`, 'entities', { entityTypeIds: [et.id] })) return;
       // V52: capacity must be integer ≥ 0 (capacity-specific, not part of the
       // shape shared with the arrival-rate SchedulePattern distribution).
+      // Multiplier mode holds fractions of baseCapacity instead (V58/V59).
+      const wholeOrFraction = (/** @type {any} */ value) =>
+        value == null || value === '' ? NaN : pat.mode === 'multiplier' ? parseInt(value, 10) : Number(value);
       pat.periods.forEach((/** @type {any} */ period, /** @type {any} */ pi) => {
-        const cap = parseInt(period.capacity, 10);
+        const cap = wholeOrFraction(period.capacity);
         if (!Number.isInteger(cap) || cap < 0) {
           err('V52', `Entity class '${et.name}' period ${pi + 1} capacity must be integer ≥ 0, got '${period.capacity}'.`, 'entities',
             { entityTypeIds: [et.id] });
         }
       });
+      if (pat.defaultCapacity != null && pat.defaultCapacity !== '') {
+        const defaultCap = wholeOrFraction(pat.defaultCapacity);
+        if (!Number.isInteger(defaultCap) || defaultCap < 0) {
+          err('V52', `Entity class '${et.name}' default off-shift capacity must be integer ≥ 0, got '${pat.defaultCapacity}'.`, 'entities',
+            { entityTypeIds: [et.id] });
+        }
+      }
       // Exception-period overrides (capacity-specific — not shared, since the
       // arrival-rate SchedulePattern distribution ignores exceptions entirely).
       if (Array.isArray(pat.exceptions)) {
@@ -1702,9 +1712,9 @@ export function validateModel(model) {
                   { entityTypeIds: [et.id] });
                 return;
               }
-              const eCap = parseInt(ep.capacity, 10);
+              const eCap = wholeOrFraction(ep.capacity);
               if (!Number.isInteger(eCap) || eCap < 0) {
-                err('V52', `Entity class '${et.name}' exception ${ei + 1} period ${epi + 1}: capacity must be ≥ 0.`, 'entities',
+                err('V52', `Entity class '${et.name}' exception ${ei + 1} period ${epi + 1}: capacity must be integer ≥ 0, got '${ep.capacity}'.`, 'entities',
                   { entityTypeIds: [et.id] });
               }
             });
@@ -1712,7 +1722,7 @@ export function validateModel(model) {
         });
       }
       // V56: initial capacity is 0 warning
-      const initialCap = getPatternInitialCapacity(pat, model.epoch, model.timeUnit || 'minutes');
+      const initialCap = getPatternInitialCapacity(pat, model.epoch, model.timeUnit || 'minutes', false);
       if (initialCap === 0) {
         warn('V56', `Entity class '${et.name}' has a schedule pattern with initial capacity 0 — no servers exist at simulation time 0 (the epoch falls outside every period). This is expected if the schedule intentionally starts closed (e.g. before opening hours); arrivals during this time will simply queue until the first period begins. If unintended, check that 'dayOfWeek'/'start'/'end' align with the model's epoch.`, 'entities',
           { entityTypeIds: [et.id] });

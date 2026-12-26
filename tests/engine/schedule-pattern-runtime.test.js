@@ -202,3 +202,30 @@ describe('SchedulePattern arrival distribution — buildEngine() end-to-end', ()
     expect(r1.snap.entities.length).toBe(r2.snap.entities.length);
   });
 });
+
+describe('weekly arrival rates keep their decimals in a run', () => {
+  // The same rate all week, counted over 10 weeks (1,680 hours).
+  const arrivals = rate => {
+    const model = {
+      epoch: '2026-06-01', timeUnit: 'minutes',
+      entityTypes: [{ id: 'c', name: 'Customer', role: 'customer', attrDefs: [] }],
+      queues: [{ id: 'q', name: 'Line', discipline: 'FIFO' }], stateVariables: [],
+      bEvents: [
+        { id: 'a', name: 'Arrive', scheduledTime: '0', effect: 'ARRIVE(Customer, Line)',
+          schedules: [{ eventId: 'a', dist: 'SchedulePattern', distParams: { schedulePattern: {
+            type: 'weekly', mode: 'absolute', defaultCapacity: rate,
+            periods: [1, 2, 3, 4, 5, 6, 7].map(dayOfWeek => ({ dayOfWeek, start: '08:00', end: '20:00', capacity: rate })),
+          } } }] },
+        { id: 'd', name: 'Done', scheduledTime: '999999', effect: 'COMPLETE()', schedules: [] },
+      ],
+      cEvents: [{ id: 'l', name: 'Leave', priority: 1, condition: 'queue(Line).length > 0', effect: 'DELAY(Line)',
+        cSchedules: [{ eventId: 'd', dist: 'Fixed', distParams: { value: '0' }, useEntityCtx: true }] }],
+    };
+    return buildEngine(model, 7, 0, 1680 * 60, null, 200000).runAll().summary.total;
+  };
+
+  test.each([8.9, 0.5])('%s an hour', rate => {
+    const expected = rate * 1680;
+    expect(Math.abs(arrivals(rate) - expected)).toBeLessThan(4 * Math.sqrt(expected));
+  });
+});

@@ -1746,6 +1746,16 @@ describe("V5 — EntityAttr skips dist validation", () => {
       expect(errors).toContainEqual(expect.objectContaining({ code: "V52" }));
     });
 
+    it("V52: rejects part of a person instead of quietly dropping it", () => {
+      const v52 = schedulePattern => validateModel(baseModel({ schedulePattern: { type: "weekly", ...schedulePattern } })).errors.filter(e => e.code === "V52");
+      const period = { dayOfWeek: 1, start: "09:00", end: "17:00", capacity: 2 };
+      expect(v52({ periods: [{ ...period, capacity: 2.5 }] })).toHaveLength(1);
+      expect(v52({ periods: [period], defaultCapacity: "0.5" })).toHaveLength(1);
+      expect(v52({ periods: [period], exceptions: [{ date: "2026-06-08", periods: [{ start: "09:00", end: "12:00", capacity: 1.5 }] }] })).toHaveLength(1);
+      expect(v52({ periods: [period], defaultCapacity: "1" })).toHaveLength(0);
+      expect(v52({ mode: "multiplier", baseCapacity: 4, periods: [{ ...period, capacity: 0.5 }], defaultCapacity: 0.25 })).toHaveLength(0);
+    });
+
     it("V52: accepts zero capacity", () => {
       const { errors } = validateModel(baseModel({
         schedulePattern: { type: "weekly", periods: [{ dayOfWeek: 1, start: "09:00", end: "17:00", capacity: 0 }] },

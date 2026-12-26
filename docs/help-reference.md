@@ -318,7 +318,7 @@ Parameter values must be strings (e.g., "5" not 5).
 | Distribution | Parameters | Constraints | Typical Use |
 |-------------|------------|-------------|-------------|
 | Piecewise | `{ periods: [{ startTime, dist, distParams }, ...], cycleLength? }` | First period at time 0; sorted ascending. Optional `cycleLength` wraps the clock so the periods repeat (e.g. 10080 = one week); it must be positive (V71) and every startTime must be below it (V72) | Arrival rates changing at breakpoints; a repeating daily or weekly pattern. Use Exponential periods for arrivals, so the rate changes exactly at each breakpoint |
-| SchedulePattern | `{ schedulePattern: { type: "weekly", mode: "absolute", periods: [{ dayOfWeek, start, end, capacity }], defaultCapacity } }` | Requires the model epoch; each period's `capacity` is read as **arrivals per hour** (a number ≥ 0, V73; 0 means closed, V74 warning); multiplier mode is not supported for arrivals (V75); date exceptions are ignored | Arrival rates drawn on the same weekly grid used for staff schedules |
+| SchedulePattern | `{ schedulePattern: { type: "weekly", mode: "absolute", periods: [{ dayOfWeek, start, end, capacity }], defaultCapacity } }` | Requires the model epoch; each period's `capacity` is read as **arrivals per hour** (a number ≥ 0, decimals such as 8.9 or 0.5 allowed, V73; 0 means closed, V74 warning); multiplier mode is not supported for arrivals (V75); date exceptions are ignored | Arrival rates drawn on the same weekly grid used for staff schedules |
 | Schedule | `{ times: [N, N, ...] }` or `{ rows: [{ time, attrs }, ...] }` | Times ascending; exhausts and stops | Planned arrivals from timetable or CSV import |
 
 ### From-Data Distributions
@@ -696,7 +696,7 @@ Per-skill utilisation stats, aggregated correctly across multi-replication batch
 | V47 | DELAY references an unknown queue, or its completion Bound event has only an ARRIVE effect (entity left stuck "serving" forever) | Correct the queue name; add COMPLETE(), RELEASE(), or routing to the completion Bound event |
 | V50 | Weekly schedule pattern requires a startOfWeek epoch | Set a `startOfWeek` epoch in Time & Schedules (only the day-of-week matters) |
 | V51 | Weekly schedule pattern has unscheduled hours with no active shift | Fill every 1-hour cell with a capacity ≥ 0, or add a shift schedule row covering the gap |
-| V52 | Set/Capacity schedule reference targets a non-schedule resource | Ensure the referenced entity type is a server with a schedule pattern |
+| V52 | A weekly staffing pattern has a capacity that is not a whole number ≥ 0 | Enter whole people; use multiplier mode for a share of the base capacity |
 | V53 | Schedule pattern capacity exceeds shift capacity at [time] | Reduce grid capacity or increase shift capacity for the overlapping time window |
 | V54 | Shift schedule rows overlap and are not merged | Use the **Merge overlapping shifts** button in the shift schedule editor |
 | V55 | Per-shift utilisation chart is empty | Ensure at least one schedule-pattern cell has capacity > 0 and the run is long enough |
