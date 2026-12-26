@@ -72,7 +72,7 @@ export function WeeklyQuickEntry({ periods, onPeriods, disabled, kind, onApplyPa
             <span style={label}>Start from</span>
             <select aria-label="Starting pattern" value={libId} onChange={e => setLibId(e.target.value)} style={{ ...sel, maxWidth: "100%" }}>
               <option value="">Choose a ready-made pattern</option>
-              <optgroup label="Ready-made">{readyMade.map(e => <option key={e.id} value={e.id}>{e.name}</option>)}</optgroup>
+              <optgroup label="Generic shapes">{readyMade.map(e => <option key={e.id} value={e.id}>{e.name}</option>)}</optgroup>
               {mine.length > 0 && <optgroup label="Yours">{mine.map(e => <option key={e.id} value={e.id}>{e.name}</option>)}</optgroup>}
             </select>
             <span style={label}>times</span>

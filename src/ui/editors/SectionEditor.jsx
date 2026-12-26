@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Btn, CommitInput, SH, InfoBox, Empty } from "../shared/components.jsx";
 import { useTheme } from "../shared/ThemeContext.jsx";
 import { SECTION_COLORS } from "../shared/tokens.js";
@@ -52,14 +52,6 @@ const SectionEditor = ({ sections = [], queues = [], entityTypes = [], bEvents =
   const [expandedIds, setExpandedIds] = useState(new Set());
   const [incoming, setIncoming] = useState(null);   // a saved section waiting to be reviewed
   const [note, setNote] = useState("");
-  const [library, setLibrary] = useState([]);       // ready-made sections, loaded when this page can add them
-  useEffect(() => {
-    if (!onInsertComponent) return undefined;
-    let live = true;
-    Promise.all([import("../../library/sectionComponents.js"), import("../../library/patternSections.js")])
-      .then(([a, b]) => { if (live) setLibrary([...a.SECTION_LIBRARY, ...b.PATTERN_SECTION_LIBRARY]); }).catch(() => {});
-    return () => { live = false; };
-  }, [onInsertComponent]);
 
   const saveAsComponent = (sectionId) => {
     try { const c = extractSectionComponent(model, sectionId); downloadJsonFile(c, componentFileName(c)); setNote(`Saved "${c.name}" as a file. Use "Add from a saved section" in any model to bring it in.`); }
@@ -119,15 +111,6 @@ const SectionEditor = ({ sections = [], queues = [], entityTypes = [], bEvents =
           </div>
         </div>
         <div style={{ display: "flex", gap: 8 }}>
-          {onInsertComponent && model && library.length > 0 && (
-            <select aria-label="Ready-made sections" value="" onChange={e => { const hit = library.find(x => x.id === e.target.value); if (hit) { setNote(""); setIncoming(hit.component); } }}
-              style={{ background: "transparent", border: `1px solid ${C.border}`, borderRadius: 6, padding: "6px 8px", fontSize: 12, color: C.text, fontFamily: FONT }}>
-              <option value="">Ready-made sections…</option>
-              {[...new Set(library.map(x => x.group))].map(g => (
-                <optgroup key={g} label={g}>{library.filter(x => x.group === g).map(x => <option key={x.id} value={x.id}>{x.component.name}</option>)}</optgroup>
-              ))}
-            </select>
-          )}
           {onInsertComponent && model && (
             <label style={{ display: "inline-flex" }}>
               <input type="file" accept=".json,application/json" aria-label="Add from a saved section" style={{ display: "none" }}

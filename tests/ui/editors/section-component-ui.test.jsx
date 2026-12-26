@@ -85,33 +85,35 @@ describe('adding a saved section', () => {
   });
 });
 
-describe('ready-made sections', () => {
-  it('lists the A&E sections, shows source and assumptions, and adds one to an empty model', async () => {
-    const model = { name: 'New', entityTypes: [], queues: [], bEvents: [], cEvents: [], sections: [], stateVariables: [], containerTypes: [] };
-    const onInsert = mount(model);
-    const picker = await screen.findByLabelText('Ready-made sections');
-    expect(screen.getByRole('option', { name: 'Majors' })).toBeInTheDocument();
-    fireEvent.change(picker, { target: { value: 'ae-qeuh-majors' } });
+describe('a saved section that carries its source and assumptions', () => {
+  it('shows them in the review before anything is added', async () => {
+    const model = ae();
+    mount(model);
+    upload(fileOf({ ...extractSectionComponent(model, 'sec_majors'), source: 'Example review of the department', assumptions: 'Staffing is a guess' }));
     const dialog = await screen.findByRole('dialog', { name: 'Add a saved section' });
-    expect(dialog).toHaveTextContent(/Healthcare Improvement Scotland review/);
+    expect(dialog).toHaveTextContent(/Example review of the department/);
     expect(dialog).toHaveTextContent(/Assumed, not validated/);
-    fireEvent.click(screen.getByText('Add section'));
-    expect(onInsert.mock.calls[0][0].sections[0].name).toBe('Majors');
+    expect(dialog).toHaveTextContent(/Staffing is a guess/);
   });
 
   it('offers to share a queue the model already has, instead of duplicating it', async () => {
-    const { SECTION_LIBRARY } = await import('../../../src/library/sectionComponents.js');
-    const model = { name: 'New', entityTypes: [], queues: [], bEvents: [], cEvents: [], sections: [], stateVariables: [], containerTypes: [] };
-    const front = SECTION_LIBRARY.find(e => e.id === 'ae-qeuh-front-door').component;
-    // the front door brings a copy of "Majors Queue" as a handoff; adding the Majors section next should share it
+    const source = ae();
+    const triage = extractSectionComponent(source, 'sec_triage');
+    const empty = { name: 'New', entityTypes: [], queues: [], bEvents: [], cEvents: [], sections: [], stateVariables: [], containerTypes: [] };
+    // adding triage first leaves a loose handoff copy of the queue the next section owns
     const { addSectionComponent } = await import('../../../src/model/sectionComponent.js');
-    const first = { ...model, ...addSectionComponent(model, front).patch };
+    const first = { ...empty, ...addSectionComponent(empty, triage).patch };
     const onInsert = mount(first);
-    fireEvent.change(await screen.findByLabelText('Ready-made sections'), { target: { value: 'ae-qeuh-majors' } });
+    upload(fileOf(extractSectionComponent(source, 'sec_majors')));
     await screen.findByText('Already in this model');
     expect(screen.getByLabelText('How to handle Majors Queue already in the model')).toHaveValue('existing');
     fireEvent.click(screen.getByText('Add section'));
     const patch = onInsert.mock.calls[0][0];
-    expect(patch.queues.filter(q => q.name.startsWith('Majors Queue'))).toHaveLength(1);
+    expect((patch.queues ?? first.queues).filter(q => q.name.startsWith('Majors Queue'))).toHaveLength(1);
+  });
+
+  it('has no ready-made list on the Sections page', () => {
+    mount(ae());
+    expect(screen.queryByLabelText('Ready-made sections')).toBeNull();
   });
 });

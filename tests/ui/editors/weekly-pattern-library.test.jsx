@@ -8,13 +8,16 @@ import { DistPicker } from '../../../src/ui/shared/components.jsx';
 const find = (id) => WEEKLY_PATTERN_LIBRARY.find(e => e.id === id);
 
 describe('shipped weekly pattern library', () => {
-  it('has the A&E arrivals and five staffing groups, each with source and assumptions', () => {
-    expect(WEEKLY_PATTERN_LIBRARY.filter(e => e.kind === 'arrivals')).toHaveLength(1);
-    expect(WEEKLY_PATTERN_LIBRARY.filter(e => e.kind === 'staff')).toHaveLength(5);
+  it('has four generic arrivals shapes and four generic staffing shapes, none tied to a real place', () => {
+    expect(WEEKLY_PATTERN_LIBRARY.filter(e => e.kind === 'arrivals')).toHaveLength(4);
+    expect(WEEKLY_PATTERN_LIBRARY.filter(e => e.kind === 'staff')).toHaveLength(4);
+    const ids = WEEKLY_PATTERN_LIBRARY.map(e => e.id);
+    expect(new Set(ids).size).toBe(ids.length);
     for (const e of WEEKLY_PATTERN_LIBRARY) {
-      expect(e.source).toBeTruthy();
-      expect(e.assumptions).toBeTruthy();
+      expect(e.source).toBe('');
+      expect(e.assumptions).toMatch(/Placeholder numbers?/);
       expect(e.periods.length).toBeGreaterThan(0);
+      expect(JSON.stringify(e)).not.toMatch(/A&E|QEUH|Glasgow|hospital|Scotland|triage/i);
     }
   });
 
@@ -38,18 +41,18 @@ describe('shipped weekly pattern library', () => {
   });
 
   it('scales staff to whole people and arrivals to two decimals', () => {
-    const staff = scalePattern(find('ae-staff-doctor'), 1.5, true);
+    const staff = scalePattern(find('staff-three-shift'), 1.5, true);
     expect(staff.periods.every(p => Number.isInteger(p.capacity))).toBe(true);
-    const arr = scalePattern(find('ae-arrivals-qeuh'), 1.1, false);
+    const arr = scalePattern(find('arrivals-busy-days'), 1.1, false);
     expect(arr.periods.some(p => !Number.isInteger(p.capacity))).toBe(true);
-    expect(scalePattern(find('ae-arrivals-qeuh'), 'x', false).periods).toEqual(scalePattern(find('ae-arrivals-qeuh'), 1, false).periods);
+    expect(scalePattern(find('arrivals-busy-days'), 'x', false).periods).toEqual(scalePattern(find('arrivals-busy-days'), 1, false).periods);
   });
 
-  it('staffing editor: shows source and assumptions, then replaces the grid', () => {
+  it('staffing editor: shows the assumptions, then replaces the grid', () => {
     const onChange = vi.fn();
     render(<WeeklyPatternEditor pattern={{ type: 'weekly', mode: 'multiplier', baseCapacity: 6, defaultCapacity: 0, periods: [], exceptions: [] }} onChange={onChange} />);
-    fireEvent.change(screen.getByLabelText('Starting pattern'), { target: { value: 'ae-staff-doctor' } });
-    expect(screen.getByText(/Every number and shift time is an assumption/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Starting pattern'), { target: { value: 'staff-three-shift' } });
+    expect(screen.getByText(/Placeholder numbers: 4 people on the early shift/)).toBeInTheDocument();
     fireEvent.click(screen.getByText('Use pattern'));
     const out = onChange.mock.calls.at(-1)[0];
     expect(out.mode).toBe('absolute');
@@ -57,15 +60,16 @@ describe('shipped weekly pattern library', () => {
     expect(out.periods.length).toBeGreaterThan(20);
   });
 
-  it('arrivals editor: applies the A&E arrivals scaled by 1.2', () => {
+  it('arrivals editor: applies the busy-daytime arrivals scaled by 1.2', () => {
     const onChange = vi.fn();
     render(<DistPicker value={{ dist: 'SchedulePattern', distParams: { schedulePattern: { type: 'weekly', mode: 'absolute', defaultCapacity: 0, periods: [] } } }} onChange={onChange} epoch="2026-01-05T00:00:00" />);
     expect(screen.queryByRole('option', { name: /doctors/i })).toBeNull();
-    fireEvent.change(screen.getByLabelText('Starting pattern'), { target: { value: 'ae-arrivals-qeuh' } });
+    fireEvent.change(screen.getByLabelText('Starting pattern'), { target: { value: 'arrivals-busy-days' } });
     fireEvent.change(screen.getByLabelText('Scale pattern by'), { target: { value: '1.2' } });
     fireEvent.click(screen.getByText('Use pattern'));
     const sp = onChange.mock.calls.at(-1)[0].distParams.schedulePattern;
-    expect(sp.periods[0].capacity).toBe(9.6);
+    expect(sp.periods[0].capacity).toBe(14.4);
+    expect(sp.defaultCapacity).toBe(3.6);
   });
 });
 
