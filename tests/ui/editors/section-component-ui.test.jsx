@@ -84,3 +84,34 @@ describe('adding a saved section', () => {
     expect(screen.queryByLabelText('Add from a saved section')).toBeNull();
   });
 });
+
+describe('ready-made sections', () => {
+  it('lists the A&E sections, shows source and assumptions, and adds one to an empty model', async () => {
+    const model = { name: 'New', entityTypes: [], queues: [], bEvents: [], cEvents: [], sections: [], stateVariables: [], containerTypes: [] };
+    const onInsert = mount(model);
+    const picker = await screen.findByLabelText('Ready-made sections');
+    expect(screen.getByRole('option', { name: 'Majors' })).toBeInTheDocument();
+    fireEvent.change(picker, { target: { value: 'ae-qeuh-majors' } });
+    const dialog = await screen.findByRole('dialog', { name: 'Add a saved section' });
+    expect(dialog).toHaveTextContent(/Healthcare Improvement Scotland review/);
+    expect(dialog).toHaveTextContent(/Assumed, not validated/);
+    fireEvent.click(screen.getByText('Add section'));
+    expect(onInsert.mock.calls[0][0].sections[0].name).toBe('Majors');
+  });
+
+  it('offers to share a queue the model already has, instead of duplicating it', async () => {
+    const { SECTION_LIBRARY } = await import('../../../src/library/sectionComponents.js');
+    const model = { name: 'New', entityTypes: [], queues: [], bEvents: [], cEvents: [], sections: [], stateVariables: [], containerTypes: [] };
+    const front = SECTION_LIBRARY.find(e => e.id === 'ae-qeuh-front-door').component;
+    // the front door brings a copy of "Majors Queue" as a handoff; adding the Majors section next should share it
+    const { addSectionComponent } = await import('../../../src/model/sectionComponent.js');
+    const first = { ...model, ...addSectionComponent(model, front).patch };
+    const onInsert = mount(first);
+    fireEvent.change(await screen.findByLabelText('Ready-made sections'), { target: { value: 'ae-qeuh-majors' } });
+    await screen.findByText('Already in this model');
+    expect(screen.getByLabelText('How to handle Majors Queue already in the model')).toHaveValue('existing');
+    fireEvent.click(screen.getByText('Add section'));
+    const patch = onInsert.mock.calls[0][0];
+    expect(patch.queues.filter(q => q.name.startsWith('Majors Queue'))).toHaveLength(1);
+  });
+});

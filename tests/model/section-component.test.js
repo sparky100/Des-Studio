@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { addSectionComponent, componentFileName, defaultLinkChoices, extractSectionComponent, linkKey, readSectionComponent } from '../../src/model/sectionComponent.js';
+import { addSectionComponent, componentFileName, memberClashes, defaultLinkChoices, extractSectionComponent, linkKey, readSectionComponent } from '../../src/model/sectionComponent.js';
 import { validateModel } from '../../src/engine/validation.js';
 
 const raw = JSON.parse(readFileSync(new URL('../../examples/glasgow-qeuh-ae.json', import.meta.url), 'utf8'));
@@ -107,7 +107,7 @@ describe('addSectionComponent', () => {
 
   it('does not let a short renamed name rewrite inside a longer one', () => {
     const m = blank();
-    m.entityTypes = [{ id: 'x', name: 'Patient', role: 'customer', count: 0, attrDefs: [] }];
+    m.entityTypes = [{ id: 'x', name: 'Patient', role: 'customer', count: 5, attrDefs: [] }];   // a different Patient, so both are kept
     const c = { format: 'flow-section-component', version: 1, name: 'S', elements: {
       entityTypes: [{ id: 'et_p', name: 'Patient', role: 'customer', count: 0, attrDefs: [] }],
       bEvents: [{ id: 'b_a', name: 'Patient Arrival', scheduledTime: '0', effect: ['ARRIVE(Patient, Q)'], schedules: [] }],
@@ -117,6 +117,20 @@ describe('addSectionComponent', () => {
     const arrival = patch.bEvents[0];
     expect(arrival.name).toBe('Patient Arrival');
     expect(arrival.effect[0]).toBe('ARRIVE(Patient 2, Q)');
+  });
+
+  it('shares a loose identical queue (a neighbour\'s handoff copy) but keeps both when a section owns it', () => {
+    const m = blank();
+    const first = { ...m, ...addSectionComponent(m, extractSectionComponent(ae(), 'sec_triage')).patch };   // brings a loose "Majors Queue" copy
+    const loose = addSectionComponent(first, comp());
+    expect(loose.report.added.sharedWithModel).toBeGreaterThanOrEqual(1);
+    const second = { ...first, ...loose.patch };
+    expect(second.queues.filter(q => q.name.startsWith('Majors Queue'))).toHaveLength(1);
+    // the shared queue now belongs to the new section, so it is not left outside every section
+    expect(second.sections.at(-1).memberIds).toContain(second.queues.find(q => q.name === 'Majors Queue').id);
+    const again = addSectionComponent(second, comp());            // now a section owns it: a real second unit
+    expect({ ...second, ...again.patch }.queues.filter(q => q.name.startsWith('Majors Queue'))).toHaveLength(2);
+    expect(memberClashes(second, comp()).find(c => c.name === 'Majors Queue').owned).toBe(true);
   });
 
   it('can point an outside connection at a differently named element', () => {

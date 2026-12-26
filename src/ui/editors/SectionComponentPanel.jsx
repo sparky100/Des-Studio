@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Btn, InfoBox } from "../shared/components.jsx";
 import { useTheme } from "../shared/ThemeContext.jsx";
-import { addSectionComponent, defaultLinkChoices, linkKey } from "../../model/sectionComponent.js";
+import { addSectionComponent, defaultLinkChoices, linkKey, memberClashes, memberKey } from "../../model/sectionComponent.js";
 
 const FIELD = { queue: "queues", entityType: "entityTypes", stateVariable: "stateVariables", containerType: "containerTypes" };
 const KIND_LABEL = { queue: "Queue", entityType: "Entity type", stateVariable: "State variable", containerType: "Container type", event: "Event" };
@@ -19,6 +19,7 @@ export function SectionComponentPanel({ model, component, onAdd, onCancel }) {
     .map(([f, w]) => [(component.elements[f] || []).length, w]).filter(([n]) => n)
     .map(([n, w]) => `${n} ${w}${n === 1 ? "" : "s"}`).join(", ");
 
+  const clashes = useMemo(() => memberClashes(model, component), [model, component]);
   const setChoice = (l, value) => setChoices(prev => ({ ...prev, [linkKey(l)]: value }));
   const optionsFor = (l) => (l.kind === "event"
     ? [...(model.bEvents || []), ...(model.cEvents || [])].map(e => ({ value: `existing:${e.id}`, label: `Continue in ${e.name}` }))
@@ -35,6 +36,12 @@ export function SectionComponentPanel({ model, component, onAdd, onCancel }) {
     <div role="dialog" aria-label="Add a saved section" style={{ background: C.panel, border: `1px solid ${C.border}`, borderRadius: 8, padding: 14, display: "flex", flexDirection: "column", gap: 10 }}>
       <div style={{ fontSize: 14, fontWeight: 700, color: C.text, fontFamily: FONT }}>Add the saved section "{component.name}"</div>
       {component.description && <div style={txt}>{component.description}</div>}
+      {(component.source || component.assumptions) && (
+        <div style={txt}>
+          {component.source && <><strong>Source:</strong> {component.source} </>}
+          {component.assumptions && <><strong>Assumed, not validated:</strong> {component.assumptions}</>}
+        </div>
+      )}
       <div style={txt}>Comes with: {counts}.{component.sourceModel ? ` Saved from "${component.sourceModel}".` : ""} It is copied into this model, so changing it later never changes the model it came from, and nothing in this model is altered by adding it.</div>
 
       {(component.links || []).length > 0 && (
@@ -52,6 +59,21 @@ export function SectionComponentPanel({ model, component, onAdd, onCancel }) {
         </div>
       )}
 
+      {clashes.length > 0 && (
+        <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+          <span style={{ ...txt, fontWeight: 700 }}>Already in this model</span>
+          {clashes.map(c => (
+            <div key={memberKey(c.field, c.name)} style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+              <span style={{ ...txt, minWidth: 190 }}><strong style={{ color: C.text }}>{c.name}</strong> {c.identical ? "(same definition)" : "(a different definition)"}{c.owned ? ", in another section" : ""}</span>
+              <select aria-label={`How to handle ${c.name} already in the model`} value={(choices[memberKey(c.field, c.name)] || {}).use || "rename"}
+                onChange={e => setChoices(prev => ({ ...prev, [memberKey(c.field, c.name)]: { use: e.target.value } }))} style={sel}>
+                <option value="existing">Use the one already here</option>
+                <option value="rename">Add this one as well, renamed</option>
+              </select>
+            </div>
+          ))}
+        </div>
+      )}
       {report.renamed.length > 0 && (
         <div style={txt}><strong>Renamed because the names are already used here:</strong> {report.renamed.map(r => `${r.from} → ${r.to}`).join("; ")}. References inside the section follow the new names.</div>
       )}
