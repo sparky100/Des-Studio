@@ -29,6 +29,16 @@ const UNIT_MS = { seconds: 1000, minutes: 60000, hours: 3600000, days: 86400000 
 // realistic simulation horizon.
 const MAX_WEEKS_CAP = 520;
 
+// Read a pattern cell: a whole headcount, or an exact rate. 0 when it isn't a number.
+/**
+ * @param {number|string|null|undefined} value
+ * @param {boolean} whole
+ */
+function patternValue(value, whole) {
+  const n = whole ? parseInt(String(value), 10) : Number(value);
+  return Number.isFinite(n) ? n : 0;
+}
+
 // Parse HH:MM string to minutes from midnight.
 // Returns NaN for invalid input.
 /** @param {any} str */
@@ -122,6 +132,9 @@ export function summarizePattern(pattern) {
 //
 // Returns: { events: Array<{scheduledTime, serverTypeName, newCapacity}>, warnings: string[] }
 //
+// A pattern value is a headcount for server capacity, so it is read as a whole
+// number; an arrival pattern holds a rate, where 8.9 an hour or 0.5 an hour is
+// meaningful, and callers pass `whole = false` to keep it exact.
 // The caller (buildEngine) wraps each event into the proper FEL event shape and
 // merges with manually-defined shiftSchedule events.
 /**
@@ -129,8 +142,9 @@ export function summarizePattern(pattern) {
  * @param {string|null|undefined} epoch
  * @param {number|null} [maxSimTime]
  * @param {string} [timeUnit]
+ * @param {boolean} [whole]
  */
-export function expandWeeklyPatternToEvents(pattern, epoch, maxSimTime = null, timeUnit = "minutes") {
+export function expandWeeklyPatternToEvents(pattern, epoch, maxSimTime = null, timeUnit = "minutes", whole = true) {
   /** @type {string[]} */
   const warnings = [];
   if (!pattern?.periods?.length) {
@@ -152,7 +166,7 @@ export function expandWeeklyPatternToEvents(pattern, epoch, maxSimTime = null, t
   // Convert to our convention: 0=Mon, 1=Tue, ... 6=Sun
   const startDay = startDayOfWeek === 0 ? 6 : startDayOfWeek - 1;
 
-  const defaultCapacity = pattern.defaultCapacity != null ? Math.max(0, parseInt(String(pattern.defaultCapacity), 10) || 0) : 0;
+  const defaultCapacity = Math.max(0, patternValue(pattern.defaultCapacity, whole));
   const simWeek = MS_PER_WEEK / ms;
   const simDay = MS_PER_DAY / ms;
   const maxTime = (maxSimTime != null && Number.isFinite(maxSimTime)) ? maxSimTime : Infinity;
@@ -167,7 +181,7 @@ export function expandWeeklyPatternToEvents(pattern, epoch, maxSimTime = null, t
       const startTime = periodToSimTime(period.dayOfWeek, period.start, 0, startDay, ms, epochDate.getTime());
       if (startTime == null) continue;
       if (startTime <= maxTime + 1e-9) {
-        rawEvents.push({ time: Math.max(0, startTime), capacity: parseInt(String(period.capacity), 10) || 0 });
+        rawEvents.push({ time: Math.max(0, startTime), capacity: patternValue(period.capacity, whole) });
         const endTime = periodToSimTime(period.dayOfWeek, period.end, 0, startDay, ms, epochDate.getTime());
         if (endTime != null && endTime <= maxTime + 1e-9) {
           rawEvents.push({ time: Math.max(0, endTime), capacity: defaultCapacity });
@@ -186,7 +200,7 @@ export function expandWeeklyPatternToEvents(pattern, epoch, maxSimTime = null, t
       const startTime = periodToSimTime(period.dayOfWeek, period.start, week, startDay, ms, epochDate.getTime());
       if (startTime == null) continue;
       if (startTime <= maxTime + 1e-9) {
-        rawEvents.push({ time: Math.max(0, startTime), capacity: parseInt(String(period.capacity), 10) || 0 });
+        rawEvents.push({ time: Math.max(0, startTime), capacity: patternValue(period.capacity, whole) });
         const endTime = periodToSimTime(period.dayOfWeek, period.end, week, startDay, ms, epochDate.getTime());
         if (endTime != null && endTime <= maxTime + 1e-9) {
           rawEvents.push({ time: Math.max(0, endTime), capacity: defaultCapacity });
@@ -221,7 +235,7 @@ export function expandWeeklyPatternToEvents(pattern, epoch, maxSimTime = null, t
           }
           const epStart = excDayStart + startOff * 60000 / ms;
           const epEnd = excDayStart + endOff * 60000 / ms;
-          const epCap = parseInt(String(ep.capacity), 10) || 0;
+          const epCap = patternValue(ep.capacity, whole);
           if (epStart <= maxTime + 1e-9) {
             rawEvents.push({ time: Math.max(0, epStart), capacity: epCap });
           }
@@ -263,8 +277,9 @@ function mergeConsecutive(events) {
  * @param {SchedulePattern} pattern
  * @param {string|null|undefined} epoch
  * @param {string} [timeUnit]
+ * @param {boolean} [whole] false for a rate, which may be fractional
  */
-export function getPatternInitialCapacity(pattern, epoch, timeUnit = "minutes") {
+export function getPatternInitialCapacity(pattern, epoch, timeUnit = "minutes", whole = true) {
   if (!pattern?.periods?.length) return null;
   if (epoch == null || epoch === "") return null;
   const ms = UNIT_MS[timeUnit] ?? UNIT_MS.minutes;
@@ -279,11 +294,11 @@ export function getPatternInitialCapacity(pattern, epoch, timeUnit = "minutes") 
     if (startTime != null && endTime != null) {
       // Check if t=0 falls within [start, end)
       if (startTime <= 1e-9 && endTime > 1e-9) {
-        return parseInt(String(period.capacity), 10) || 0;
+        return patternValue(period.capacity, whole);
       }
     }
   }
-  return pattern.defaultCapacity != null ? Math.max(0, parseInt(String(pattern.defaultCapacity), 10) || 0) : 0;
+  return Math.max(0, patternValue(pattern.defaultCapacity, whole));
 }
 
 // Resolve a schedule pattern from multiplier mode to absolute capacities.
@@ -432,9 +447,9 @@ export function compileArrivalRatePeriods(pattern, epoch, timeUnit = "minutes") 
   }
   const ms = UNIT_MS[timeUnit] ?? UNIT_MS.minutes;
   const cycleLength = MS_PER_WEEK / ms;
-  const initialRate = getPatternInitialCapacity(pattern, epoch, timeUnit) ?? 0;
+  const initialRate = getPatternInitialCapacity(pattern, epoch, timeUnit, false) ?? 0;
   const { events, warnings: pw } = expandWeeklyPatternToEvents(
-    { ...pattern, exceptions: undefined }, epoch, cycleLength, timeUnit
+    { ...pattern, exceptions: undefined }, epoch, cycleLength, timeUnit, false
   );
   warnings.push(...pw);
   const raw = [{ time: 0, capacity: initialRate }, ...events.filter(ev => ev.time > 1e-9)];

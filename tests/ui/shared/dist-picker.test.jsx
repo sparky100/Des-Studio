@@ -515,6 +515,26 @@ describe('DistPicker — SchedulePattern arrival-rate distribution', () => {
     );
   });
 
+  it('keeps decimals in the entered rate and shades the cell', () => {
+    const handleChange = vi.fn();
+    const pattern = { ...emptyRatePattern, periods: [{ dayOfWeek: 2, start: '09:00', end: '10:00', capacity: 8.9 }] };
+    const { container } = render(
+      <DistPicker value={{ dist: 'SchedulePattern', distParams: { schedulePattern: pattern } }} onChange={handleChange} epoch="2026-06-01" timeUnit="minutes" />
+    );
+    const cells = container.querySelectorAll('table tbody tr')[9].querySelectorAll('td');
+    expect(cells[2]).toHaveTextContent('8.9');
+    expect(cells[2].style.background).not.toBe('');
+    fireEvent.mouseDown(cells[1]);
+    fireEvent.mouseUp(cells[1]);
+    const rate = screen.getByLabelText('Arrivals per hour');
+    fireEvent.change(rate, { target: { value: '0.75' } });
+    expect(rate).toBeValid();
+    fireEvent.click(screen.getByText('Apply'));
+    expect(handleChange.mock.calls[0][0].distParams.schedulePattern.periods).toContainEqual(
+      expect.objectContaining({ dayOfWeek: 1, start: '09:00', end: '10:00', capacity: 0.75 })
+    );
+  });
+
   it('renders existing period rates in the grid', () => {
     const pattern = { type: 'weekly', mode: 'absolute', defaultCapacity: 0,
       periods: [{ dayOfWeek: 1, start: '09:00', end: '12:00', capacity: 120 }] };
