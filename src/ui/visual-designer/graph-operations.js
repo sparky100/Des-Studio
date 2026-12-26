@@ -1,6 +1,8 @@
 import { deriveGraphFromModel, graphLayoutFromDerivedGraph, sectionBlockLayout, VISUAL_NODE_TYPES, NODE_WIDTH, NODE_HEIGHT } from "./graph.js";
 import { extractQueueNamesFromCondition } from "../../model/conditionFormat.js";
 import { renameQueue, renameContainer, renameServerInEvent } from "../../engine/queue-refs.js";
+import { PATTERN_COMPONENTS } from "../../library/patternSections.js";
+import { addSectionComponent, defaultLinkChoices, linkKey } from "../../model/sectionComponent.js";
 import { classifyActivityEffect, effectText, extractReleaseTarget, macroCalls, replaceMacroCall, stripReleaseTarget, withReleaseTarget } from "../../model/macroParser.js";
 
 function clean(value = "") {
@@ -64,78 +66,6 @@ function uniqueName(base, existingNames) {
   return name;
 }
 
-function nextPriority(cEvents = []) {
-  const max = cEvents.reduce((acc, event) => Math.max(acc, Number(event.priority) || 0), 0);
-  return max + 1;
-}
-
-function appendServicePattern(model, {
-  prefix,
-  queueBase,
-  arrivalBase,
-  activityBase,
-  completeBase,
-  customer,
-  server,
-  queuePatch = {},
-  arrivalSchedules = null,
-  completionEffect = "COMPLETE()",
-  serviceDist = { dist: "Fixed", distParams: { value: "1" } },
-}) {
-  const bEvents = [...(model.bEvents || [])];
-  const cEvents = [...(model.cEvents || [])];
-  const queues = [...(model.queues || [])];
-  const allIds = new Set([...bEvents, ...cEvents, ...queues, ...(model.entityTypes || [])].map(item => item.id || item.name));
-  const queueNames = new Set(queues.map(q => clean(q.name).toLowerCase()).filter(Boolean));
-  const bNames = new Set(bEvents.map(e => clean(e.name).toLowerCase()).filter(Boolean));
-  const cNames = new Set(cEvents.map(e => clean(e.name).toLowerCase()).filter(Boolean));
-
-  const queueId = makeId(`${prefix}-queue`, allIds);
-  allIds.add(queueId);
-  const arrivalId = makeId(`${prefix}-arrival`, allIds);
-  allIds.add(arrivalId);
-  const completeId = makeId(`${prefix}-complete`, allIds);
-  allIds.add(completeId);
-  const activityId = makeId(`${prefix}-activity`, allIds);
-
-  const queueName = uniqueName(queueBase, queueNames);
-  const arrivalName = uniqueName(arrivalBase, bNames);
-  const completeName = uniqueName(completeBase, bNames);
-  const activityName = uniqueName(activityBase, cNames);
-
-  queues.push({
-    id: queueId,
-    name: queueName,
-    customerType: customer,
-    discipline: "FIFO",
-    ...queuePatch,
-  });
-  bEvents.push({
-    id: arrivalId,
-    name: arrivalName,
-    scheduledTime: "0",
-    effect: `ARRIVE(${customer}, ${queueName})`,
-    schedules: arrivalSchedules || [{ eventId: arrivalId, dist: "Exponential", distParams: { mean: "5" } }],
-  });
-  bEvents.push({
-    id: completeId,
-    name: completeName,
-    scheduledTime: "9999",
-    effect: completionEffect,
-    schedules: [],
-  });
-  cEvents.push({
-    id: activityId,
-    name: activityName,
-    priority: nextPriority(cEvents),
-    condition: `queue(${queueName}).length > 0 AND idle(${server}).count > 0`,
-    effect: `ASSIGN(${queueName}, ${server})`,
-    cSchedules: [{ eventId: completeId, ...serviceDist, useEntityCtx: true }],
-  });
-
-  return { ...model, bEvents, cEvents, queues };
-}
-
 function addPriorityAttribute(model, customer) {
   const entityTypes = (model.entityTypes || []).map(type => {
     if (type.name !== customer || (type.attrDefs || []).some(attr => attr.name === "priority")) return type;
@@ -169,14 +99,6 @@ function serverNameFromActivity(model, anchorNode) {
   if (anchorNode?.type !== VISUAL_NODE_TYPES.ACTIVITY || !anchorNode.refId) return "";
   const event = (model.cEvents || []).find(item => item.id === anchorNode.refId);
   return String(event?.effect || "").match(/ASSIGN\([^,)]+,\s*([^,)]+)(?:\s*,.*)?\)/i)?.[1]?.trim() || "";
-}
-
-function relayoutModel(model) {
-  const relayoutSeed = {
-    ...model,
-    graph: model.graph ? { ...model.graph, nodes: [] } : undefined,
-  };
-  return updateGraphLayout(relayoutSeed, deriveGraphFromModel(relayoutSeed));
 }
 
 function applyQueuePattern(model, patternId, anchorNode, customer) {
@@ -692,241 +614,82 @@ export function createStarterFlowModel(model) {
   return updateGraphLayout(relayoutSeed, deriveGraphFromModel(relayoutSeed));
 }
 
+// Adds a pattern as a ready-made section (src/library/patternSections.js), the same way
+// "Add from a saved section" does, so names are made unique and nothing already in the
+// model is touched. Only the new nodes are placed: they go below the existing diagram,
+// which keeps every position it had.
+function addPatternSection(model, patternId) {
+  const component = PATTERN_COMPONENTS[patternId];
+  if (!component) return null;
+  const base = withFrozenLayout(model);
+  const choices = patternChoices(base, component);
+  const { patch, report } = addSectionComponent(base, component, choices);
+  if (!patch) return { model, appliedToSelection: false, blockers: report.blockers };
+  return {
+    model: placeNewNodesBelow(base, { ...base, ...patch }),
+    appliedToSelection: false,
+    sectionName: patch.sections[patch.sections.length - 1].name,
+  };
+}
+
+// Each pattern brings its own copy of anything it would otherwise share by name, except the
+// Customer type, which is the model's own if it has one: two patterns must not quietly share
+// a server or a counter.
+function patternChoices(model, component) {
+  const choices = defaultLinkChoices(model, component);
+  for (const link of component.links || []) {
+    if (link.kind !== "entityType") choices[linkKey(link)] = { use: "copy" };
+  }
+  for (const key of Object.keys(choices)) {
+    if (key.startsWith("member:")) choices[key] = { use: "rename" };
+  }
+  return choices;
+}
+
+function withFrozenLayout(model) {
+  const derived = deriveGraphFromModel(model);
+  return (derived.nodes || []).length ? updateGraphLayout(model, derived) : model;
+}
+
+function placeNewNodesBelow(before, after) {
+  const oldNodes = deriveGraphFromModel(before).nodes || [];
+  const derived = deriveGraphFromModel(after);
+  if (!oldNodes.length) return updateGraphLayout(after, derived);
+  const oldIds = new Set(oldNodes.map(node => node.id));
+  const fresh = (derived.nodes || []).filter(node => !oldIds.has(node.id));
+  if (!fresh.length) return updateGraphLayout(after, derived);
+  const GAP = 80;
+  const left = Math.min(...oldNodes.map(node => node.x));
+  const bottom = Math.max(...oldNodes.map(node => node.y + (node.height ?? NODE_HEIGHT)));
+  const dx = left - Math.min(...fresh.map(node => node.x));
+  const dy = bottom + GAP - Math.min(...fresh.map(node => node.y));
+  return updateGraphLayout(after, derived, {
+    nodes: fresh.map(node => ({ id: node.id, x: Math.round(node.x + dx), y: Math.round(node.y + dy) })),
+  });
+}
+
 export function addVisualPattern(model, patternId, options = {}) {
-  let next = ensureEntityTypes(model || {});
-  const customer = firstCustomerType(next);
-  const server = firstServerType(next);
   const anchorNode = options.anchorNode || null;
-  const selectionPatch = applyQueuePattern(next, patternId, anchorNode, customer)
-    || applyActivityPattern(next, patternId, anchorNode)
-    || applySinkPattern(next, patternId, anchorNode);
+  // With a queue, activity or sink selected, some patterns change that one thing in place.
+  const selectionPatch = applyQueuePattern(model || {}, patternId, anchorNode, firstCustomerType(model || {}))
+    || applyActivityPattern(model || {}, patternId, anchorNode)
+    || applySinkPattern(model || {}, patternId, anchorNode);
   if (selectionPatch) {
     return {
-      model: relayoutModel(selectionPatch.model),
+      model: placeNewNodesBelow(withFrozenLayout(model || {}), selectionPatch.model),
       appliedToSelection: true,
     };
   }
-
-  if (patternId === "single-queue") {
-    next = appendServicePattern(next, {
-      prefix: "single-service",
-      queueBase: "Service Queue",
-      arrivalBase: "Customer Arrival",
-      activityBase: "Service",
-      completeBase: "Service Complete",
-      customer,
-      server,
-    });
-  } else if (patternId === "reneging") {
-    const bEvents = [...(next.bEvents || [])];
-    const allIds = new Set([...bEvents, ...(next.cEvents || []), ...(next.queues || []), ...(next.entityTypes || [])].map(item => item.id || item.name));
-    const renegeId = makeId("renege", allIds);
-    next = appendServicePattern(next, {
-      prefix: "reneging",
-      queueBase: "Waiting Queue",
-      arrivalBase: "Customer Arrival",
-      activityBase: "Service",
-      completeBase: "Service Complete",
-      customer,
-      server,
-      arrivalSchedules: null,
-    });
-    const arrival = next.bEvents.find(event => String(event.id || "").startsWith("reneging-arrival"));
-    next = {
-      ...next,
-      bEvents: [
-        ...next.bEvents.map(event => event.id !== arrival?.id ? event : {
-          ...event,
-          schedules: [
-            ...(event.schedules || []),
-            { eventId: renegeId, dist: "Fixed", distParams: { value: "10" }, isRenege: true },
-          ],
-        }),
-        { id: renegeId, name: "Abandonment Timer", scheduledTime: "9999", effect: "RENEGE(ctx)", schedules: [] },
-      ],
-    };
-  } else if (patternId === "finite-capacity") {
-    next = appendServicePattern(next, {
-      prefix: "finite-capacity",
-      queueBase: "Waiting Area",
-      arrivalBase: "Customer Arrival",
-      activityBase: "Service",
-      completeBase: "Service Complete",
-      customer,
-      server,
-      queuePatch: { capacity: "20" },
-    });
-  } else if (patternId === "priority-queue") {
-    next = addPriorityAttribute(next, customer);
-    next = appendServicePattern(next, {
-      prefix: "priority",
-      queueBase: "Priority Queue",
-      arrivalBase: "Customer Arrival",
-      activityBase: "Priority Service",
-      completeBase: "Service Complete",
-      customer,
-      server,
-      queuePatch: { discipline: "PRIORITY" },
-    });
-  } else if (patternId === "two-stage") {
-    const bEvents = [...(next.bEvents || [])];
-    const cEvents = [...(next.cEvents || [])];
-    const queues = [...(next.queues || [])];
-    const allIds = new Set([...bEvents, ...cEvents, ...queues, ...(next.entityTypes || [])].map(item => item.id || item.name));
-    const queueNames = new Set(queues.map(q => clean(q.name).toLowerCase()).filter(Boolean));
-    const q1 = uniqueName("Stage 1 Queue", queueNames);
-    const q2 = uniqueName("Stage 2 Queue", queueNames);
-    const q1Id = makeId("stage-1-queue", allIds); allIds.add(q1Id);
-    const q2Id = makeId("stage-2-queue", allIds); allIds.add(q2Id);
-    const arrivalId = makeId("two-stage-arrival", allIds); allIds.add(arrivalId);
-    const stage1DoneId = makeId("stage-1-complete", allIds); allIds.add(stage1DoneId);
-    const stage2DoneId = makeId("stage-2-complete", allIds); allIds.add(stage2DoneId);
-    const stage1Id = makeId("stage-1-activity", allIds); allIds.add(stage1Id);
-    const stage2Id = makeId("stage-2-activity", allIds);
-    queues.push(
-      { id: q1Id, name: q1, customerType: customer, discipline: "FIFO" },
-      { id: q2Id, name: q2, customerType: customer, discipline: "FIFO" },
-    );
-    bEvents.push(
-      { id: arrivalId, name: "Customer Arrival", scheduledTime: "0", effect: `ARRIVE(${customer}, ${q1})`, schedules: [{ eventId: arrivalId, dist: "Exponential", distParams: { mean: "5" } }] },
-      { id: stage1DoneId, name: "Stage 1 Complete", scheduledTime: "9999", effect: `RELEASE(${server}, ${q2})`, schedules: [] },
-      { id: stage2DoneId, name: "Stage 2 Complete", scheduledTime: "9999", effect: "COMPLETE()", schedules: [] },
-    );
-    const priority = nextPriority(cEvents);
-    cEvents.push(
-      { id: stage1Id, name: "Stage 1", priority, condition: `queue(${q1}).length > 0 AND idle(${server}).count > 0`, effect: `ASSIGN(${q1}, ${server})`, cSchedules: [{ eventId: stage1DoneId, dist: "Fixed", distParams: { value: "1" }, useEntityCtx: true }] },
-      { id: stage2Id, name: "Stage 2", priority: priority + 1, condition: `queue(${q2}).length > 0 AND idle(${server}).count > 0`, effect: `ASSIGN(${q2}, ${server})`, cSchedules: [{ eventId: stage2DoneId, dist: "Fixed", distParams: { value: "1" }, useEntityCtx: true }] },
-    );
-    next = { ...next, bEvents, cEvents, queues };
-  } else if (patternId === "batching") {
-    next = appendServicePattern(next, {
-      prefix: "batching",
-      queueBase: "Batch Queue",
-      arrivalBase: "Item Arrival",
-      activityBase: "Process Batch",
-      completeBase: "Batch Complete",
-      customer,
-      server,
-      serviceDist: { dist: "Fixed", distParams: { value: "5" } },
-    });
-    const queues = next.queues || [];
-    const batchQueue = [...queues].reverse().find(queue => String(queue.id || "").startsWith("batching-queue"));
-    const cEvents = [...(next.cEvents || [])];
-    const allIds = new Set([...cEvents, ...(next.bEvents || []), ...queues, ...(next.entityTypes || [])].map(item => item.id || item.name));
-    next = {
-      ...next,
-      cEvents: [
-        ...cEvents,
-        {
-          id: makeId("form-batch", allIds),
-          name: "Form Batch",
-          priority: 1,
-          condition: `queue(${batchQueue?.name || "Batch Queue"}).length >= 5`,
-          effect: `BATCH(${batchQueue?.name || "Batch Queue"}, 5)`,
-          cSchedules: [],
-        },
-      ],
-    };
-  } else if (patternId === "server-failure") {
-    next = appendServicePattern(next, {
-      prefix: "failure",
-      queueBase: "Machine Queue",
-      arrivalBase: "Job Arrival",
-      activityBase: "Machine Work",
-      completeBase: "Job Complete",
-      customer,
-      server,
-      serviceDist: { dist: "Fixed", distParams: { value: "5" } },
-    });
-    next = {
-      ...next,
-      entityTypes: (next.entityTypes || []).map(type => type.role !== "server" ? type : {
-        ...type,
-        mtbfDist: type.mtbfDist || "Exponential",
-        mtbfDistParams: type.mtbfDistParams || { mean: "120" },
-        mttrDist: type.mttrDist || "Exponential",
-        mttrDistParams: type.mttrDistParams || { mean: "20" },
-        failureScope: type.failureScope || "unit",
-      }),
-    };
-  } else if (patternId === "cost-tracking") {
-    next = appendServicePattern(next, {
-      prefix: "cost",
-      queueBase: "Costed Queue",
-      arrivalBase: "Customer Arrival",
-      activityBase: "Costed Service",
-      completeBase: "Service Complete",
-      customer,
-      server,
-      completionEffect: ["COMPLETE()", "COST(5)"],
-    });
-  } else if (patternId === "delay-activity") {
-    const bEvents = [...(next.bEvents || [])];
-    const cEvents = [...(next.cEvents || [])];
-    const queues = [...(next.queues || [])];
-    const allIds = new Set([...bEvents, ...cEvents, ...queues, ...(next.entityTypes || [])].map(item => item.id || item.name));
-    const queueNames = new Set(queues.map(q => clean(q.name).toLowerCase()).filter(Boolean));
-    const bNames = new Set(bEvents.map(e => clean(e.name).toLowerCase()).filter(Boolean));
-    const cNames = new Set(cEvents.map(e => clean(e.name).toLowerCase()).filter(Boolean));
-
-    const queueId   = makeId("delay-queue",    allIds); allIds.add(queueId);
-    const arrivalId = makeId("delay-arrival",  allIds); allIds.add(arrivalId);
-    const doneId    = makeId("delay-done",     allIds); allIds.add(doneId);
-    const activityId = makeId("delay-activity", allIds);
-
-    const queueName    = uniqueName("Waiting Area",       queueNames);
-    const arrivalName  = uniqueName("Customer Arrival",   bNames);
-    const doneName     = uniqueName("Delay Complete",     bNames);
-    const activityName = uniqueName("Hold",               cNames);
-
-    queues.push({ id: queueId, name: queueName, customerType: customer, discipline: "FIFO" });
-
-    bEvents.push(
-      {
-        id: arrivalId,
-        name: arrivalName,
-        scheduledTime: "0",
-        effect: `ARRIVE(${customer}, ${queueName})`,
-        schedules: [{ eventId: arrivalId, dist: "Exponential", distParams: { mean: "5" } }],
-      },
-      {
-        // No effect — routing handles completion. Exit system (null) is the default branch.
-        id: doneId,
-        name: doneName,
-        scheduledTime: "9999",
-        effect: [],
-        schedules: [],
-        probabilisticRouting: [{ probability: 1, queueName: null }],
-      },
-    );
-
-    const priority = nextPriority(cEvents);
-    cEvents.push({
-      id: activityId,
-      name: activityName,
-      priority,
-      condition: { variable: `queue(${queueName}).length`, operator: ">", value: 0 },
-      effect: `DELAY(${queueName})`,
-      cSchedules: [{ eventId: doneId, dist: "Fixed", distParams: { value: "5" }, useEntityCtx: true }],
-    });
-
-    next = { ...next, bEvents, cEvents, queues };
-  } else {
-    return { model: next, appliedToSelection: false };
-  }
-
-  return {
-    model: relayoutModel(next),
-    appliedToSelection: false,
-  };
+  return addPatternSection(model || {}, patternId) || { model: model || {}, appliedToSelection: false };
 }
 
 // Macros that hold an entity in a new "busy" stage and need a later event to
 // route it onward — a completion route (cSchedules, or JOIN/MATCH's own
 // direct edge) is genuinely required for these. PREEMPT/FAIL/REPAIR/SET/
-// SET_ATTR/COST etc. are one-shot state mutations with nothing to route:
+// SET_ATTR/COST etc. — and BATCH, which only merges waiting entities into one that
+// stays in its queue — are one-shot state mutations with nothing to route:
 // zero outgoing edges is their correct, expected shape, not an omission.
-const HOLDING_MACROS = new Set(["ASSIGN", "DELAY", "COSEIZE", "BATCH", "SPLIT", "TRANSPORT", "JOIN", "MATCH"]);
+const HOLDING_MACROS = new Set(["ASSIGN", "DELAY", "COSEIZE", "SPLIT", "TRANSPORT", "JOIN", "MATCH"]);
 
 export function validateVisualGraph(graph = {}, model = {}) {
   const nodes = graph.nodes || [];

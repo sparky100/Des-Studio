@@ -106,7 +106,7 @@ describe("visual designer graph operations", () => {
 
     const reneging = addVisualPattern({ entityTypes: [], queues: [], bEvents: [], cEvents: [], stateVariables: [] }, "reneging").model;
     expect(reneging.bEvents).toEqual(expect.arrayContaining([
-      expect.objectContaining({ effect: "RENEGE(ctx)" }),
+      expect.objectContaining({ effect: ["RENEGE(ctx)"] }),
       expect.objectContaining({
         schedules: expect.arrayContaining([
           expect.objectContaining({ isRenege: true }),
@@ -116,12 +116,12 @@ describe("visual designer graph operations", () => {
 
     const finite = addVisualPattern({ entityTypes: [], queues: [], bEvents: [], cEvents: [], stateVariables: [] }, "finite-capacity").model;
     expect(finite.queues).toEqual(expect.arrayContaining([
-      expect.objectContaining({ capacity: "20" }),
+      expect.objectContaining({ capacity: "5" }),
     ]));
 
     const batching = addVisualPattern({ entityTypes: [], queues: [], bEvents: [], cEvents: [], stateVariables: [] }, "batching").model;
     expect(batching.cEvents).toEqual(expect.arrayContaining([
-      expect.objectContaining({ effect: "BATCH(Batch Queue, 5)" }),
+      expect.objectContaining({ effect: expect.arrayContaining(["BATCH(Batch Queue, 5)"]) }),
     ]));
 
     const failure = addVisualPattern({ entityTypes: [], queues: [], bEvents: [], cEvents: [], stateVariables: [] }, "server-failure").model;
