@@ -2,6 +2,9 @@ import { useState } from "react";
 import { Btn, CommitInput, SH, InfoBox, Empty } from "../shared/components.jsx";
 import { useTheme } from "../shared/ThemeContext.jsx";
 import { SECTION_COLORS } from "../shared/tokens.js";
+import { downloadJsonFile } from "../shared/utils.js";
+import { SectionComponentPanel } from "./SectionComponentPanel.jsx";
+import { componentFileName, extractSectionComponent, readSectionComponent } from "../../model/sectionComponent.js";
 
 const SANS = "Inter,'Segoe UI',Arial,sans-serif";
 
@@ -44,9 +47,24 @@ function MemberRow({ label, id, inSection, onToggleMember }) {
 
 const DESCRIPTION_MAX = 500;
 
-const SectionEditor = ({ sections = [], queues = [], entityTypes = [], bEvents = [], cEvents = [], onChange }) => {
+const SectionEditor = ({ sections = [], queues = [], entityTypes = [], bEvents = [], cEvents = [], onChange, model, onInsertComponent }) => {
   const { C, FONT } = useTheme();
   const [expandedIds, setExpandedIds] = useState(new Set());
+  const [incoming, setIncoming] = useState(null);   // a saved section waiting to be reviewed
+  const [note, setNote] = useState("");
+
+  const saveAsComponent = (sectionId) => {
+    try { const c = extractSectionComponent(model, sectionId); downloadJsonFile(c, componentFileName(c)); setNote(`Saved "${c.name}" as a file. Use "Add from a saved section" in any model to bring it in.`); }
+    catch (e) { setNote(e.message); }
+  };
+  const openFile = async (file) => {
+    if (!file) return;
+    try {
+      const { component, error } = readSectionComponent(JSON.parse(await file.text()));
+      if (error) { setNote(error); return; }
+      setNote(""); setIncoming(component);
+    } catch { setNote("That file could not be read as a saved section."); }
+  };
 
   const toggleExpand = (id) => setExpandedIds(prev => {
     const n = new Set(prev); n.has(id) ? n.delete(id) : n.add(id); return n;
@@ -92,8 +110,22 @@ const SectionEditor = ({ sections = [], queues = [], entityTypes = [], bEvents =
             {sections.length > 0 ? `${sections.length} section${sections.length !== 1 ? "s" : ""}` : "Group queues, events, and entities into named swimlanes"}
           </div>
         </div>
-        <Btn variant="primary" onClick={add}>+ Add Section</Btn>
+        <div style={{ display: "flex", gap: 8 }}>
+          {onInsertComponent && model && (
+            <label style={{ display: "inline-flex" }}>
+              <input type="file" accept=".json,application/json" aria-label="Add from a saved section" style={{ display: "none" }}
+                onChange={e => { openFile(e.target.files?.[0]); e.target.value = ""; }} />
+              <span style={{ cursor: "pointer", border: `1px solid ${C.border}`, borderRadius: 6, padding: "6px 12px", fontSize: 12, color: C.text, fontFamily: FONT }}>Add from a saved section</span>
+            </label>
+          )}
+          <Btn variant="primary" onClick={add}>+ Add Section</Btn>
+        </div>
       </div>
+      {note && <div role="status" style={{ fontSize: 12, color: C.muted, fontFamily: SANS }}>{note}</div>}
+      {incoming && model && onInsertComponent && (
+        <SectionComponentPanel model={model} component={incoming} onCancel={() => setIncoming(null)}
+          onAdd={(patch, report) => { onInsertComponent(patch); setIncoming(null); setNote(`Added "${patch.sections[patch.sections.length - 1].name}" (${Object.values(report.added).reduce((a, b) => a + b, 0)} items).`); }} />
+      )}
       <InfoBox color={C.accent}>
         Group related queues, events, and entity types into named sections. Sections appear as coloured swimlanes in the visual
         designer and as filter tabs in each editor.
@@ -135,6 +167,7 @@ const SectionEditor = ({ sections = [], queues = [], entityTypes = [], bEvents =
                   {memberCount} member{memberCount !== 1 ? "s" : ""}
                 </span>
               )}
+              {model && <Btn small variant="ghost" ariaLabel={`Save section ${s.name || i + 1} as a file`} onClick={() => saveAsComponent(s.id)}>Save as component</Btn>}
               <Btn small variant="danger" ariaLabel={`Remove section ${s.name || i + 1}`} onClick={() => rem(i)}>✕</Btn>
             </div>
 
